@@ -910,5 +910,5 @@ button.tag-main{cursor:pointer}
 .app.is-focus .note-tags, .app.is-focus .note-props, .app.is-focus .note-relations, .app.is-focus .note-crumbs { opacity: .35; transition: opacity .3s; }
 .app.is-focus .note-tags:hover, .app.is-focus .note-props:hover { opacity: 1; }
 .app.is-focus .note-page { padding-top: 12vh; padding-bottom: 45vh; }
-.app.is-focus-dim .ProseMirror > .is-dim { opacity: .28; transition: opacity .25s; }
-.app.is-focus-dim .ProseMirror > * { transition: opacity .25s; }
+/* Kein opacity: das legt Ebenen an und verschiebt in Verbindung mit dem Dokument-Zoom die Auswahl-Hervorhebung. */
+.app.is-focus-dim .ProseMirror > .is-dim { color: color-mix(in srgb, currentColor 28%, transparent); }
