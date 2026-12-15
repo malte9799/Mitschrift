@@ -22,6 +22,7 @@ import { summarize } from '@/learn/queue';
 import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
 import { useSearch } from '@/search/useSearch';
 import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
+import { TagManager } from './TagManager';
 import { InstallButton } from './InstallButton';
 import { VaultSwitcher } from './VaultSwitcher';
 import { noteMenu } from './noteMenu';
@@ -71,6 +72,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   const activeTag = activeFilter ? tagById.get(activeFilter) : undefined;
   const [tagMenu, setTagMenu] = useState<HTMLElement | null>(null);
+  const [manageTags, setManageTags] = useState(false);
   const [moreMenu, setMoreMenu] = useState<HTMLElement | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -514,9 +516,23 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                   {activeFilter === t.id && <Icon name="check" className="side-tag-check" />}
                 </button>
               ))}
+              <hr className="b-pop-sep" />
+              <button
+                type="button"
+                className="b-pop-item"
+                onClick={() => {
+                  setTagMenu(null);
+                  setManageTags(true);
+                }}
+              >
+                <Icon name="pencil" className="b-pop-icon" />
+                Tags verwalten …
+              </button>
             </div>
           </Popover>
         )}
+
+        {manageTags && tags && <TagManager tags={tags} counts={counts} onClose={() => setManageTags(false)} />}
 
         <nav
           className={`side-list${dropTarget === 'root' ? ' is-drop-root' : ''}`}

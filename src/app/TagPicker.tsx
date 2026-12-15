@@ -16,7 +16,7 @@ interface TagPickerProps {
 const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
 /** Nächste Farbe, die noch kein Tag hat – damit neue Tags unterscheidbar bleiben. */
-function nextColor(tags: Tag[]): TagColor {
+export function nextColor(tags: Tag[]): TagColor {
   const used = new Set(tags.map((t) => t.color));
   return tagColors.find((c) => !used.has(c.value))?.value ?? tagColors[tags.length % tagColors.length].value;
 }
@@ -139,7 +139,7 @@ export function TagPicker({ tags, selected, onToggle, onClose }: TagPickerProps)
   );
 }
 
-function TagEditor({ tag, tags, onDone }: { tag: Tag; tags: Tag[]; onDone: () => void }) {
+export function TagEditor({ tag, tags, onDone }: { tag: Tag; tags: Tag[]; onDone: () => void }) {
   const [name, setName] = useState(tag.name);
 
   async function save() {

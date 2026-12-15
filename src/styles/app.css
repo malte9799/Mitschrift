@@ -356,6 +356,18 @@ button.tag-main{cursor:pointer}
 .tag-picker-edit svg{width:13px;height:13px}
 .tag-picker-empty{padding:8px 10px;font-size:13px;color:var(--ink-faint)}
 
+.tag-manager{width:min(420px,100%);padding:20px 16px 14px}
+.tag-manager-title{margin:0 0 12px 4px;font-size:16px;font-weight:600}
+.tag-manager-new{display:flex;gap:8px;margin-bottom:8px}
+.tag-manager-new input{
+  flex:1;min-width:0;height:34px;padding:0 10px;border:0;border-radius:var(--radius-xs);background:var(--paper-2);
+  color:var(--ink);font-size:14px;outline:none;
+}
+.tag-manager-list{max-height:min(360px,50vh);margin-bottom:14px}
+.tag-manager .tag-picker-row:hover{background:var(--hover)}
+.tag-manager .tag-picker-option{padding-right:60px;cursor:default}
+.tag-manager .side-tag-count{margin-left:auto}
+
 .tag-editor{display:flex;flex-direction:column;gap:8px;padding:8px;margin:2px 0;border-radius:var(--radius-xs);background:var(--paper-2)}
 .tag-editor input{
   height:30px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--card);
