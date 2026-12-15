@@ -6,6 +6,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { jsonAttr } from '../jsonAttr';
 import { RevisionView } from './RevisionView';
 import { revisionMarksPlugin } from './marks';
+import { lockRuns } from './ranges';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -77,24 +78,15 @@ export const RevisionNode = Node.create({
       lockBlocks:
         (positions) =>
         ({ state, tr, dispatch }) => {
-          const { doc, selection } = state;
-          // Auf oberster Ebene zusammenhängende Blöcke: von der ersten bis zur letzten betroffenen.
-          const tops = positions?.length ? positions.map((p) => doc.resolve(Math.min(p + 1, doc.content.size)).index(0)) : [selection.$from.index(0), selection.$to.index(0)];
-          const first = Math.min(...tops);
-          const last = Math.max(...tops);
-          let from = 0;
-          for (let i = 0; i < first; i++) from += doc.child(i).nodeSize;
-          let to = from;
-          let locked = false;
-          for (let i = first; i <= last; i++) {
-            if (doc.child(i).type.name === this.name) locked = true;
-            to += doc.child(i).nodeSize;
-          }
-          if (locked || to <= from) return false;
-          const content = doc.slice(from, to).content;
+          const runs = lockRuns(state.doc, state.selection, positions);
+          if (!runs.length) return false;
           if (dispatch) {
-            tr.replaceWith(from, to, this.type.create({ base: content.toJSON(), lock: true }, content));
-            dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(from + 1))).scrollIntoView());
+            // Von hinten nach vorn, damit die Positionen davor gültig bleiben.
+            for (const run of [...runs].reverse()) {
+              const content = tr.doc.slice(run.from, run.to).content;
+              tr.replaceWith(run.from, run.to, this.type.create({ base: content.toJSON(), lock: true }, content));
+            }
+            dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(runs[0].from + 1))).scrollIntoView());
           }
           return true;
         },

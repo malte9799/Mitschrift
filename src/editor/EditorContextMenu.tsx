@@ -7,7 +7,7 @@ import { deleteUnits, outermost, unitAt } from './blockUnits';
 import { alignEntries, clearFormatEntry, listEntries, markEntries, textStyleEntries } from './formatMenu';
 import { OPEN_LINK_EVENT, termFromSelection } from './Toolbar';
 import { revisionEntries } from '@/blocks/revision/RevisionView';
-import { lockSelection } from '@/blocks/revision/lock';
+import { lockCount, lockSelection } from '@/blocks/revision/lock';
 
 /**
  * Rechtsklick im Editor: Zwischenablage, Format, Link/Glossar und Block-Aktionen.
@@ -110,5 +110,6 @@ function lockEntries(editor: Editor): CtxEntry[] {
     const n = $from.node(d);
     if (n.type.name === 'revision' && n.attrs.lock) return [{ label: 'Gesperrt', submenu: revisionEntries(editor, $from.before(d)) }];
   }
-  return [{ label: 'Sperren', action: () => void lockSelection(editor) }];
+  const n = lockCount(editor);
+  return [{ label: n > 1 ? `${n} Blöcke sperren` : 'Sperren', disabled: n === 0, action: () => void lockSelection(editor) }];
 }
