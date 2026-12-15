@@ -1,0 +1,148 @@
+import type { Node as PMNode } from '@tiptap/pm/model';
+
+/** Textzeilen eines Blocks: jeder Textblock (Absatz, Überschrift, Listenpunkt …) ergibt eine Zeile. */
+export function linesOf(nodes: PMNode[]): string[] {
+  const out: string[] = [];
+  const walk = (n: PMNode) => {
+    if (n.isTextblock) out.push(n.textContent);
+    else if (n.isLeaf) {
+      if (n.isAtom && n.textContent) out.push(n.textContent);
+    } else n.forEach(walk);
+  };
+  nodes.forEach(walk);
+  return out;
+}
+
+export type Op = 'same' | 'add' | 'del';
+
+function lcsDiff<T>(a: T[], b: T[], eq: (x: T, y: T) => boolean): { op: Op; a?: number; b?: number }[] {
+  const n = a.length;
+  const m = b.length;
+  // Gemeinsamen Anfang und Rest abschneiden: der Normalfall (kleine Änderung) bleibt so schnell.
+  let start = 0;
+  while (start < n && start < m && eq(a[start], b[start])) start++;
+  let endA = n;
+  let endB = m;
+  while (endA > start && endB > start && eq(a[endA - 1], b[endB - 1])) {
+    endA--;
+    endB--;
+  }
+  const w = endB - start + 1;
+  const rows = endA - start;
+  const cols = endB - start;
+  const table = new Uint32Array((rows + 1) * w);
+  for (let i = rows - 1; i >= 0; i--)
+    for (let j = cols - 1; j >= 0; j--)
+      table[i * w + j] = eq(a[start + i], b[start + j]) ? table[(i + 1) * w + j + 1] + 1 : Math.max(table[(i + 1) * w + j], table[i * w + j + 1]);
+
+  const out: { op: Op; a?: number; b?: number }[] = [];
+  for (let i = 0; i < start; i++) out.push({ op: 'same', a: i, b: i });
+  let i = 0;
+  let j = 0;
+  while (i < rows || j < cols) {
+    if (i < rows && j < cols && eq(a[start + i], b[start + j])) {
+      out.push({ op: 'same', a: start + i, b: start + j });
+      i++;
+      j++;
+    } else if (j < cols && (i === rows || table[i * w + j + 1] >= table[(i + 1) * w + j])) {
+      out.push({ op: 'add', b: start + j });
+      j++;
+    } else {
+      out.push({ op: 'del', a: start + i });
+      i++;
+    }
+  }
+  for (let k = 0; k < n - endA; k++) out.push({ op: 'same', a: endA + k, b: endB + k });
+  return out;
+}
+
+export interface Piece {
+  text: string;
+  /** Wort, das sich gegenüber der anderen Seite geändert hat. */
+  changed: boolean;
+}
+
+export interface DiffLine {
+  op: Op;
+  /** Zeilennummern (1-basiert) im Original bzw. in der aktuellen Fassung. */
+  oldNo?: number;
+  newNo?: number;
+  pieces: Piece[];
+}
+
+const tokens = (s: string) => s.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
+
+/** Wortweiser Vergleich zweier Zeilen: Teile mit `changed` sind neu bzw. entfernt. */
+function wordDiff(oldText: string, newText: string): { del: Piece[]; add: Piece[] } {
+  const a = tokens(oldText);
+  const b = tokens(newText);
+  const del: Piece[] = [];
+  const add: Piece[] = [];
+  for (const step of lcsDiff(a, b, (x, y) => x === y)) {
+    if (step.op === 'same') {
+      del.push({ text: a[step.a!], changed: false });
+      add.push({ text: b[step.b!], changed: false });
+    } else if (step.op === 'del') del.push({ text: a[step.a!], changed: true });
+    else add.push({ text: b[step.b!], changed: true });
+  }
+  return { del: merge(del), add: merge(add) };
+}
+
+function merge(pieces: Piece[]): Piece[] {
+  const out: Piece[] = [];
+  for (const p of pieces) {
+    const last = out[out.length - 1];
+    if (last && last.changed === p.changed) last.text += p.text;
+    else out.push({ ...p });
+  }
+  return out;
+}
+
+/** Wie `git diff`: entfernte Zeilen (−), neue Zeilen (+), unveränderte als Umfeld. */
+export function diffLines(oldLines: string[], newLines: string[]): DiffLine[] {
+  const steps = lcsDiff(oldLines, newLines, (x, y) => x === y);
+  const out: DiffLine[] = [];
+  let i = 0;
+  while (i < steps.length) {
+    const s = steps[i];
+    if (s.op === 'same') {
+      out.push({ op: 'same', oldNo: s.a! + 1, newNo: s.b! + 1, pieces: [{ text: oldLines[s.a!], changed: false }] });
+      i++;
+      continue;
+    }
+    // Zusammenhängenden Block aus Löschungen/Ergänzungen sammeln und der Reihe nach paaren.
+    const dels: number[] = [];
+    const adds: number[] = [];
+    while (i < steps.length && steps[i].op !== 'same') {
+      if (steps[i].op === 'del') dels.push(steps[i].a!);
+      else adds.push(steps[i].b!);
+      i++;
+    }
+    const pairs = Math.min(dels.length, adds.length);
+    const delLines: DiffLine[] = [];
+    const addLines: DiffLine[] = [];
+    for (let k = 0; k < dels.length; k++) {
+      const partner = k < pairs ? adds[k] : undefined;
+      const text = oldLines[dels[k]];
+      let pieces: Piece[] = [{ text, changed: true }];
+      let addPieces: Piece[] | null = null;
+      if (partner !== undefined) {
+        const w = wordDiff(text, newLines[partner]);
+        // Nur wortweise zeigen, wenn die Zeilen überhaupt verwandt sind – sonst ganze Zeile ersetzt.
+        if (w.del.some((p) => !p.changed && p.text.trim())) {
+          pieces = w.del;
+          addPieces = w.add;
+        }
+      }
+      delLines.push({ op: 'del', oldNo: dels[k] + 1, pieces });
+      if (partner !== undefined) addLines[k] = { op: 'add', newNo: partner + 1, pieces: addPieces ?? [{ text: newLines[partner], changed: true }] };
+    }
+    for (let k = pairs; k < adds.length; k++) addLines[k] = { op: 'add', newNo: adds[k] + 1, pieces: [{ text: newLines[adds[k]], changed: true }] };
+    out.push(...delLines, ...addLines);
+  }
+  return out;
+}
+
+export function diffStats(lines: DiffLine[]): { added: number; removed: number } {
+  return { added: lines.filter((l) => l.op === 'add').length, removed: lines.filter((l) => l.op === 'del').length };
+}

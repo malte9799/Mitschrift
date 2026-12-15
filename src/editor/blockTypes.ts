@@ -17,6 +17,7 @@ export type BlockTypeId =
   | 'bulletList'
   | 'taskList'
   | 'toggle'
+  | 'revision'
   | 'numberedList'
   | 'calloutNote'
   | 'calloutTip'
@@ -426,6 +427,15 @@ export const blockTypes: BlockTypeDef[] = [
       run: (editor) => editor.chain().focus().setCallout(variant).run(),
     }),
   ),
+
+  {
+    id: 'revision',
+    label: 'Korrektur',
+    icon: 'diff',
+    category: 'hervorheben',
+    keywords: ['korrektur', 'korrigieren', 'diff', 'änderungen', 'vergleich', 'überarbeiten', 'festhalten', 'version'],
+    run: (editor) => editor.chain().focus().setRevision().run(),
+  },
 
   // ---------- Textstile (wie im Format-Tab) ----------
   {

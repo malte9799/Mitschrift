@@ -224,6 +224,8 @@ function block(n: PMNode, ctx: Ctx): string {
       }
       return prefixLines(`${c.title}:\n${body}`, '│ ');
     }
+    case 'revision':
+      return blocks(n.content, ctx);
     case 'toggleBlock': {
       const body = blocks(n.content, ctx);
       if (md) return `<details>\n<summary>${escMd(a.summary || 'Aufklappen')}</summary>\n\n${body}\n\n</details>`;

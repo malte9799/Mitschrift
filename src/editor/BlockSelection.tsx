@@ -153,7 +153,7 @@ const KEEP_SELECTION = '.c-block-bar,.b-pop,.note-panel,.dialog-backdrop';
 const HL_PAD_X = 10;
 const HL_INSET_Y = 2;
 /** Blöcke mit Fließtext bekommen eine Fläche, Grafiken und Kästen (Tabelle, Diagramm, Code, Hinweis …) nur einen Rahmen. */
-const FILLED_BLOCKS = new Set(['listItem', 'taskItem', 'blockquote', 'toggleBlock', 'horizontalRule', 'callout']);
+const FILLED_BLOCKS = new Set(['listItem', 'taskItem', 'blockquote', 'toggleBlock', 'horizontalRule', 'callout', 'revision']);
 
 type Highlight = { pos: number; top: number; left: number; height: number; width: number; outline: boolean; page?: boolean };
 

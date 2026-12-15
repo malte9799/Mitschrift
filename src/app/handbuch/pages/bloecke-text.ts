@@ -31,6 +31,11 @@ const page: HandbuchPage = {
       toggle('Was ist die Hauptstadt von Australien?', p('Canberra – nicht Sydney.')),
       p('Im Inneren eines Toggles darf alles stehen, was auch sonst in einer Notiz steht: Listen, Bilder, sogar weitere Toggles. Im ', noteLink('lernmodus', 'Lernmodus'), ' starten alle Toggles zugeklappt – perfekt zum Selbst-Abfragen.'),
 
+      h2('Korrektur (Text festhalten und überarbeiten)'),
+      p('Du willst einen Text überarbeiten, aber sehen, was sich geändert hat? Markiere ihn und wähle ', b('/korrektur'), ' – Mitschrift hält die aktuelle Fassung fest. Danach schreibst du ganz normal im Block weiter.'),
+      p('Oben im Block wechselst du zwischen ', b('Bearbeiten'), ' und ', b('Änderungen'), '. Die Ansicht „Änderungen“ funktioniert wie ein Git-Diff: entfernte Zeilen stehen rot mit −, neue grün mit +, geänderte Wörter sind zusätzlich hervorgehoben. Die Zahlen neben dem Titel zeigen, wie viele Zeilen sich geändert haben.'),
+      p('In der Leiste des Blocks: ', b('Übernehmen'), ' beendet den Vergleich und lässt den Text stehen, ', b('Neu festhalten'), ' macht die jetzige Fassung zur neuen Grundlage, ', b('Zurücksetzen'), ' holt die festgehaltene Fassung zurück.'),
+
       h2('Hinweis-Kästen (Callouts)'),
       p('Farbige Kästen, die etwas aus dem Fließtext herausheben. Es gibt fünf Vorlagen – wie bei GitHub:'),
       note('Hinweis – neutrale Zusatzinformation, die man kennen sollte.'),
