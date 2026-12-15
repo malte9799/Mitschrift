@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import type { LayoutContext } from './AppLayout';
 import { ancestorsOf, getHandbuchPage, neighboursOf, pageIds } from './handbuch/registry';
 import { handbuchHref } from './handbuch/blocks';
 import { HandbuchNav } from './handbuch/HandbuchNav';
@@ -16,6 +17,7 @@ export function HandbuchPage() {
   const { key = 'main' } = useParams<{ key: string }>();
   const page = getHandbuchPage(key);
   const navigate = useNavigate();
+  const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
 
   useEffect(() => {
     document.title = page ? `${page.title} – Mitschrift` : 'Handbuch – Mitschrift';
@@ -38,6 +40,9 @@ export function HandbuchPage() {
       <HandbuchNav />
       <div className="handbuch-main">
         <header className="handbuch-bar">
+          <button type="button" className="icon-btn" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}>
+            <Icon name="menu" />
+          </button>
           {crumbs.length > 0 && (
             <nav className="note-crumbs" aria-label="Pfad">
               {crumbs.map((c) => (
