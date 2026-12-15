@@ -580,6 +580,26 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [editor]);
 
+  // Format-Kürzel (⌘B, ⌘I, ⇧⌘S, ⌥⌘1 …) gelten für alle markierten Blöcke: Bei Block-Auswahl hat der
+  // Editor keinen Fokus, deshalb die Taste selbst an seine Tastenkürzel weiterreichen. Die Textauswahl
+  // liegt dabei über allen markierten Blöcken (s. setBlockSelection).
+  useEffect(() => {
+    if (selectedPositions.length === 0) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || ownsKeys(e.target) || isTyping()) return;
+      // Alles markieren, Rückgängig und die Zwischenablage behandelt die Seite selbst.
+      if (!e.altKey && ['a', 'z', 'c', 'x', 'v'].includes(e.key.toLowerCase())) return;
+      setBlockSelection(editor, selectedPositions, true);
+      const view = editor.view;
+      if (!view.someProp('handleKeyDown', (f) => f(view, e))) return;
+      e.preventDefault();
+      // Vor den globalen Kürzeln der Menüleiste (⌘B = Seitenleiste …), die ebenfalls am Fenster hängen.
+      e.stopImmediatePropagation();
+    }
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [editor, selectedPositions]);
+
   // Escape hebt die Auswahl auf; Entf/Backspace löscht die markierten Blöcke.
   useEffect(() => {
     if (selectedPositions.length === 0) return;

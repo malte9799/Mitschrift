@@ -69,6 +69,7 @@ const page: HandbuchPage = {
       ),
 
       h2('Text formatieren'),
+      p('Die Kürzel wirken auf markierten Text – oder, wenn ganze Blöcke markiert sind, auf alle markierten Blöcke auf einmal.'),
       table(
         head,
         row('⌘B', 'Fett'),

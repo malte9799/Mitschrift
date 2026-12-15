@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { Editor } from '@tiptap/react';
 import { blockTypes, type BlockCategory, type BlockTypeId } from '@/editor/blockTypes';
 import { OPEN_LINK_EVENT } from '@/editor/Toolbar';
+import { formatChain } from '@/editor/BlockSelection';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
 import { noteHref } from './noteLinks';
@@ -288,7 +289,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     shortcut,
     checked: !!ed?.isActive({ textAlign: value }),
     disabled: !ed,
-    action: () => ed?.chain().focus().setTextAlign(value).run(),
+    action: () => ed && formatChain(ed).setTextAlign(value).run(),
   });
 
   const menus: MenuDef[] = [
@@ -382,12 +383,12 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     {
       label: 'Format',
       items: [
-        mark('Fett', 'bold', '⌘B', (e) => e.chain().focus().toggleBold().run()),
-        mark('Kursiv', 'italic', '⌘I', (e) => e.chain().focus().toggleItalic().run()),
-        mark('Unterstrichen', 'underline', '⌘U', (e) => e.chain().focus().toggleUnderline().run()),
-        mark('Durchgestrichen', 'strike', '⇧⌘S', (e) => e.chain().focus().toggleStrike().run()),
-        mark('Inline-Code', 'code', '⌘E', (e) => e.chain().focus().toggleCode().run()),
-        mark('Als Lücke markieren', 'cloze', '⇧⌘L', (e) => e.chain().focus().toggleCloze().run()),
+        mark('Fett', 'bold', '⌘B', (e) => formatChain(e).toggleBold().run()),
+        mark('Kursiv', 'italic', '⌘I', (e) => formatChain(e).toggleItalic().run()),
+        mark('Unterstrichen', 'underline', '⌘U', (e) => formatChain(e).toggleUnderline().run()),
+        mark('Durchgestrichen', 'strike', '⇧⌘S', (e) => formatChain(e).toggleStrike().run()),
+        mark('Inline-Code', 'code', '⌘E', (e) => formatChain(e).toggleCode().run()),
+        mark('Als Lücke markieren', 'cloze', '⇧⌘L', (e) => formatChain(e).toggleCloze().run()),
         SEP,
         {
           label: 'Textstil',
