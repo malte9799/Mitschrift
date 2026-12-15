@@ -221,6 +221,10 @@ export interface StorageAdapter {
   getFile(id: string): Promise<Blob | undefined>;
   /** Nur die Metadaten (ohne den Blob), z. B. für die Anzeige eines Anhangs. */
   getFileMeta(id: string): Promise<Omit<StoredFile, 'blob'> | undefined>;
+  /** Alle gespeicherten Dateien (nur Metadaten) – für die Dateiverwaltung. */
+  listFiles(): Promise<Omit<StoredFile, 'blob'>[]>;
+  /** Löscht eine Datei endgültig. Verweise in Notizen laufen danach ins Leere – das prüft der Aufrufer. */
+  deleteFile(id: string): Promise<void>;
 
   /** Kompletter Inhalt des Speichers, z. B. für ein Backup. */
   dumpAll(): Promise<StorageDump>;

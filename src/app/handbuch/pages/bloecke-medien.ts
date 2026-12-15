@@ -99,6 +99,9 @@ const page: HandbuchPage = {
       p('Für alles, was kein Bild ist: PDFs, Arbeitsblätter, Präsentationen, ZIP-Archive. Einfügen über ', b('/datei'), ' oder ', b('/anhang'), ', dann über ', b('Datei wählen'), ' eine Datei aussuchen – oder sie auf den leeren Anhang-Block ziehen. Der Anhang erscheint als Zeile mit Dateiname, Typ und Größe; über ', b('Herunterladen'), ' öffnest oder speicherst du ihn.'),
       p('PDFs, Bilder, Videos, Audiodateien und Textdateien (z. B. CSV, Markdown, Code) zeigen darunter gleich eine ', b('Vorschau'), ' – ein PDF blätterst du direkt in der Notiz durch. Mit dem Augen-Symbol blendest du die Vorschau aus und wieder ein, über ', b('In neuem Tab öffnen'), ' bekommst du die Datei groß. Für Formate, die der Browser nicht anzeigen kann (ZIP, Word …), bleibt es bei der Zeile mit Download.'),
 
+      p('Auch ', b('Excel-Tabellen'), ' (.xlsx, mit Blatt-Reitern), ', b('CSV'), ', ', b('Word-Dokumente'), ' (.docx), ', b('PowerPoint'), ' (.pptx, der Text je Folie) und ', b('ZIP-Archive'), ' (Dateiliste) haben eine Vorschau. Sie zeigt nur den Inhalt, nicht das Layout; bei großen Tabellen die ersten 200 Zeilen. Für alles Weitere öffnest du die Datei in ihrer eigenen App.'),
+      tip('In der Mitschrift-App für den Mac, Windows und Linux öffnet die Dateiverwaltung (siehe „Dateien verwalten“ im Handbuch-Kapitel Speicher) jede Datei in der Standard-App – auf dem Mac PDFs und Bilder auf Wunsch direkt in ', b('Vorschau'), '.'),
+
       h2('Links auf Webseiten, Videos und Musik'),
       p('Ein normaler Link steht im Text. Fährst du mit der Maus darüber, kannst du ihn in einen eigenen Block umwandeln. Welche Darstellungen möglich sind, hängt vom Link ab:'),
       table(

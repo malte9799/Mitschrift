@@ -345,6 +345,21 @@ export const idbAdapter: StorageAdapter = {
     return (await (await dbPromise).get('files', id))?.blob;
   },
 
+  async listFiles() {
+    const out: Omit<StoredFile, 'blob'>[] = [];
+    let cursor = await (await dbPromise).transaction('files').store.openCursor();
+    while (cursor) {
+      const { blob, ...meta } = cursor.value;
+      out.push({ ...meta, size: meta.size ?? blob.size, mimeType: meta.mimeType ?? (blob.type || undefined) });
+      cursor = await cursor.continue();
+    }
+    return out;
+  },
+
+  async deleteFile(id) {
+    await (await dbPromise).delete('files', id);
+  },
+
   async getFileMeta(id) {
     const file = await (await dbPromise).get('files', id);
     if (!file) return undefined;

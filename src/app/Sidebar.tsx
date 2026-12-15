@@ -154,6 +154,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     { path: '/handbuch', label: 'Handbuch', icon: 'sparkle', active: location.pathname.startsWith('/handbuch') },
     { path: '/lernen', label: learnDue ? `Lernen · ${learnDue} fällig` : 'Lernen', icon: 'cards', active: location.pathname === '/lernen' },
     { path: '/glossar', label: 'Glossar', icon: 'book', active: location.pathname === '/glossar' },
+    { path: '/dateien', label: 'Dateien', icon: 'file', active: location.pathname === '/dateien' },
     { path: '/papierkorb', label: 'Papierkorb', icon: 'trash', active: location.pathname === '/papierkorb' },
   ] as const;
   const moreActive = moreItems.some((m) => m.active && m.path !== '/');

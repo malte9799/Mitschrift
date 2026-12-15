@@ -20,6 +20,7 @@ import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
 import { TrashPage } from './app/TrashPage';
+import { FilesPage } from './app/FilesPage';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
 import '@fontsource/instrument-sans/latin-400.css';
 import '@fontsource/instrument-sans/latin-500.css';
@@ -64,6 +65,7 @@ const router = createBrowserRouter(
             { path: '/glossar', element: <GlossaryPage /> },
             { path: '/kalender', element: <CalendarPage /> },
             { path: '/lernen', element: <LearnPage /> },
+            { path: '/dateien', element: <FilesPage /> },
             { path: '/papierkorb', element: <TrashPage /> },
             { path: '*', element: <ErrorPage /> },
           ],
