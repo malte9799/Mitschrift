@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/ui/Icon';
 import { DialogHost } from '@/ui/Dialog';
+import { ContextMenuHost } from '@/ui/contextMenu';
 import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
 import { version as APP_VERSION } from '../../package.json';
 import {
@@ -162,7 +163,12 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
           <CreateVault busy={busy} pretty={pretty} onBack={() => setView('home')} onCreate={(parent, name) => run(() => createVault(parent, name, askMigration))} />
         )}
       </main>
-      {mode === 'startup' && <DialogHost />}
+      {mode === 'startup' && (
+        <>
+          <DialogHost />
+          <ContextMenuHost />
+        </>
+      )}
     </div>
   );
 }

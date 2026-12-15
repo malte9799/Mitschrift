@@ -140,3 +140,8 @@
   .mb-settings-navlabel{display:none}.mb-settings-navgroup{flex-direction:row;flex-wrap:wrap}.mb-settings-search{width:100%}
   .mb-settings-content{padding:16px}.mb-settings-row{gap:14px}
 }
+
+/* Kontextmenü im Web (ui/contextMenu.tsx): dieselbe Optik wie die Menüs der Leiste, frei positioniert. */
+.mb-menu.ctx-menu{position:fixed;z-index:2100}
+.mb-item.is-danger:not(.is-on){color:var(--danger,#d33)}
+.mb-item.is-danger.is-on{background:var(--danger,#d33);color:#fff}

@@ -1,5 +1,8 @@
 use std::path::PathBuf;
 
+#[cfg(target_os = "macos")]
+mod context_menu;
+
 use tauri::{AppHandle, Manager};
 use tauri_plugin_fs::FsExt;
 
@@ -62,6 +65,11 @@ pub fn run() {
                         .level(log::LevelFilter::Info)
                         .build(),
                 )?;
+            }
+            // macOS: „Automatisch ausfüllen“ und „Dienste“ aus dem Kontextmenü der WebView nehmen.
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.with_webview(|wv| unsafe { context_menu::install(wv.inner()) });
             }
             Ok(())
         })

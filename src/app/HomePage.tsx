@@ -9,6 +9,8 @@ import { useNotes } from '@/hooks/useNotes';
 import { useTags } from '@/hooks/useTags';
 import type { Note, Tag } from '@/storage';
 import { createNote, seedIfFirstRun, toggleStar } from './actions';
+import { noteMenu } from './noteMenu';
+import { showContextMenu } from '@/ui/contextMenu';
 import { noteHref } from './noteLinks';
 import { useViewed } from './recentViews';
 import { NotePreview } from './NotePreview';
@@ -248,6 +250,7 @@ export function HomePage() {
     const parent = n.parentId ? byId.get(n.parentId) : undefined;
     const noteTags = n.tags.map((id) => tagById.get(id)).filter((t): t is Tag => !!t);
     const open = () => navigate(noteHref(n.id));
+    const menu = (e: React.MouseEvent) => showContextMenu(e, noteMenu(n, { navigate, notes }));
     const star = (
       <button
         type="button"
@@ -270,7 +273,13 @@ export function HomePage() {
 
     if (prefs.layout === 'list') {
       return (
-        <motion.li key={`${sectionKey}:${n.id}`} layout="position" className="lib-row" transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}>
+        <motion.li
+          key={`${sectionKey}:${n.id}`}
+          layout="position"
+          className="lib-row"
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          onContextMenu={menu}
+        >
           <a
             href={noteHref(n.id)}
             className="lib-row-link"
@@ -320,6 +329,7 @@ export function HomePage() {
         layout="position"
         className="lib-card"
         transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        onContextMenu={menu}
       >
         <a
           href={noteHref(n.id)}

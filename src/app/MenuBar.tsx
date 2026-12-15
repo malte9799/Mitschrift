@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { Editor } from '@tiptap/react';
 import { blockTypes, type BlockCategory, type BlockTypeId } from '@/editor/blockTypes';
 import { OPEN_LINK_EVENT } from '@/editor/Toolbar';
-import { formatChain, selectAllBlocks } from '@/editor/BlockSelection';
+import { selectAllBlocks } from '@/editor/BlockSelection';
+import { alignEntries, blockEntry, clearFormatEntry, listEntries, markEntries, textStyleEntries } from '@/editor/formatMenu';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
 import { noteHref } from './noteLinks';
@@ -28,6 +29,8 @@ import { syncNativeMenu, type NativeEntry, type NativeMenu } from '@/platform/na
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
 import { SettingsDialog } from './SettingsDialog';
+import { pasteInto } from '@/ui/clipboard';
+import { ContextMenuHost } from '@/ui/contextMenu';
 import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
@@ -70,24 +73,6 @@ const isItem = (e: MenuEntry | undefined): e is Item => !!e && e.type !== 'separ
 const selectable = (e: MenuEntry | undefined) => isItem(e) && !e.disabled;
 
 /** Im Menü ausgeschrieben, wo die Kurzform (z. B. „H1“) für Leisten gedacht ist. */
-const menuLabels: Partial<Record<BlockTypeId, string>> = {
-  heading1: 'Überschrift 1',
-  heading2: 'Überschrift 2',
-  heading3: 'Überschrift 3',
-};
-
-/** Vom Editor selbst behandelte Kürzel, hier nur zur Anzeige. */
-const blockShortcuts: Partial<Record<BlockTypeId, string>> = {
-  heading1: '⌥⌘1',
-  heading2: '⌥⌘2',
-  heading3: '⌥⌘3',
-  paragraph: '⌥⌘0',
-  quote: '⇧⌘B',
-  bulletList: '⇧⌘8',
-  numberedList: '⇧⌘7',
-  taskList: '⇧⌘9',
-};
-
 /** Ist gerade Text (Editor, Eingabefeld, Seite) oder ein ganzer Block markiert? */
 function nothingSelected(editor: Editor | null): boolean {
   if (document.querySelector('.is-block-selected')) return false;
@@ -184,27 +169,6 @@ function useClock() {
     return () => window.clearTimeout(t);
   }, []);
   return now;
-}
-
-async function pasteInto(editor: Editor | null) {
-  try {
-    if (editor?.view.hasFocus()) {
-      for (const item of await navigator.clipboard.read()) {
-        if (item.types.includes('text/html')) {
-          editor.view.pasteHTML(await (await item.getType('text/html')).text());
-          return;
-        }
-      }
-      editor.view.pasteText(await navigator.clipboard.readText());
-      return;
-    }
-    const el = document.activeElement;
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      document.execCommand('insertText', false, await navigator.clipboard.readText());
-    }
-  } catch {
-    void alertDialog(`Der Browser erlaubt das Einsetzen über das Menü nicht. Bitte ${formatShortcut('⌘V')} verwenden.`);
-  }
 }
 
 /** Menüleiste im Stil der macOS-Leiste: App-Menü, Ablage, Bearbeiten, Format, Einfügen, Darstellung, Hilfe. */
@@ -341,26 +305,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT));
   }
 
-  const blockItem = (id: BlockTypeId, checked?: boolean): Item => {
-    const def = blockTypes.find((b) => b.id === id)!;
-    return { label: menuLabels[id] ?? def.label, shortcut: blockShortcuts[id], checked, disabled: !ed, action: () => ed && def.run(ed) };
-  };
+  const blockItem = (id: BlockTypeId, checked?: boolean): Item => blockEntry(ed, id, checked);
   const byCategory = (cat: BlockCategory) => blockTypes.filter((b) => b.category === cat).map((b) => blockItem(b.id));
-  const mark = (label: string, name: string, shortcut: string, run: (e: Editor) => void): Item => ({
-    label,
-    shortcut,
-    checked: !!ed?.isActive(name),
-    disabled: !ed,
-    action: () => ed && run(ed),
-  });
-  const align = (label: string, value: string, shortcut?: string): Item => ({
-    label,
-    shortcut,
-    checked: !!ed?.isActive({ textAlign: value }),
-    disabled: !ed,
-    action: () => ed && formatChain(ed).setTextAlign(value).run(),
-  });
-
   const menus: MenuDef[] = [
     {
       label: 'Mitschrift',
@@ -473,44 +419,13 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     {
       label: 'Format',
       items: [
-        mark('Fett', 'bold', '⌘B', (e) => formatChain(e).toggleBold().run()),
-        mark('Kursiv', 'italic', '⌘I', (e) => formatChain(e).toggleItalic().run()),
-        mark('Unterstrichen', 'underline', '⌘U', (e) => formatChain(e).toggleUnderline().run()),
-        mark('Durchgestrichen', 'strike', '⇧⌘S', (e) => formatChain(e).toggleStrike().run()),
-        mark('Inline-Code', 'code', '⌘E', (e) => formatChain(e).toggleCode().run()),
-        mark('Als Lücke markieren', 'cloze', '⇧⌘L', (e) => formatChain(e).toggleCloze().run()),
+        ...markEntries(ed),
         SEP,
-        {
-          label: 'Textstil',
-          disabled: !ed,
-          submenu: [
-            blockItem('heading1', !!ed?.isActive('heading', { level: 1 })),
-            blockItem('heading2', !!ed?.isActive('heading', { level: 2 })),
-            blockItem('heading3', !!ed?.isActive('heading', { level: 3 })),
-            SEP,
-            blockItem('paragraph', !!ed?.isActive('paragraph', { variant: null })),
-            blockItem('strong', !!ed?.isActive('paragraph', { variant: 'strong' })),
-            blockItem('caption', !!ed?.isActive('paragraph', { variant: 'caption' })),
-            SEP,
-            blockItem('quote', !!ed?.isActive('blockquote')),
-          ],
-        },
-        {
-          label: 'Liste',
-          disabled: !ed,
-          submenu: [
-            blockItem('bulletList', !!ed?.isActive('bulletList')),
-            blockItem('numberedList', !!ed?.isActive('orderedList')),
-            blockItem('taskList', !!ed?.isActive('taskList')),
-          ],
-        },
-        {
-          label: 'Ausrichtung',
-          disabled: !ed,
-          submenu: [align('Linksbündig', 'left'), align('Zentriert', 'center', '⇧⌘E'), align('Rechtsbündig', 'right', '⇧⌘R'), align('Blocksatz', 'justify', '⇧⌘J')],
-        },
+        { label: 'Textstil', disabled: !ed, submenu: textStyleEntries(ed) },
+        { label: 'Liste', disabled: !ed, submenu: listEntries(ed) },
+        { label: 'Ausrichtung', disabled: !ed, submenu: alignEntries(ed) },
         SEP,
-        { label: 'Formatierung entfernen', disabled: !ed, action: () => ed?.chain().focus().unsetAllMarks().clearNodes().run() },
+        clearFormatEntry(ed),
       ],
     },
     {
@@ -740,6 +655,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     <>
       <AboutDialog open={about} onClose={() => setAbout(false)} />
       {isTauri && managerOpen && <VaultManager mode="overlay" />}
+      <ContextMenuHost />
       <SettingsDialog
         open={settings}
         onClose={() => setSettings(false)}

@@ -1,0 +1,47 @@
+import type { Note } from '@/storage';
+import { confirmDialog } from '@/ui/Dialog';
+import { CTX_SEP, type CtxEntry } from '@/ui/contextMenu';
+import { createNote, deleteNote, toggleStar, trashMessage } from './actions';
+import { noteHref } from './noteLinks';
+
+interface NoteMenuOptions {
+  navigate: (to: string) => void;
+  /** Alle Notizen – für den Hinweis, dass Unterseiten erhalten bleiben. */
+  notes: Note[] | null | undefined;
+  /** Eigenes „Unterseite hinzufügen“ (z. B. Seitenleiste klappt den Elternknoten auf). */
+  addChild?: () => void;
+  /** Eigenes Löschen samt Rückfrage. */
+  remove?: () => void;
+}
+
+/** Kontextmenü einer Notiz (Seitenleiste, Übersicht): öffnen, Unterseite, Favorit, Papierkorb. */
+export function noteMenu(n: Note, { navigate, notes, addChild, remove }: NoteMenuOptions): CtxEntry[] {
+  const href = noteHref(n.id);
+  return [
+    { label: 'Öffnen', action: () => navigate(href) },
+    {
+      label: 'Unterseite hinzufügen',
+      action:
+        addChild ??
+        (() =>
+          void createNote({ parentId: n.id, tags: n.tags }).then((child) => {
+            navigate(noteHref(child.id));
+          })),
+    },
+    { label: n.starred ? 'Aus Favoriten entfernen' : 'Zu Favoriten', action: () => void toggleStar(n.id, !n.starred) },
+    CTX_SEP,
+    {
+      label: 'In den Papierkorb …',
+      danger: true,
+      action:
+        remove ??
+        (() =>
+          void (async () => {
+            const hasChildren = !!notes?.some((c) => c.parentId === n.id);
+            if (!(await confirmDialog(trashMessage(n.title, hasChildren), { confirmLabel: 'In den Papierkorb' }))) return;
+            await deleteNote(n.id);
+            if (window.location.pathname.endsWith(href)) navigate('/');
+          })()),
+    },
+  ];
+}
