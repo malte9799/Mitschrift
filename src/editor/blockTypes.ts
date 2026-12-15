@@ -25,6 +25,9 @@ export type BlockTypeId =
   | 'calloutCaution'
   | 'flashcards'
   | 'quiz'
+  | 'matching'
+  | 'ordering'
+  | 'freetext'
   | 'cloze'
   | 'table'
   | 'collection'
@@ -240,6 +243,30 @@ export const blockTypes: BlockTypeDef[] = [
     category: 'interaktiv',
     keywords: ['quiz', 'test', 'frage', 'multiple choice'],
     run: (editor) => editor.chain().focus().insertQuiz().run(),
+  },
+  {
+    id: 'matching',
+    label: 'Zuordnen',
+    icon: 'swap',
+    category: 'interaktiv',
+    keywords: ['zuordnen', 'zuordnung', 'paare', 'matching', 'verbinden'],
+    run: (editor) => editor.chain().focus().insertMatching().run(),
+  },
+  {
+    id: 'ordering',
+    label: 'Reihenfolge',
+    icon: 'steps',
+    category: 'interaktiv',
+    keywords: ['reihenfolge', 'ordnen', 'sortieren', 'abfolge', 'ablauf'],
+    run: (editor) => editor.chain().focus().insertOrdering().run(),
+  },
+  {
+    id: 'freetext',
+    label: 'Freitext',
+    icon: 'pencil',
+    category: 'interaktiv',
+    keywords: ['freitext', 'offene frage', 'musterlösung', 'antwort schreiben', 'prüfung'],
+    run: (editor) => editor.chain().focus().insertFreetext().run(),
   },
   {
     id: 'cloze',

@@ -81,6 +81,16 @@ const page: HandbuchPage = {
         },
       },
 
+      h2('Zuordnen, Reihenfolge und Freitext'),
+      p('Drei Blöcke für Prüfungsfragen, die mehr verlangen als Ankreuzen. Alle findest du über ', b('/'), ' („zuordnen“, „reihenfolge“, „freitext“) oder in der Block-Leiste unter ', b('Interaktiv'), '.'),
+      h3('Zuordnen'),
+      p('Links Begriffe, rechts die passenden Antworten – im Bearbeiten-Modus trägst du die Paare ein. Im Lernmodus liegen die Antworten gemischt unter der Liste: Antwort anklicken, dann auf die Zeile klicken, zu der sie gehört. Eine falsch gesetzte Antwort holst du mit einem Klick darauf zurück. ', b('Prüfen'), ' färbt richtige und falsche Zuordnungen und zeigt die richtige Lösung.'),
+      h3('Reihenfolge'),
+      p('Du trägst die Schritte in der richtigen Abfolge ein, beim Lernen kommen sie durcheinander. Mit den Pfeilen bringst du sie in Ordnung; ', b('Prüfen'), ' zeigt, welche an der richtigen Stelle stehen. Gut für Abläufe, Phasen und Zeitleisten.'),
+      h3('Freitext'),
+      p('Eine offene Frage mit Musterlösung. Du schreibst deine Antwort, klickst auf ', b('Musterlösung zeigen'), ' und vergleichst. Hast du beim Anlegen ', b('Stichwörter'), ' eingetragen (durch Komma getrennt), zeigt Mitschrift, welche davon in deiner Antwort vorkommen.'),
+      note('Freitext bewertet nicht selbst – er hilft dir, ehrlich zu vergleichen. Die drei Blöcke landen auch im Export, mit den Lösungen.'),
+
       h2('Und was ist mit Toggles und Zeitstrahl?'),
       p('Auch zwei andere Blöcke helfen beim Lernen: ', b('Toggle-Listen'), ' starten im Lernmodus zugeklappt – schreib eine Frage in den Titel und die Antwort hinein (', noteLink('bloecke-text', 'Text, Listen & Hervorheben'), '). Und beim ', b('Zeitstrahl'), ' kannst du die Jahreszahlen verdecken und dich selbst abfragen (', noteLink('bloecke-diagramme', 'Diagramme & Zeitstrahl'), ').'),
     ],

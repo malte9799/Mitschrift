@@ -143,7 +143,7 @@ export function markdownToHtml(md: string) {
 }
 
 /** Blöcke, die ihre Daten nur in Attributen tragen – ihr HTML wäre in anderen Apps leer. */
-const DATA_BLOCKS = ['mermaid', 'whiteboard', 'svg', 'quiz', 'flashcards', 'collection', 'diagram', 'plot', 'timeline'];
+const DATA_BLOCKS = ['mermaid', 'whiteboard', 'svg', 'quiz', 'matching', 'ordering', 'freetext', 'flashcards', 'collection', 'diagram', 'plot', 'timeline'];
 
 /**
  * Wie der normale Serializer, legt aber in Daten-Blöcke lesbares HTML (Code, Tabellen, Fragen).
