@@ -18,6 +18,7 @@ import { notifyTagsChanged } from '@/hooks/useTags';
 import { reloadTerms } from '@/glossary/store';
 import { reloadEvents } from './eventStore';
 import { getVaultState } from '@/storage/vault';
+import { VaultImportBanner } from './VaultImportBanner';
 
 const COLLAPSED_KEY = 'mitschrift-sidebar-collapsed';
 
@@ -117,6 +118,7 @@ export function AppLayout() {
       <CommandPalette />
       <ConflictHost />
       <DialogHost />
+      <VaultImportBanner />
     </div>
   );
 }

@@ -3,10 +3,38 @@ import type { SelectOption } from '@/blocks/collection/model';
 import type { StoredFile } from '@/storage/types';
 import { frontmatterTags, parseFrontmatter } from './frontmatter';
 
-/** Eine zu importierende Datei samt Pfad innerhalb des gewählten Ordners („Fach/Mathe.md“). */
+/**
+ * Eine zu importierende Datei samt Pfad innerhalb des gewählten Ordners („Fach/Mathe.md“).
+ * Der Inhalt wird erst bei `load()` gelesen – so lässt sich ein Vault mit zigtausend Dateien Stück für Stück einlesen.
+ */
 export interface ImportFile {
   path: string;
-  file: File;
+  name: string;
+  load(): Promise<File>;
+}
+
+/** Ziel eines Verweises: Notiz-ID und Titel, auch für Dateien, die erst in einem späteren Schub eingelesen werden. */
+export interface LinkTarget {
+  id: string;
+  path: string;
+  title: string;
+}
+
+/** Namensverzeichnis aller Dateien eines Imports; macht Verweise über Schub-Grenzen hinweg auflösbar. */
+export interface LinkIndex {
+  byFile: Map<string, LinkTarget>;
+  byPath: Map<string, LinkTarget>;
+  byName: Map<string, LinkTarget>;
+  images: Map<string, ImportFile>;
+  imageByName: Map<string, ImportFile>;
+  imageIds: Map<string, string>;
+}
+
+export interface BuildOptions {
+  /** Verzeichnis über alle Dateien des Imports (sonst aus `files` gebaut). */
+  index?: LinkIndex;
+  /** Bereits gespeicherte Bild-IDs: nicht noch einmal lesen und mitschicken. */
+  knownImages?: Set<string>;
 }
 
 export interface ImportSummary {
@@ -50,11 +78,8 @@ const CALLOUT_MAP: Record<string, string> = {
 
 const TAG_COLORS: TagColor[] = ['teal', 'blue', 'green', 'orange', 'purple', 'pink', 'amber', 'red', 'graphite'];
 
-interface Draft {
-  id: string;
-  path: string;
+interface Draft extends LinkTarget {
   file: File;
-  title: string;
   text: string;
   fm: ReturnType<typeof parseFrontmatter>['data'];
   /** Frontmatter mit den Schlüsseln, wie sie in der Datei stehen (für Eigenschaften). */
@@ -66,7 +91,36 @@ export function toImportFiles(list: File[]): ImportFile[] {
   const rel = list.map((file) => ({ file, path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name }));
   const roots = new Set(rel.map((r) => r.path.split('/')[0]));
   const strip = roots.size === 1 && rel.every((r) => r.path.includes('/'));
-  return rel.map((r) => ({ file: r.file, path: strip ? r.path.slice(r.path.indexOf('/') + 1) : r.path })).filter((r) => !isHidden(r.path));
+  return rel
+    .map((r) => ({ path: strip ? r.path.slice(r.path.indexOf('/') + 1) : r.path, name: r.file.name, load: async () => r.file }))
+    .filter((r) => !isHidden(r.path));
+}
+
+/** Verzeichnis für Verweise; `idFor`/`imageIdFor` bestimmen die IDs (zufällig oder aus dem Pfad abgeleitet). */
+export function createLinkIndex(files: ImportFile[], idFor: (path: string) => string = () => crypto.randomUUID(), imageIdFor: (path: string) => string = () => crypto.randomUUID()): LinkIndex {
+  const index: LinkIndex = { byFile: new Map(), byPath: new Map(), byName: new Map(), images: new Map(), imageByName: new Map(), imageIds: new Map() };
+  for (const f of files) {
+    if (MD_EXT.test(f.path)) addTarget(index, f.path, idFor(f.path));
+    else if (IMG_EXT.test(f.path)) {
+      const key = lower(f.path);
+      index.images.set(key, f);
+      index.imageIds.set(key, imageIdFor(f.path));
+      const name = lower(f.path.slice(f.path.lastIndexOf('/') + 1));
+      if (!index.imageByName.has(name)) index.imageByName.set(name, f);
+    }
+  }
+  return index;
+}
+
+function addTarget(index: LinkIndex, path: string, id: string): LinkTarget {
+  const target: LinkTarget = { id, path, title: cleanName(stemOf(path)) };
+  index.byFile.set(path, target);
+  index.byPath.set(lower(path.replace(MD_EXT, '')), target);
+  const stem = lower(stemOf(path));
+  if (!index.byName.has(stem)) index.byName.set(stem, target);
+  const clean = lower(cleanName(stemOf(path)));
+  if (!index.byName.has(clean)) index.byName.set(clean, target);
+  return target;
 }
 
 /** Zählt vorab, was importiert würde (für die Rückfrage). */
@@ -78,56 +132,69 @@ export function countImport(files: ImportFile[]) {
 }
 
 /** Bereitet für `mergeAll` vor: Markdown-Dateien (auch ein Obsidian-Vault oder ein entpackter Notion-Export) → Notizen, Tags, Bilder. */
-export async function buildImport(files: ImportFile[], existingTags: Tag[], existingProps: PropertyDef[] = []): Promise<{ dump: StorageDump; summary: ImportSummary }> {
+export async function buildImport(
+  files: ImportFile[],
+  existingTags: Tag[],
+  existingProps: PropertyDef[] = [],
+  options: BuildOptions = {},
+): Promise<{ dump: StorageDump; summary: ImportSummary }> {
   const summary: ImportSummary = { notes: 0, images: 0, tags: 0, properties: 0, unresolvedLinks: 0, skipped: 0 };
+  const index = options.index ?? createLinkIndex(files);
 
-  // ---- 1. Notizen lesen, Namen für Verweise sammeln ----
+  // ---- 1. Notizen lesen (in kleinen Gruppen gleichzeitig) ----
   const drafts: Draft[] = [];
-  const images = new Map<string, ImportFile>();
-  const imageByName = new Map<string, ImportFile>();
-  for (const f of files) {
-    if (MD_EXT.test(f.path)) {
-      const { data, raw, body } = parseFrontmatter(await f.file.text());
+  const mdFiles = files.filter((f) => MD_EXT.test(f.path));
+  summary.skipped = files.filter((f) => !MD_EXT.test(f.path) && !IMG_EXT.test(f.path)).length;
+  for (let i = 0; i < mdFiles.length; i += 16) {
+    const read = await Promise.all(
+      mdFiles.slice(i, i + 16).map(async (f) => {
+        try {
+          const file = await f.load();
+          return { f, file, text: await file.text() };
+        } catch (err) {
+          console.warn(`Mitschrift: ${f.path} konnte nicht gelesen werden`, err);
+          return null;
+        }
+      }),
+    );
+    for (const r of read) {
+      if (!r) {
+        summary.skipped++;
+        continue;
+      }
+      const { data, raw, body } = parseFrontmatter(r.text);
+      const target = index.byFile.get(r.f.path) ?? addTarget(index, r.f.path, crypto.randomUUID());
       const fmTitle = typeof data.title === 'string' ? data.title : '';
-      drafts.push({ id: crypto.randomUUID(), path: f.path, file: f.file, title: fmTitle || cleanName(stemOf(f.path)), text: body, fm: data, rawFm: raw });
-    } else if (IMG_EXT.test(f.path)) {
-      images.set(lower(f.path), f);
-      if (!imageByName.has(lower(f.path.slice(f.path.lastIndexOf('/') + 1)))) imageByName.set(lower(f.path.slice(f.path.lastIndexOf('/') + 1)), f);
-    } else {
-      summary.skipped++;
+      target.title = fmTitle || cleanName(stemOf(r.f.path));
+      drafts.push({ ...target, file: r.file, text: body, fm: data, rawFm: raw });
     }
   }
 
-  const byPath = new Map<string, Draft>();
-  const byName = new Map<string, Draft>();
-  for (const d of drafts) {
-    byPath.set(lower(d.path.replace(MD_EXT, '')), d);
-    const stem = lower(stemOf(d.path));
-    if (!byName.has(stem)) byName.set(stem, d);
-    const clean = lower(cleanName(stemOf(d.path)));
-    if (!byName.has(clean)) byName.set(clean, d);
-  }
-
-  const findNote = (target: string, fromDir: string): Draft | undefined => {
+  const findNote = (target: string, fromDir: string): LinkTarget | undefined => {
     const t = decode(target).replace(MD_EXT, '').replace(/^\.?\//, '');
     const rel = lower(resolvePath(fromDir, t));
-    return byPath.get(rel) ?? byPath.get(lower(t)) ?? byName.get(lower(t.slice(t.lastIndexOf('/') + 1))) ?? byName.get(lower(cleanName(t.slice(t.lastIndexOf('/') + 1))));
+    return (
+      index.byPath.get(rel) ??
+      index.byPath.get(lower(t)) ??
+      index.byName.get(lower(t.slice(t.lastIndexOf('/') + 1))) ??
+      index.byName.get(lower(cleanName(t.slice(t.lastIndexOf('/') + 1))))
+    );
   };
 
   // ---- 2. Bilder, die tatsächlich gebraucht werden ----
-  const storedFiles = new Map<string, StoredFile>();
+  const usedImages = new Map<string, { id: string; file: ImportFile }>();
   const useImage = (f: ImportFile): string => {
     const key = lower(f.path);
-    let stored = storedFiles.get(key);
-    if (!stored) {
-      stored = { id: crypto.randomUUID(), blob: f.file, name: f.file.name, mimeType: f.file.type || undefined, size: f.file.size };
-      storedFiles.set(key, stored);
+    let used = usedImages.get(key);
+    if (!used) {
+      used = { id: index.imageIds.get(key) ?? crypto.randomUUID(), file: f };
+      usedImages.set(key, used);
     }
-    return `file:${stored.id}`;
+    return `file:${used.id}`;
   };
   const findImage = (target: string, fromDir: string) => {
     const t = decode(target).replace(/^\.?\//, '');
-    return images.get(lower(resolvePath(fromDir, t))) ?? images.get(lower(t)) ?? imageByName.get(lower(t.slice(t.lastIndexOf('/') + 1)));
+    return index.images.get(lower(resolvePath(fromDir, t))) ?? index.images.get(lower(t)) ?? index.imageByName.get(lower(t.slice(t.lastIndexOf('/') + 1)));
   };
 
   // ---- 3. Tags ----
@@ -159,7 +226,7 @@ export async function buildImport(files: ImportFile[], existingTags: Tag[], exis
 
     const tagNames = new Set([...frontmatterTags(d.fm), ...inlineTags]);
     // Ordner ohne eigene Notiz („Fach/Mathe.md“ ohne „Fach.md“) werden zu einem Tag.
-    const parent = dir ? byPath.get(lower(dir)) : undefined;
+    const parent = dir ? index.byPath.get(lower(dir)) : undefined;
     if (dir && !parent) tagNames.add(dir.split('/').pop()!);
 
     const doc = htmlToDoc(markdownToHtml(md));
@@ -178,14 +245,27 @@ export async function buildImport(files: ImportFile[], existingTags: Tag[], exis
     });
   }
 
+  // Bilder erst jetzt lesen – nur die, die eine Notiz wirklich einbindet und die noch nicht gespeichert sind.
+  const storedFiles: StoredFile[] = [];
+  for (const { id, file } of usedImages.values()) {
+    if (options.knownImages?.has(id)) continue;
+    try {
+      const blob = await file.load();
+      storedFiles.push({ id, blob, name: blob.name, mimeType: blob.type || undefined, size: blob.size });
+      options.knownImages?.add(id);
+    } catch (err) {
+      console.warn(`Mitschrift: Bild ${file.path} konnte nicht gelesen werden`, err);
+    }
+  }
+
   summary.notes = notes.length;
-  summary.images = storedFiles.size;
+  summary.images = storedFiles.length;
   summary.tags = newTags.length;
-  return { dump: { notes, tags: newTags, snippets: [], files: [...storedFiles.values()], properties: newDefs }, summary };
+  return { dump: { notes, tags: newTags, snippets: [], files: storedFiles, properties: newDefs }, summary };
 }
 
 interface PrepareCtx {
-  findNote: (target: string, fromDir: string) => Draft | undefined;
+  findNote: (target: string, fromDir: string) => LinkTarget | undefined;
   findImage: (target: string, fromDir: string) => ImportFile | undefined;
   useImage: (f: ImportFile) => string;
   inlineTags: Set<string>;

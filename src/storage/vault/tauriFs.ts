@@ -14,8 +14,13 @@ export function tauriFs(root: string): VaultFs {
 
   async function modified(path: string) {
     const p = abs(path);
-    if (!(await exists(p))) return undefined;
-    return (await stat(p)).mtime?.getTime() ?? 0;
+    try {
+      return (await stat(p)).mtime?.getTime() ?? 0;
+    } catch (err) {
+      // Der Normalfall (Datei da) braucht nur einen Aufruf; erst beim Fehler fragen, ob sie schlicht fehlt.
+      if (!(await exists(p))) return undefined;
+      throw err;
+    }
   }
 
   return {
@@ -34,9 +39,13 @@ export function tauriFs(root: string): VaultFs {
 
     async read(path) {
       const p = abs(path);
-      if (!(await exists(p))) return undefined;
-      const [bytes, info] = await Promise.all([readFile(p), stat(p)]);
-      return { blob: new Blob([bytes]), lastModified: info.mtime?.getTime() ?? 0 };
+      try {
+        const [bytes, info] = await Promise.all([readFile(p), stat(p)]);
+        return { blob: new Blob([bytes]), lastModified: info.mtime?.getTime() ?? 0 };
+      } catch (err) {
+        if (!(await exists(p))) return undefined;
+        throw err;
+      }
     },
 
     async write(path, data) {

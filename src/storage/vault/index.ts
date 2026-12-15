@@ -63,9 +63,12 @@ export function useVaultState() {
 }
 
 async function activate(location: FolderLocation) {
-  const adapter = await openFolderAdapter(await fsFor(location));
+  const fs = await fsFor(location);
+  const adapter = await openFolderAdapter(fs);
   setActiveStorage(adapter);
   adapter.watch();
+  // Markdown-Dateien im Ordner (Obsidian-Vault …) im Hintergrund als Notizen übernehmen – die App wartet nicht darauf.
+  void import('@/import/vault').then((m) => m.importVaultMarkdown(fs, adapter));
   if (typeof location === 'string') {
     rememberVault(location);
     void setWindowTitle(adapter.folderName);

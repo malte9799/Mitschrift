@@ -839,3 +839,11 @@ button.tag-main{cursor:pointer}
 .learn-grade.g3 span { color: var(--accent); }
 .learn-grade.g4 span { color: var(--green, #2e9d62); }
 @media (max-width: 560px) { .learn-tiles { grid-template-columns: repeat(2, 1fr); } .learn-deck-count { display: none; } }
+
+/* Hinweis beim Übernehmen von Markdown-Dateien aus dem Ordner */
+.vault-import{position:fixed;left:14px;bottom:14px;z-index:60;width:min(300px,calc(100vw - 28px));display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 6px 24px rgba(0,0,0,.12);font-size:12.5px;color:var(--ink-soft)}
+.vault-import strong{font-size:13px;color:var(--ink);font-weight:600}
+.vault-import-bar{height:4px;margin-top:5px;border-radius:2px;background:var(--hover);overflow:hidden}
+.vault-import-bar>div{height:100%;background:var(--accent);transition:width .3s}
+.side-more{display:block;width:calc(100% - 20px);margin:6px 10px;padding:7px 10px;border:1px dashed var(--line);border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--ink-soft);cursor:pointer;text-align:left}
+.side-more:hover{background:var(--hover);color:var(--ink)}
