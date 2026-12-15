@@ -42,6 +42,8 @@ import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
 import { resetZoom, useDocZoom, zoomIn, zoomOut } from './docZoom';
+import { MobileMenu } from './MobileMenu';
+import { useIsMobile } from '@/hooks/useMedia';
 import { registerCommandSource, togglePalette, type PaletteCommand } from './paletteStore';
 
 export type MenuEntry =
@@ -187,6 +189,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const docZoom = useDocZoom();
   const navigate = useNavigate();
   const focus = useFocus();
+  const mobile = useIsMobile();
   const { pathname } = useLocation();
   const now = useClock();
   const [open, setOpen] = useState<number | null>(null);
@@ -694,6 +697,20 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   // In der App übernimmt die Menüleiste von macOS (s. oben); hier bleiben nur die Dialoge.
   if (isTauri) return dialogs;
+
+  // Handy: statt der scrollenden Leiste ein Knopf mit Menü-Blatt.
+  if (mobile)
+    return (
+      <>
+        <nav className="mb is-mobile" aria-label="Menüleiste">
+          <span className="mb-logo" aria-hidden="true" />
+          <span className="mb-title is-app">Mitschrift</span>
+          <span className="mb-spacer" />
+          <MobileMenu menus={menus} commands={() => paletteCommands(menusRef.current)} onRun={(item) => run(item)} />
+        </nav>
+        {dialogs}
+      </>
+    );
 
   return (
     <>
