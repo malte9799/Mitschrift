@@ -1383,3 +1383,6 @@ td .b-cell-chips:not(:empty){padding:0 10px}
 .revision.has-changes .revision-lock:hover .is-closed,.revision.has-changes .revision-lock:hover .is-open{display:none}
 .revision.has-changes .revision-lock:hover .is-check{display:block}
 .revision.has-changes .revision-lock:hover{background:color-mix(in srgb,var(--green) 22%,var(--paper));color:var(--green);border-color:var(--green)}
+
+/* Handbuch: gesamter Inhalt im Korrektur-Modus, aber ohne Rahmen, Hintergrund und Schloss */
+.handbuch-content .revision.is-lock::before,.handbuch-content .revision-lock{display:none}
