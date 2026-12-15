@@ -44,6 +44,9 @@
 
   color-scheme:light;
 }
+/* App (Tauri): Menüs stehen in der Menüleiste von macOS, die eigene Leiste entfällt. */
+:root.is-app{--menubar-h:0px}
+
 
 :root[data-theme="dark"]{
   --paper:#121214; --paper-2:#18181B; --ink:#F2F2F3; --ink-soft:#A0A0A8; --ink-faint:#85858C;

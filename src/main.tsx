@@ -35,6 +35,7 @@ import './styles/tools.css';
 import './styles/images.css';
 
 void requestPersistence();
+if (isTauri) document.documentElement.classList.add('is-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
 if (import.meta.env.PROD && !isTauri) initPwaUpdates();
 

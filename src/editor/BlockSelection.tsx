@@ -35,6 +35,26 @@ export function setBlockSelection(editor: Editor, positions: number[], force = f
 }
 
 /**
+ * „Alles auswählen“ (⌘A bzw. Menü): markiert alle Blöcke. Im Codeblock erst nur den ganzen Code,
+ * ein zweites Mal dann alle Blöcke.
+ */
+export function selectAllBlocks(editor: Editor) {
+  const { selection } = editor.state;
+  const { $from } = selection;
+  if (editor.view.hasFocus() && $from.parent.type.name === 'codeBlock' && selection.$to.parent === $from.parent) {
+    const start = $from.start();
+    const end = $from.end();
+    if (selection.from !== start || selection.to !== end) {
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, start, end)));
+      return;
+    }
+  }
+  (editor.view.dom as HTMLElement).blur();
+  window.getSelection()?.removeAllRanges();
+  setBlockSelection(editor, blockUnits(editor.state.doc).map((u) => u.pos));
+}
+
+/**
  * Chain für Format-Aktionen: Bei Block-Auswahl ohne Fokus (die Auswahl deckt die Blöcke ab
  * und bleibt bestehen), sonst wie gewohnt mit Fokus auf die Textauswahl.
  */
@@ -574,20 +594,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       if (e.shiftKey || isField) return;
       e.preventDefault();
       e.stopPropagation();
-      // Im Codeblock: erst nur den ganzen Code markieren, ein zweites ⌘A dann alle Blöcke.
-      const { selection } = editor.state;
-      const { $from } = selection;
-      if (editor.view.hasFocus() && $from.parent.type.name === 'codeBlock' && selection.$to.parent === $from.parent) {
-        const start = $from.start();
-        const end = $from.end();
-        if (selection.from !== start || selection.to !== end) {
-          editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, start, end)));
-          return;
-        }
-      }
-      dom.blur();
-      window.getSelection()?.removeAllRanges();
-      setBlockSelection(editor, blockUnits(editor.state.doc).map((u) => u.pos));
+      selectAllBlocks(editor);
     }
     // Capture-Phase: vor ProseMirrors eigener Tastenbehandlung und vor dem Browser-Standard.
     window.addEventListener('keydown', onKeyDown, true);
