@@ -4,6 +4,7 @@ import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } fro
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Editor } from '@tiptap/react';
 import { ownsKeys } from '@/ui/ownKeys';
+import { pixelScale } from '@/app/docZoom';
 import { blockUnits, caretAtUnitEnd, deleteUnits, isListItem, moveUnits, outermostCount, unitAt, unitRect, withDescendants } from './blockUnits';
 import { barSticky, setBarSticky } from './BlockBar';
 
@@ -156,15 +157,15 @@ const FILLED_BLOCKS = new Set(['listItem', 'taskItem', 'blockquote', 'toggleBloc
 
 type Highlight = { pos: number; top: number; left: number; height: number; width: number; outline: boolean; page?: boolean };
 
-function measureHighlight(editor: Editor, pos: number, c: DOMRect): Highlight | null {
+function measureHighlight(editor: Editor, pos: number, c: DOMRect, k = 1): Highlight | null {
   const r = unitRect(editor.view, pos);
   const node = editor.state.doc.nodeAt(pos);
   if (!r || !node || r.height <= 1) return null;
   // Seitenumbruch: nur die Lücke zwischen den Seiten-Karten markieren, so breit wie die Karten.
   if (node.type.name === 'horizontalRule' && node.attrs.variant === 'page') {
     const cs = getComputedStyle(editor.view.dom);
-    const padY = parseFloat(cs.paddingTop) || 0;
-    const padX = parseFloat(cs.getPropertyValue('--page-pad-x')) || 0;
+    const padY = (parseFloat(cs.paddingTop) || 0) * k;
+    const padX = (parseFloat(cs.getPropertyValue('--page-pad-x')) || 0) * k;
     return { pos, top: r.top - c.top + padY, left: r.left - c.left - padX, height: r.height - 2 * padY, width: r.width + 2 * padX, outline: false, page: true };
   }
   const filled = (node.isTextblock && node.type.name !== 'codeBlock') || FILLED_BLOCKS.has(node.type.name);
@@ -175,10 +176,10 @@ function measureHighlight(editor: Editor, pos: number, c: DOMRect): Highlight | 
   if (node.type.name === 'blockquote' || isCalloutBar) {
     return {
       pos,
-      top: r.top - c.top + HL_INSET_Y,
+      top: r.top - c.top + (HL_INSET_Y * k),
       left: r.left - c.left,
-      height: r.height - 2 * HL_INSET_Y,
-      width: r.width + HL_PAD_X,
+      height: r.height - 2 * (HL_INSET_Y * k),
+      width: r.width + (HL_PAD_X * k),
       outline: false,
     };
   }
@@ -188,8 +189,8 @@ function measureHighlight(editor: Editor, pos: number, c: DOMRect): Highlight | 
   if (el instanceof HTMLElement && el.tagName === 'LI' && el.parentElement?.dataset.type !== 'taskList') {
     left -= parseFloat(getComputedStyle(el.parentElement!).paddingLeft) || 0;
   }
-  left -= HL_PAD_X;
-  return { pos, top: r.top - c.top + HL_INSET_Y, left: left - c.left, height: r.height - 2 * HL_INSET_Y, width: r.right + HL_PAD_X - left, outline: false };
+  left -= (HL_PAD_X * k);
+  return { pos, top: r.top - c.top + (HL_INSET_Y * k), left: left - c.left, height: r.height - 2 * (HL_INSET_Y * k), width: r.right + (HL_PAD_X * k) - left, outline: false };
 }
 
 interface BlockSelectionProps {
@@ -527,8 +528,13 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
     }
     const measure = () => {
       const c = body.getBoundingClientRect();
+      // Viewport-Maße → Pixel im (CSS-gezoomten) Inhalt.
+      const k = pixelScale(body);
       setHighlights(
-        selectedPositions.flatMap((pos) => measureHighlight(editor, pos, c) ?? []),
+        selectedPositions.flatMap((pos) => {
+          const h = measureHighlight(editor, pos, c, k);
+          return h ? [{ ...h, top: h.top / k, left: h.left / k, height: h.height / k, width: h.width / k }] : [];
+        }),
       );
     };
     measure();
