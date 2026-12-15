@@ -24,7 +24,8 @@ const linkCache = new Map<string, string[]>();
 
 /** Alle Notizen, auf die `content` (Tiptap-JSON) verlinkt – ohne Duplikate. */
 export function linkedNoteIds(content: string): string[] {
-  if (!content) return [];
+  // Schnellprüfung: ohne „/n/“ kann kein Notiz-Link drinstehen – spart bei zehntausenden Notizen das JSON-Parsen.
+  if (!content || !content.includes('/n/')) return [];
   const cached = linkCache.get(content);
   if (cached) return cached;
   const ids = new Set<string>();
