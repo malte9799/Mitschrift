@@ -48,7 +48,7 @@ const page: HandbuchPage = {
 
       h2('So bist du auf der sicheren Seite'),
       ol(
-        ['Mach regelmäßig ein ', b('Backup'), ' (', noteLink('export', 'Export, Drucken & Backup'), ') und speichere es außerhalb des Browsers.'],
+        ['Mach regelmäßig ein ', b('Backup'), ' (', noteLink('export', 'Export, Import & Backup'), ') und speichere es außerhalb des Browsers.'],
         ['Nutze – wenn möglich – einen ', b('Ordner'), ' als Speicherort, idealerweise in einem Cloud-Ordner.'],
         ['Installiere Mitschrift als ', b('App'), ' (Seitenleiste unten → App installieren).'],
         ['Lösche nicht den Browser-Verlauf „mit Website-Daten“, solange deine Notizen nur im Browser liegen.'],

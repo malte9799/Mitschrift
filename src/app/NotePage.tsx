@@ -18,6 +18,7 @@ import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
 import { resetZoom, useDocZoom } from './docZoom';
 import { onExternalChange } from '@/storage/changes';
+import { HistoryDialog } from '@/editor/history/HistoryDialog';
 import type { PMNode } from '@/export/model';
 import { Presentation, buildSlides, slideAt } from './Presentation';
 
@@ -45,6 +46,7 @@ function NoteScreen({ id }: { id: string }) {
   }, [saved, failed]);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [learning, setLearning] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [presenting, setPresenting] = useState<{ doc: PMNode; start: number } | null>(null);
   const [panelOpen, setPanelOpen] = useState(() => {
     try {
@@ -113,6 +115,7 @@ function NoteScreen({ id }: { id: string }) {
       toggleStar: () => save({ starred: !note.starred }),
       toggleTemplate: () => save({ template: !note.template }),
       remove: onDelete,
+      openHistory: () => setHistoryOpen(true),
       present,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Funktionen ändern sich nur mit diesen Werten
@@ -287,6 +290,8 @@ function NoteScreen({ id }: { id: string }) {
         <NoteRelations id={id} readOnly={learning} editor={editor} />
       </motion.main>
 
+      {historyOpen && <HistoryDialog note={note} onClose={() => setHistoryOpen(false)} />}
+
       {presenting && <Presentation note={note} doc={presenting.doc} startAt={presenting.start} onClose={() => setPresenting(null)} />}
 
       <AnimatePresence>
@@ -298,7 +303,7 @@ function NoteScreen({ id }: { id: string }) {
             exit={{ x: 40, opacity: 0 }}
             transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
           >
-            <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} />
+            <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} onOpenHistory={() => setHistoryOpen(true)} />
           </motion.div>
         )}
       </AnimatePresence>

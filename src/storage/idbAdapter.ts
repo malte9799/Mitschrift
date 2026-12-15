@@ -1,5 +1,5 @@
 import { openDB, type DBSchema } from 'idb';
-import type { CalendarEvent, Note, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
+import type { CalendarEvent, Note, NoteVersion, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
 
 interface MitschriftDB extends DBSchema {
   notes: { key: string; value: Note; indexes: { updatedAt: number } };
@@ -10,9 +10,10 @@ interface MitschriftDB extends DBSchema {
   terms: { key: string; value: Term };
   events: { key: string; value: CalendarEvent; indexes: { date: string } };
   trash: { key: string; value: TrashedNote };
+  versions: { key: string; value: NoteVersion; indexes: { noteId: string } };
 }
 
-const dbPromise = openDB<MitschriftDB>('mitschrift', 5, {
+const dbPromise = openDB<MitschriftDB>('mitschrift', 6, {
   upgrade(db, oldVersion) {
     if (oldVersion < 1) {
       const notes = db.createObjectStore('notes', { keyPath: 'id' });
@@ -27,6 +28,7 @@ const dbPromise = openDB<MitschriftDB>('mitschrift', 5, {
       events.createIndex('date', 'date');
     }
     if (oldVersion < 5) db.createObjectStore('trash', { keyPath: 'id' });
+    if (oldVersion < 6) db.createObjectStore('versions', { keyPath: 'id' }).createIndex('noteId', 'noteId');
   },
   // Ein anderer Tab hält noch diese (alte) Verbindung offen und würde damit das Upgrade dort
   // für immer blockieren – hier einfach schließen, der andere Tab lädt sich bei Bedarf neu.
@@ -121,6 +123,27 @@ export const idbAdapter: StorageAdapter = {
 
   async purgeNote(id) {
     await (await dbPromise).delete('trash', id);
+  },
+
+  async listVersions(noteId) {
+    const all = await (await dbPromise).getAllFromIndex('versions', 'noteId', noteId);
+    return all.sort((a, b) => b.at - a.at);
+  },
+
+  async addVersion(version, keep) {
+    const db = await dbPromise;
+    const tx = db.transaction('versions', 'readwrite');
+    await tx.store.put({ ...version, id: crypto.randomUUID() });
+    const all = (await tx.store.index('noteId').getAll(version.noteId)).sort((a, b) => b.at - a.at);
+    for (const old of all.slice(keep)) await tx.store.delete(old.id);
+    await tx.done;
+  },
+
+  async deleteVersions(noteId) {
+    const db = await dbPromise;
+    const tx = db.transaction('versions', 'readwrite');
+    for (const key of await tx.store.index('noteId').getAllKeys(noteId)) await tx.store.delete(key);
+    await tx.done;
   },
 
   async listTags() {

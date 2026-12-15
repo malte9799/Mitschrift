@@ -1,5 +1,7 @@
 import { idbAdapter } from './idbAdapter';
-import type { StorageAdapter } from './types';
+import { captureBeforeUpdate, KEEP_VERSIONS } from './history';
+export { KEEP_VERSIONS };
+import type { NotePatch, StorageAdapter } from './types';
 
 export type {
   CalendarEvent,
@@ -7,6 +9,7 @@ export type {
   CalendarSource,
   MergeResult,
   Note,
+  NoteVersion,
   NotePatch,
   Snippet,
   StorageAdapter,
@@ -26,7 +29,24 @@ export function setActiveStorage(adapter: StorageAdapter) {
   active = adapter;
 }
 
+/** Wo der aktive Speicher nicht einfach durchgereicht wird: Verlauf sichern bzw. aufräumen. */
+const wrapped: Partial<StorageAdapter> = {
+  async updateNote(id: string, patch: NotePatch) {
+    await captureBeforeUpdate(active, id, patch);
+    return active.updateNote(id, patch);
+  },
+  async purgeNote(id: string) {
+    await active.purgeNote(id);
+    await active.deleteVersions(id).catch(() => undefined);
+  },
+};
+
 /** Aktiver Speicher – leitet jeden Aufruf an den gerade gewählten Adapter weiter. */
 export const storage: StorageAdapter = new Proxy({} as StorageAdapter, {
-  get: (_target, key) => active[key as keyof StorageAdapter],
+  get: (_target, key) => wrapped[key as keyof StorageAdapter] ?? active[key as keyof StorageAdapter],
 });
+
+/** Sichert den aktuellen Stand sofort (ohne Wartezeit) – vor dem Wiederherstellen eines älteren Stands. */
+export function snapshotNow(id: string, nextContent: string) {
+  return captureBeforeUpdate(active, id, { content: nextContent }, true);
+}

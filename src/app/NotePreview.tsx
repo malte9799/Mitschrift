@@ -11,20 +11,20 @@ const PAGE_W = 640;
 const cache = new Map<string, Promise<string>>();
 
 /** Vorschau-HTML einer Notiz; je Bearbeitungsstand nur einmal berechnet. */
-function loadPreview(note: Note): Promise<string> {
-  const key = `${note.id}:${note.updatedAt}`;
+function loadPreview(note: Note, limit: number): Promise<string> {
+  const key = `${note.id}:${note.updatedAt}:${limit}`;
   let html = cache.get(key);
   if (!html) {
-    html = build(note).catch(() => '');
+    html = build(note, limit).catch(() => '');
     cache.set(key, html);
   }
   return html;
 }
 
-async function build(note: Note): Promise<string> {
+async function build(note: Note, limit: number): Promise<string> {
   if (!note.content) return '';
   const doc = JSON.parse(note.content) as PMNode;
-  const top: PMNode = { type: 'doc', content: doc.content?.slice(0, 14) };
+  const top: PMNode = { type: 'doc', content: doc.content?.slice(0, limit) };
   const assets: Assets = { images: new Map(), mermaid: new Map(), math: new Map() };
   const images = new Set<string>();
   const math: { latex: string; display: boolean }[] = [];
@@ -46,7 +46,7 @@ async function build(note: Note): Promise<string> {
         })
       : Promise.resolve(),
   ]);
-  return previewHtml(top, assets);
+  return previewHtml(top, assets, limit);
 }
 
 interface NotePreviewProps {
@@ -54,10 +54,14 @@ interface NotePreviewProps {
   tags: Tag[];
   /** `fixed`: Höhe kommt aus dem CSS (Raster, Liste). `natural`: so hoch wie der Inhalt, begrenzt (Mosaik). */
   fit: 'fixed' | 'natural';
+  /** Wie viele Blöcke von oben gezeigt werden (Kacheln: wenige, Verlauf: alle). */
+  limit?: number;
+  /** Ganze Seite in voller Höhe statt auf Kachelgröße gekappt (Verlauf). */
+  full?: boolean;
 }
 
 /** Verkleinerte, echte Seitenansicht einer Notiz – wird erst gerendert, wenn sie ins Bild scrollt. */
-export function NotePreview({ note, tags, fit }: NotePreviewProps) {
+export function NotePreview({ note, tags, fit, limit = 14, full }: NotePreviewProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -84,11 +88,11 @@ export function NotePreview({ note, tags, fit }: NotePreviewProps) {
   useEffect(() => {
     if (!visible) return;
     let alive = true;
-    loadPreview(note).then((h) => alive && setHtml(h));
+    loadPreview(note, limit).then((h) => alive && setHtml(h));
     return () => {
       alive = false;
     };
-  }, [visible, note]);
+  }, [visible, note, limit]);
 
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -108,11 +112,11 @@ export function NotePreview({ note, tags, fit }: NotePreviewProps) {
   if (fit === 'natural' && scale) {
     // Kurze Notizen nicht winzig, lange nicht endlos – zwischen quer und leicht hochkant.
     const w = PAGE_W * scale;
-    style.height = Math.round(Math.min(Math.max(pageH * scale, w * 0.55), w * 1.45));
+    style.height = full ? Math.round(pageH * scale) : Math.round(Math.min(Math.max(pageH * scale, w * 0.55), w * 1.45));
   }
 
   return (
-    <div ref={boxRef} className={`pv pv-${fit}`} style={style} aria-hidden="true">
+    <div ref={boxRef} className={`pv pv-${fit}${full ? ' pv-full' : ''}`} style={style} aria-hidden="true">
       <div ref={pageRef} className="pv-page" style={{ width: PAGE_W, transform: `scale(${scale})`, opacity: scale ? 1 : 0 }}>
         <h1 className="pv-title">{note.title.trim() || 'Ohne Titel'}</h1>
         {noteTags.length > 0 && (

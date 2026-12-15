@@ -5,6 +5,7 @@ interface InfoTabProps {
   note: Note;
   onToggleStar: () => void;
   onDelete: () => void;
+  onOpenHistory: () => void;
 }
 
 function formatDateTime(ts: number): string {
@@ -43,7 +44,7 @@ function formatRelative(ts: number): string {
 }
 
 /** Info-Tab: Metadaten zur Notiz sowie Markieren/Löschen-Aktionen. */
-export function InfoTab({ note, onToggleStar, onDelete }: InfoTabProps) {
+export function InfoTab({ note, onToggleStar, onDelete, onOpenHistory }: InfoTabProps) {
   const words = countWords(note.content);
   const blocks = countBlocks(note.content);
   return (
@@ -71,6 +72,10 @@ export function InfoTab({ note, onToggleStar, onDelete }: InfoTabProps) {
         <button type="button" className={note.starred ? 'active' : ''} onClick={onToggleStar}>
           <Icon name="star" />
           {note.starred ? 'Aus Favoriten entfernen' : 'Zu Favoriten'}
+        </button>
+        <button type="button" onClick={onOpenHistory}>
+          <Icon name="clock" />
+          Versionsverlauf
         </button>
         <button type="button" className="danger" onClick={onDelete}>
           <Icon name="trash" />

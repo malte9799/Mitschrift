@@ -20,10 +20,11 @@ interface EditorSidebarProps {
   note: Note;
   onToggleStar: () => void;
   onDelete: () => void;
+  onOpenHistory: () => void;
 }
 
 /** Rechte Seitenleiste mit Tabs: Bausteine einfügen, Text formatieren, Notiz-Info. */
-export function EditorSidebar({ editor, note, onToggleStar, onDelete }: EditorSidebarProps) {
+export function EditorSidebar({ editor, note, onToggleStar, onDelete, onOpenHistory }: EditorSidebarProps) {
   const [tab, setTab] = useState<Tab>('einfuegen');
   useEditorTick(editor);
 
@@ -47,7 +48,7 @@ export function EditorSidebar({ editor, note, onToggleStar, onDelete }: EditorSi
       <div className="c-editor-sidebar-body">
         {tab === 'einfuegen' && <BlocksAside editor={editor} />}
         {tab === 'format' && <FormatTab editor={editor} />}
-        {tab === 'info' && <InfoTab note={note} onToggleStar={onToggleStar} onDelete={onDelete} />}
+        {tab === 'info' && <InfoTab note={note} onToggleStar={onToggleStar} onDelete={onDelete} onOpenHistory={onOpenHistory} />}
       </div>
     </aside>
   );

@@ -77,7 +77,7 @@ const page: HandbuchPage = {
         'Hat die Notiz Unterseiten, bleiben diese erhalten und rücken eine Ebene nach oben.',
         ['Im Papierkorb holt ', b('Wiederherstellen'), ' eine Notiz zurück zu deinen Notizen. ', b('Endgültig löschen'), ' entfernt eine einzelne Notiz sofort, ', b('Papierkorb leeren'), ' alle auf einmal.'],
       ),
-      warning('Endgültig gelöschte Notizen lassen sich nicht wiederherstellen – außer aus einem Backup (', noteLink('export', 'Export, Drucken & Backup'), ').'),
+      warning('Endgültig gelöschte Notizen lassen sich nicht wiederherstellen – außer aus einem Backup (', noteLink('export', 'Export, Import & Backup'), ').'),
       note('Neue Notizen, in die du nichts geschrieben hast, räumt Mitschrift beim nächsten Start von selbst weg – sie landen gar nicht erst im Papierkorb.'),
     ],
   }),

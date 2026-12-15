@@ -1,4 +1,4 @@
-import type { CalendarEvent, Note, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
+import type { CalendarEvent, Note, NoteVersion, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
 import { emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
 import { buildMirror } from './mirror';
 import type { VaultFs } from './fs';
@@ -26,6 +26,8 @@ const MIRROR_EXT = '.md';
 const META_DIR = '.mitschrift';
 const FILES_DIR = 'Anhänge';
 const NOTES_DIR = `${META_DIR}/notizen`;
+const VERSIONS_DIR = `${META_DIR}/verlauf`;
+const versionsPath = (noteId: string) => `${VERSIONS_DIR}/${noteId.replace(/[^\w-]/g, '_')}.json`;
 const notePath = (stem: string) => `${NOTES_DIR}/${stem}${NOTE_EXT}`;
 
 const META = {
@@ -313,6 +315,25 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     else if (key === 'trash') trash = data as TrashedNote[];
     else files = data as FileEntry[];
     return true;
+  }
+
+  // ---------- Versionsverlauf (.mitschrift/verlauf/<id>.json) ----------
+  /** Notiz-ID → Stände, neueste zuerst; wird je Notiz beim ersten Zugriff gelesen. */
+  const versions = new Map<string, NoteVersion[]>();
+  async function loadVersions(noteId: string): Promise<NoteVersion[]> {
+    const cached = versions.get(noteId);
+    if (cached) return cached;
+    let list: NoteVersion[] = [];
+    try {
+      const f = await fs.read(versionsPath(noteId));
+      const data: unknown = f ? JSON.parse(await f.blob.text()) : [];
+      if (Array.isArray(data)) list = (data as NoteVersion[]).filter((v) => v && typeof v.at === 'number' && typeof v.content === 'string');
+    } catch {
+      console.warn(`Mitschrift: Verlauf von ${noteId} ist nicht lesbar – wird neu begonnen.`);
+    }
+    list.sort((a, b) => b.at - a.at);
+    versions.set(noteId, list);
+    return list;
   }
 
   // ---------- Einlesen / Abgleich ----------
@@ -620,6 +641,22 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     async purgeNote(id) {
       trash = trash.filter((t) => t.id !== id);
       await saveMeta('trash');
+    },
+
+    async listVersions(noteId) {
+      return [...(await loadVersions(noteId))];
+    },
+
+    async addVersion(version, keep) {
+      const list = await loadVersions(version.noteId);
+      const next = [{ ...version, id: crypto.randomUUID() }, ...list].sort((a, b) => b.at - a.at).slice(0, keep);
+      versions.set(version.noteId, next);
+      await write(versionsPath(version.noteId), json(next));
+    },
+
+    async deleteVersions(noteId) {
+      versions.delete(noteId);
+      await remove(versionsPath(noteId));
     },
 
     async listTags() {

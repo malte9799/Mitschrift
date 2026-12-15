@@ -14,6 +14,15 @@ export interface Note {
   updatedAt: number;
 }
 
+/** Früherer Stand einer Notiz (Versionsverlauf). `at` ist der Zeitpunkt, zu dem dieser Stand zuletzt bearbeitet wurde. */
+export interface NoteVersion {
+  id: string;
+  noteId: string;
+  at: number;
+  title: string;
+  content: string;
+}
+
 /** Notiz im Papierkorb – mit Zeitpunkt des Löschens. */
 export type TrashedNote = Note & { trashedAt: number };
 
@@ -109,6 +118,13 @@ export interface StorageAdapter {
   restoreNote(id: string): Promise<Note | undefined>;
   /** Löscht eine Notiz aus dem Papierkorb endgültig. */
   purgeNote(id: string): Promise<void>;
+
+  /** Frühere Stände einer Notiz, neueste zuerst. */
+  listVersions(noteId: string): Promise<NoteVersion[]>;
+  /** Legt einen Stand ab; behält pro Notiz nur die `keep` neuesten. */
+  addVersion(version: Omit<NoteVersion, 'id'>, keep: number): Promise<void>;
+  /** Entfernt alle Stände einer Notiz (z. B. beim endgültigen Löschen). */
+  deleteVersions(noteId: string): Promise<void>;
 
   listTags(): Promise<Tag[]>;
   createTag(name: string, color: TagColor): Promise<Tag>;

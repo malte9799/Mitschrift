@@ -19,6 +19,7 @@ import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { formatShortcut, matchesShortcut } from '@/ui/shortcut';
 import { reloadTerms, setHighlight, useHighlight } from '@/glossary/store';
 import { termFromSelection } from '@/editor/Toolbar';
+import { runImport } from '@/import';
 import { downloadBackup, lastBackupAt, readBackup, restoreBackup } from '@/storage/backup';
 import { storageStatus, type StorageStatus } from '@/storage/persist';
 import { chooseFolder, disconnectFolder, folderSupported, openVault, setVaultManagerOpen, useVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
@@ -372,6 +373,13 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         { label: 'Drucken …', shortcut: '⌘P', bind: true, disabled: !note, action: () => runExport('pdf') },
         SEP,
+        {
+          label: 'Importieren',
+          submenu: [
+            { label: 'Markdown-Dateien …', action: () => void runImport('files') },
+            { label: 'Ordner (Obsidian, Notion) …', action: () => void runImport('folder') },
+          ],
+        },
         { label: 'Backup aller Notizen sichern …', action: runBackup },
         { label: 'Backup einspielen …', action: runRestore },
         SEP,
@@ -381,6 +389,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           action: () => active?.toggleStar(),
         },
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
+        { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
         { label: 'Notiz löschen …', disabled: !note, action: () => active?.remove() },
       ],
     },
