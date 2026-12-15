@@ -1013,6 +1013,11 @@ function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
             <h2>Mitschrift</h2>
             <p className="mb-about-version">Version {APP_VERSION}</p>
             <p>Notizen mit Lern-Blöcken – Karteikarten, Quiz und Lückentext direkt im Text.</p>
+            <p className="mb-about-version">
+              <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.de" target="_blank" rel="noreferrer">
+                Lizenz: CC BY-NC 4.0
+              </a>
+            </p>
             {status && (
               <p className="mb-about-storage">
                 {vault.kind === 'folder'

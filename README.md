@@ -12,6 +12,21 @@ npm run build
 Die Web-App läuft komplett statisch (local-first, IndexedDB im Browser) und wird bei jedem Push
 auf `main` per GitHub-Action automatisch auf **GitHub Pages** deployt: https://notes.maltee.dev
 
+## Desktop-App (Tauri)
+
+```bash
+npm run app:dev     # App mit Live-Reload
+npm run app:build   # Release-Build in src-tauri/target/release/bundle/
+```
+
+Die App speichert wahlweise im App-Speicher oder in einem Ordner (`.md`-Dateien, Mitschrift-Daten
+versteckt in `.mitschrift/`). Fertige Builds für macOS, Windows und Linux gibt es unter
+[Releases](https://github.com/malte9799/Mitschrift/releases).
+
+**Neues Release:** Version in `package.json` und `src-tauri/Cargo.toml` erhöhen, committen, dann
+`git tag vX.Y.Z && git push origin vX.Y.Z`. Die Action `release.yml` baut alle Plattformen und
+veröffentlicht das Release.
+
 ## Aufbau
 
 | Ordner | Inhalt |
@@ -54,5 +69,10 @@ Lern-Blöcke werden zu Übungen:
 - **Diagramme/Visuals** – Schritte, Timeline, Stack, Balken, Zuordnen; animiert beim Scrollen (Vorlagen: `Schule/src/components/viz/*`)
 - **Layout-Blöcke** – Karten, Spalten, Tabs, Seiten-in-Seiten wie Craft
 - **Code & Mathe** – Syntax-Highlighting (lowlight), KaTeX, ausführbare Snippets
-- **Desktop** – Tauri-Wrapper mit `StorageAdapter` für Markdown-Dateien auf Disk
+- **Mobil** – Tauri für iOS und Android
 - Sync, Markdown-Import/-Export, Ordner/Tags in der Oberfläche, Bilder per Drag & Paste
+
+## Lizenz
+
+[CC BY-NC 4.0](LICENSE) – Namensnennung, nicht kommerziell. Teilen und Bearbeiten ist erlaubt,
+solange der Urheber genannt wird und keine kommerzielle Nutzung stattfindet.

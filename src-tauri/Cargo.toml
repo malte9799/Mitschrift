@@ -1,9 +1,9 @@
 [package]
 name = "mitschrift"
-version = "0.1.0"
+version = "0.2.0"
 description = "Mitschrift – Notizen mit Lern-Blöcken"
 authors = ["Malte Hilpert"]
-license = ""
+license = "CC-BY-NC-4.0"
 repository = ""
 edition = "2024"
 rust-version = "1.92"
