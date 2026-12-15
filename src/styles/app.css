@@ -151,7 +151,7 @@ svg{flex:none}
   backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);
 }
 .note-bar-left{display:flex;align-items:center;gap:8px}
-.note-bar-right{display:flex;justify-content:flex-end}
+.note-bar-right{display:flex;justify-content:flex-end;align-items:center}
 .save-dot{width:7px;height:7px;border-radius:50%;background:var(--amber);transition:background .3s}
 .save-dot.is-saved{background:var(--green);opacity:.55}
 .save-dot.is-failed{background:var(--red);opacity:1}
