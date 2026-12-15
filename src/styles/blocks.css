@@ -1324,7 +1324,7 @@ td .b-cell-chips:not(:empty){padding:0 10px}
 .revision-tabs button{border:0;background:none;color:var(--ink-soft);font:inherit;padding:3px 9px;border-radius:6px;cursor:pointer}
 .revision-tabs button.is-active{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.18)}
 .revision-content{padding:6px 14px 6px 16px}
-.revision.has-changes.is-edit .revision-content{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--amber) 70%,transparent)}
+.revision.has-changes.is-edit .revision-content{box-shadow:inset 3px 0 0 var(--ink-faint)}
 .revision-content[hidden]{display:none}
 .revision-body>:first-child{margin-top:0}.revision-body>:last-child{margin-bottom:0}
 .revision-diff{padding:6px 0;font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:13px;line-height:1.55;overflow-x:auto}
@@ -1348,7 +1348,7 @@ td .b-cell-chips:not(:empty){padding:0 10px}
 .revision.is-mark .rev-add{background:color-mix(in srgb,var(--green) 22%,transparent);border-bottom:2px solid var(--green);border-radius:2px}
 .revision.is-mark .rev-del{display:inline;background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red);text-decoration:line-through;border-radius:2px;margin:0 1px;user-select:none}
 .revision.is-mark .rev-ghost{display:block;margin:2px 0;padding:0 4px;background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red);text-decoration:line-through;border-radius:3px;user-select:none}
-.revision.has-changes.is-mark .revision-content{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--amber) 70%,transparent)}
+.revision.has-changes.is-mark .revision-content{box-shadow:inset 3px 0 0 var(--ink-faint)}
 
 /* ---------- Festhalten (Sperre): Text unverändert, nur Rahmen + Schloss, kein Layout-Versatz ---------- */
 .revision.is-lock{margin:0;border:0;border-radius:0;background:none;overflow:visible;position:relative;isolation:isolate}
@@ -1356,18 +1356,18 @@ td .b-cell-chips:not(:empty){padding:0 10px}
 .revision.is-lock .revision-body>:first-child{margin-top:revert}.revision.is-lock .revision-body>:last-child{margin-bottom:revert}
 .revision.is-lock::before{
   content:"";position:absolute;inset:-6px -12px;z-index:-1;pointer-events:none;border-radius:10px;
-  border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 5%,transparent);
+  border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 4%,transparent);
 }
-.revision.is-lock.has-changes::before{border-color:color-mix(in srgb,var(--amber) 80%,transparent);background:color-mix(in srgb,var(--amber) 8%,transparent)}
+.revision.is-lock.has-changes::before{border-color:var(--ink-faint);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .revision-lock{
   position:absolute;top:-14px;right:-18px;z-index:3;display:flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;
-  border:1px solid color-mix(in srgb,var(--amber) 60%,var(--line));border-radius:50%;background:var(--paper);color:var(--amber);cursor:pointer;
+  border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--ink-soft);cursor:pointer;
   box-shadow:0 1px 3px rgba(0,0,0,.25);
 }
 .revision-lock svg{width:13px;height:13px}
 .revision-lock .is-open{display:none}
 .revision-lock:hover .is-closed{display:none}.revision-lock:hover .is-open{display:block}
-.revision-lock:hover{background:var(--amber);color:var(--paper)}
+.revision-lock:hover{background:var(--hover);color:var(--ink)}
 .revision.is-lock.is-readonly::before{display:none}
 .revision.is-lock.is-readonly .rev-add,.revision.is-lock.is-readonly .rev-del,.revision.is-lock.is-readonly .rev-ghost{background:none;border:0;display:none}
 .revision.is-lock.is-readonly .rev-add{display:inline}
