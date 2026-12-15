@@ -1029,3 +1029,4 @@ button.tag-main{cursor:pointer}
 /* Einstellungen: Animationen reduzieren, kompakte Notizliste */
 html[data-reduce-motion] *,html[data-reduce-motion] *::before,html[data-reduce-motion] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 html[data-compact-list] .side-note-preview{display:none}
+.lib-more{display:flex;justify-content:center;padding:24px 0 8px}

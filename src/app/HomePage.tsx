@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { noteText } from './noteText';
 import { useSearch } from '@/search/useSearch';
 import { useNavigate, useOutletContext } from 'react-router-dom';
@@ -70,6 +70,9 @@ const title = (n: Note) => n.title.trim() || 'Ohne Titel';
 
 const DAY = 86_400_000;
 
+/** So viele Kacheln werden zunächst gerendert; beim Scrollen kommen weitere dazu (große Vaults mit zehntausenden Notizen). */
+const PAGE_SIZE = 60;
+
 function startOfDay(ts: number) {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
@@ -139,6 +142,8 @@ export function HomePage() {
   const search = useSearch(query);
   const [menu, setMenu] = useState<{ kind: 'group' | 'sort'; anchor: HTMLElement } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     document.title = 'Mitschrift';
@@ -204,6 +209,20 @@ export function HomePage() {
     return [...map.values()];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dateOf hängt nur an prefs.sort/viewed
   }, [sorted, prefs.group, tagList, activeTag, tagById, prefs.sort, viewed]);
+
+  // Neue Suche, Sortierung, Gruppierung oder Darstellung: wieder von oben anfangen.
+  useEffect(() => setShown(PAGE_SIZE), [query, activeTag, prefs.sort, prefs.asc, prefs.group, prefs.layout]);
+
+  const total = sections.reduce((sum, s) => sum + (collapsed.has(s.key) ? 0 : s.notes.length), 0);
+  const hasMore = shown < total;
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el || !hasMore) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setShown((n) => n + PAGE_SIZE), { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+    // `shown` neu beobachten: ist der Wächter nach dem Nachladen noch sichtbar, geht es gleich weiter.
+  }, [hasMore, shown]);
 
   if (!notes || !tags || !seeded) return null;
 
@@ -466,8 +485,12 @@ export function HomePage() {
         {count === 0 ? (
           <p className="lib-empty">{query ? `Nichts gefunden für „${query}“.` : 'Keine Notizen in diesem Tag.'}</p>
         ) : (
-          sections.map((s) => {
+          (() => {
+            let budget = shown;
+            return sections.map((s) => {
             const isCollapsed = collapsed.has(s.key);
+            const visible = isCollapsed ? [] : s.notes.slice(0, Math.max(budget, 0));
+            budget -= visible.length;
             return (
               <section key={`${prefs.group}:${s.key}`} className="lib-section">
                 {s.label && (
@@ -487,13 +510,21 @@ export function HomePage() {
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      {s.notes.map((n) => card(n, s.key))}
+                      {visible.map((n) => card(n, s.key))}
                     </motion.ul>
                   )}
                 </AnimatePresence>
               </section>
             );
-          })
+            });
+          })()
+        )}
+        {hasMore && (
+          <div ref={moreRef} className="lib-more">
+            <button type="button" className="b-btn" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+              Mehr anzeigen ({plural(total - shown, 'weitere Notiz', 'weitere Notizen')})
+            </button>
+          </div>
         )}
       </main>
 

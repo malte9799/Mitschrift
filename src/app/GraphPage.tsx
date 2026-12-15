@@ -26,6 +26,122 @@ interface View {
   k: number;
 }
 
+/** Ab so vielen Knoten: Abstoßung über Raster statt Paar für Paar, Zeichnen nur im Sichtbereich, keine Pfeile/Titel. */
+const LARGE = 1500;
+/** Zeitbudget (ms) für das Vorrechnen des ersten Layouts. */
+const PRECOMPUTE_MS = 400;
+/** Ab so vielen Knoten wird die Abstoßung über einen Quadtree (Barnes-Hut) berechnet statt Paar für Paar. */
+const TREE_FROM = 400;
+/** Wie viel Zeit (ms) die Simulation pro Bild bekommt, wenn der Graph groß ist – der Rest bleibt fürs Zeichnen. */
+const FRAME_BUDGET_MS = 10;
+
+/**
+ * Abstoßung ∝ 1/d zwischen allen Knoten in O(n log n): ferne Knotengruppen werden als ein Punkt in ihrem
+ * Schwerpunkt behandelt (Barnes-Hut, wie d3-force manyBody). So bilden sich auch bei zehntausenden Knoten echte Cluster.
+ */
+function repelTree(nodes: SimNode[], alpha: number, strength: number) {
+  const n = nodes.length;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of nodes) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const size = Math.max(maxX - minX, maxY - minY, 1) + 1;
+  const cap = n * 6 + 16;
+  const sx = new Float64Array(cap);
+  const sy = new Float64Array(cap);
+  const mass = new Float64Array(cap);
+  const body = new Int32Array(cap).fill(-1);
+  const kids = new Int32Array(cap * 4).fill(-1);
+  let count = 1;
+
+  const place = (cell: number, x0: number, y0: number, s: number, i: number, depth: number) => {
+    const px = nodes[i].x;
+    const py = nodes[i].y;
+    for (;;) {
+      if (mass[cell] === 0) {
+        body[cell] = i;
+        mass[cell] = 1;
+        sx[cell] = px;
+        sy[cell] = py;
+        return;
+      }
+      if (body[cell] >= 0) {
+        // Deckungsgleiche Punkte oder zu tief: als ein schwererer Punkt zusammenfassen.
+        if (depth > 24 || count + 8 >= cap) {
+          mass[cell]++;
+          sx[cell] += px;
+          sy[cell] += py;
+          return;
+        }
+        // Belegtes Blatt: den bisherigen Knoten eine Ebene tiefer setzen, dann mit dem neuen weitermachen.
+        const j = body[cell];
+        body[cell] = -1;
+        const half = s / 2;
+        const qj = (nodes[j].x >= x0 + half ? 1 : 0) + (nodes[j].y >= y0 + half ? 2 : 0);
+        const child = count++;
+        kids[cell * 4 + qj] = child;
+        place(child, x0 + (qj & 1 ? half : 0), y0 + (qj & 2 ? half : 0), half, j, depth + 1);
+      }
+      mass[cell]++;
+      sx[cell] += px;
+      sy[cell] += py;
+      const half = s / 2;
+      const q = (px >= x0 + half ? 1 : 0) + (py >= y0 + half ? 2 : 0);
+      let child = kids[cell * 4 + q];
+      if (child < 0) child = kids[cell * 4 + q] = count++;
+      x0 += q & 1 ? half : 0;
+      y0 += q & 2 ? half : 0;
+      s = half;
+      cell = child;
+      depth++;
+    }
+  };
+  for (let i = 0; i < n; i++) place(0, minX, minY, size, i, 0);
+
+  const stack = new Int32Array(256);
+  const stackS = new Float64Array(256);
+  for (let i = 0; i < n; i++) {
+    const a = nodes[i];
+    let top = 0;
+    stack[0] = 0;
+    stackS[0] = size;
+    top = 1;
+    while (top > 0) {
+      top--;
+      const cell = stack[top];
+      const s = stackS[top];
+      const m = mass[cell];
+      if (m === 0) continue;
+      const dx = sx[cell] / m - a.x;
+      const dy = sy[cell] / m - a.y;
+      let d2 = dx * dx + dy * dy;
+      const leaf = body[cell] >= 0;
+      if (leaf || (s * s) / d2 < 0.81) {
+        if (leaf && body[cell] === i && m === 1) continue;
+        if (d2 < 1) d2 = 1;
+        const f = (-strength * alpha * m) / Math.max(d2, 100);
+        a.vx += dx * f;
+        a.vy += dy * f;
+        continue;
+      }
+      for (let q = 0; q < 4; q++) {
+        const c = kids[cell * 4 + q];
+        if (c >= 0 && top < 255) {
+          stack[top] = c;
+          stackS[top] = s / 2;
+          top++;
+        }
+      }
+    }
+  }
+}
+
 const OPTIONS_KEY = 'mitschrift-graph-options';
 
 interface GraphOptions {
@@ -146,10 +262,14 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const nodesRef = useRef(new Map<string, SimNode>());
+  const listRef = useRef<SimNode[]>([]);
   const edgesRef = useRef<GraphEdge[]>([]);
+  const edgeKeysRef = useRef(new Set<string>());
   const viewRef = useRef<View>({ x: 0, y: 0, k: 1 });
   const alphaRef = useRef(1);
   const hoverRef = useRef<string | null>(null);
+  const autoFitRef = useRef(true);
+  const fitCounter = useRef(0);
   const frameRef = useRef(0);
   // Werte, die die Zeichenschleife liest, ohne neu gestartet zu werden.
   const propsRef = useRef({ query, showLabels, tags, onOpen });
@@ -178,16 +298,19 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
         y: old?.y ?? Math.sin(angle) * dist,
         vx: old?.vx ?? 0,
         vy: old?.vy ?? 0,
-        r: 4 + Math.sqrt(d) * 2.2,
+        r: notes.length > LARGE ? 2.2 + Math.sqrt(d) * 1.1 : 4 + Math.sqrt(d) * 2.2,
         degree: d,
         fixed: false,
       });
     });
     nodesRef.current = next;
     const nextEdges = edges.filter((e) => next.has(e.source) && next.has(e.target));
-    const signature = (m: Map<string, unknown>, es: GraphEdge[]) => [...m.keys()].sort().join() + '|' + es.map((e) => `${e.source}>${e.target}`).sort().join();
     // Nur wenn sich Knoten oder Kanten wirklich ändern, neu anstoßen – Tippen in einer Notiz soll nichts wackeln lassen.
-    if (signature(prev, edgesRef.current) !== signature(next, nextEdges)) alphaRef.current = Math.max(alphaRef.current, prev.size ? 0.4 : 1);
+    const keys = new Set(nextEdges.map((e) => `${e.source}>${e.target}`));
+    const same = prev.size === next.size && keys.size === edgeKeysRef.current.size && [...next.keys()].every((k) => prev.has(k)) && [...keys].every((k) => edgeKeysRef.current.has(k));
+    if (!same) alphaRef.current = Math.max(alphaRef.current, prev.size ? 0.4 : 1);
+    edgeKeysRef.current = keys;
+    listRef.current = [...next.values()];
     edgesRef.current = nextEdges;
     start();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- start ist stabil (liest nur Refs)
@@ -214,32 +337,33 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
   }, []);
 
   function tick() {
-    const nodes = [...nodesRef.current.values()];
+    const nodes = listRef.current;
     const alpha = alphaRef.current;
     const n = nodes.length;
-    // Abstoßung zwischen allen Paaren (bei Schul-Notizen reicht O(n²)).
-    for (let i = 0; i < n; i++) {
-      const a = nodes[i];
-      for (let j = i + 1; j < n; j++) {
-        const b = nodes[j];
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        let d2 = dx * dx + dy * dy;
-        if (d2 === 0) {
-          dx = Math.random() - 0.5;
-          dy = Math.random() - 0.5;
-          d2 = dx * dx + dy * dy;
-        }
-        if (d2 > 640_000) continue;
-        // Kraft ∝ 1/d (wie d3-force manyBody).
-        const f = (-70 * alpha) / Math.max(d2, 100);
-        const fx = dx * f;
-        const fy = dy * f;
-        a.vx += fx;
-        a.vy += fy;
-        b.vx -= fx;
-        b.vy -= fy;
+    const repel = (a: SimNode, b: SimNode, maxD2: number) => {
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      let d2 = dx * dx + dy * dy;
+      if (d2 === 0) {
+        dx = Math.random() - 0.5;
+        dy = Math.random() - 0.5;
+        d2 = dx * dx + dy * dy;
       }
+      if (d2 > maxD2) return;
+      // Kraft ∝ 1/d (wie d3-force manyBody).
+      const f = (-70 * alpha) / Math.max(d2, 100);
+      const fx = dx * f;
+      const fy = dy * f;
+      a.vx += fx;
+      a.vy += fy;
+      b.vx -= fx;
+      b.vy -= fy;
+    };
+    if (n <= TREE_FROM) {
+      // Abstoßung zwischen allen Paaren.
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) repel(nodes[i], nodes[j], 640_000);
+    } else {
+      repelTree(nodes, alpha, 70);
     }
     // Federn entlang der Verbindungen.
     for (const e of edgesRef.current) {
@@ -248,8 +372,9 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const rest = e.kind === 'child' ? 85 : 120;
-      const k = ((d - rest) / d) * 0.08 * alpha * (e.kind === 'child' ? 1.3 : 1);
+      // Große Graphen: kürzere Federn, sonst wird die Fläche riesig und die Cluster lösen sich auf.
+      const rest = (e.kind === 'child' ? 85 : 120) * (n > LARGE ? 0.3 : 1);
+      const k = ((d - rest) / d) * (n > LARGE ? 0.12 : 0.08) * alpha * (e.kind === 'child' ? 1.3 : 1);
       const bias = a.degree / (a.degree + b.degree || 1);
       b.vx -= dx * k * bias;
       b.vy -= dy * k * bias;
@@ -274,7 +399,7 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
 
   function fit() {
     const canvas = canvasRef.current;
-    const nodes = [...nodesRef.current.values()];
+    const nodes = listRef.current;
     if (!canvas || nodes.length === 0) return;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -288,7 +413,7 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
       maxX = Math.max(maxX, n.x);
       maxY = Math.max(maxY, n.y);
     }
-    const k = Math.min(1.25, Math.max(0.2, Math.min((w - 120) / (maxX - minX || 1), (h - 120) / (maxY - minY || 1))));
+    const k = Math.min(1.25, Math.max(0.03, Math.min((w - 120) / (maxX - minX || 1), (h - 120) / (maxY - minY || 1))));
     viewRef.current = { k, x: w / 2 - ((minX + maxX) / 2) * k, y: h / 2 - ((minY + maxY) / 2) * k };
   }
 
@@ -332,8 +457,46 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
     ctx.translate(vx, vy);
     ctx.scale(k, k);
 
+    const large = listRef.current.length > LARGE;
+    // Sichtbereich in Weltkoordinaten – alles außerhalb wird bei großen Graphen gar nicht erst gezeichnet.
+    const pad = 40 / k;
+    const minX = -vx / k - pad;
+    const maxX = (w - vx) / k + pad;
+    const minY = -vy / k - pad;
+    const maxY = (h - vy) / k + pad;
+    const inView = (n: SimNode) => n.x >= minX && n.x <= maxX && n.y >= minY && n.y <= maxY;
+
     // Kanten
-    for (const e of edgesRef.current) {
+    if (large) {
+      // Gebündelt in einem Pfad je Art; nur die Kanten am Hover-Knoten werden hervorgehoben.
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 1 / Math.sqrt(k);
+      ctx.beginPath();
+      for (const e of edgesRef.current) {
+        const a = nodesRef.current.get(e.source)!;
+        const b = nodesRef.current.get(e.target)!;
+        if (!inView(a) && !inView(b)) continue;
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
+      if (hover) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.6 / Math.sqrt(k);
+        ctx.beginPath();
+        for (const e of edgesRef.current) {
+          if (e.source !== hover && e.target !== hover) continue;
+          const a = nodesRef.current.get(e.source)!;
+          const b = nodesRef.current.get(e.target)!;
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+        }
+        ctx.stroke();
+      }
+    }
+    for (const e of large ? [] : edgesRef.current) {
       const a = nodesRef.current.get(e.source)!;
       const b = nodesRef.current.get(e.target)!;
       const lit = hover && (e.source === hover || e.target === hover);
@@ -364,8 +527,9 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
     ctx.setLineDash([]);
 
     // Knoten
-    const nodes = [...nodesRef.current.values()];
+    const nodes = listRef.current;
     for (const n of nodes) {
+      if (large && !inView(n)) continue;
       const faded = dimmed(n);
       ctx.globalAlpha = faded ? 0.2 : 1;
       const tag = n.note.tags.map((t) => tagColor.get(t)).find(Boolean);
@@ -381,7 +545,7 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
     }
 
     // Titel: ab einer Zoomstufe alle, sonst nur hervorgehobene.
-    const labelAll = showLabels && k > 0.7;
+    const labelAll = showLabels && k > (large ? 1.2 : 0.7);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     const fontSize = 12 / Math.min(k, 1.4);
@@ -389,6 +553,7 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
     for (const n of nodes) {
       const focus = n.id === hover || (hover && neighbors.has(n.id)) || (q && matches(n));
       if (!focus && !labelAll) continue;
+      if (large && !inView(n)) continue;
       const faded = dimmed(n);
       ctx.globalAlpha = faded ? 0.18 : focus ? 1 : Math.min(1, (k - 0.7) * 3);
       ctx.fillStyle = n.id === hover ? ink : inkSoft;
@@ -400,7 +565,16 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
 
   function loop() {
     frameRef.current = 0;
-    if (alphaRef.current > 0.005) tick();
+    if (alphaRef.current > 0.005) {
+      if (listRef.current.length > LARGE) {
+        // Mehrere Schritte pro Bild, solange das Zeitbudget reicht – der Graph baut sich sichtbar auf, ohne zu ruckeln.
+        const t0 = performance.now();
+        do tick();
+        while (alphaRef.current > 0.005 && performance.now() - t0 < FRAME_BUDGET_MS);
+        // Solange niemand zoomt/verschiebt, bleibt alles im Bild.
+        if (autoFitRef.current && ++fitCounter.current % 8 === 0) fit();
+      } else tick();
+    }
     draw();
     if (alphaRef.current > 0.005) frameRef.current = requestAnimationFrame(loop);
   }
@@ -411,7 +585,8 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
 
   // Erstes Layout ohne sichtbares Zappeln vorrechnen, dann einpassen.
   useEffect(() => {
-    for (let i = 0; i < 300 && alphaRef.current > 0.02; i++) tick();
+    const t0 = performance.now();
+    if (listRef.current.length <= LARGE) for (let i = 0; i < 300 && alphaRef.current > 0.02 && performance.now() - t0 < PRECOMPUTE_MS; i++) tick();
     fit();
     start();
     const ro = new ResizeObserver(() => start());
@@ -451,6 +626,7 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
 
   function onPointerDown(e: React.PointerEvent) {
     if (e.button !== 0) return;
+    autoFitRef.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
     const node = nodeAt(e.clientX, e.clientY);
     if (node) node.fixed = true;
@@ -496,11 +672,12 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
     const canvas = canvasRef.current!;
     function onWheel(e: WheelEvent) {
       e.preventDefault();
+      autoFitRef.current = false;
       const rect = canvas.getBoundingClientRect();
       const v = viewRef.current;
       // Wie in Obsidian: Scrollen zoomt zum Mauszeiger, Verschieben per Ziehen. Trackpad-Pinch kommt als ctrl+wheel.
       const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      const k = Math.min(4, Math.max(0.15, v.k * Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015))));
+      const k = Math.min(4, Math.max(0.03, v.k * Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015))));
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
       v.x = mx - ((mx - v.x) / v.k) * k;
@@ -514,9 +691,10 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
   }, []);
 
   function zoomBy(factor: number) {
+    autoFitRef.current = false;
     const canvas = canvasRef.current!;
     const v = viewRef.current;
-    const k = Math.min(4, Math.max(0.15, v.k * factor));
+    const k = Math.min(4, Math.max(0.03, v.k * factor));
     const mx = canvas.clientWidth / 2;
     const my = canvas.clientHeight / 2;
     v.x = mx - ((mx - v.x) / v.k) * k;
@@ -573,7 +751,7 @@ function GraphCanvas({ notes, edges, tags, query, showLabels, onOpen }: CanvasPr
       {hoverNote && <div className="graph-hover">{hoverNote.title || 'Ohne Titel'}</div>}
       {/* Zugängliche Alternative zum Canvas: alle Notizen als Liste. */}
       <ul className="sr-only">
-        {notes.map((n) => (
+        {notes.slice(0, 300).map((n) => (
           <li key={n.id}>
             <a href={noteHref(n.id)} onClick={(e) => (e.preventDefault(), onOpen(n.id))}>
               {n.title || 'Ohne Titel'}

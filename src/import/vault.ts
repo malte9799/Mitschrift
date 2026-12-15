@@ -22,6 +22,8 @@ const IMG_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
 const SKIP_ROOT_DIRS = new Set(['Anhänge', 'node_modules']);
 /** So viele Notizen pro Schub – klein genug, dass der Hauptthread nie lange am Stück beschäftigt ist. */
 const CHUNK = 40;
+/** So selten melden sich Ansichten während des Imports – jedes Mal lädt die Notizliste komplett neu (bei 20.000 Notizen teuer). Am Ende kommt ohnehin ein Update. */
+const NOTIFY_EVERY = 30_000;
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp' };
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -111,7 +113,7 @@ export async function importVaultMarkdown(fs: VaultFs, adapter: FolderAdapter): 
           lastSave = done;
           await adapter.markImported([], true);
         }
-        if (Date.now() - lastNotify > 2500) {
+        if (Date.now() - lastNotify > NOTIFY_EVERY) {
           lastNotify = Date.now();
           emitExternalChange({ notes: touched.splice(0), tags: newTags, snippets: false, terms: false, events: false, properties: newProps });
           newTags = newProps = false;
