@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { MenuBar } from './MenuBar';
-import { seedDefaultTags, dedupeTags, purgeOldTrash } from './actions';
+import { dedupeTags, purgeOldTrash } from './actions';
 import { seedDebugDocs } from '@/debug/debugDocs';
 import { DialogHost, alertDialog } from '@/ui/Dialog';
 import { TermDialogHost } from '@/glossary/TermDialog';
@@ -38,8 +38,8 @@ export function AppLayout() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Debug-Notizen erst danach: Ein vorhandenes „debug“-Tag würde sonst die Start-Tags verhindern.
-    void seedDefaultTags().then(seedDebugDocs);
+    // Neue Installationen starten ohne Tags; nur der Dev-Server legt seine Debug-Notizen an.
+    void seedDebugDocs();
     // Einmalige Pflege: Tags mit gleichem Namen zusammenführen (sonst doppelt in der Gruppierung).
     void dedupeTags();
     void purgeOldTrash();
