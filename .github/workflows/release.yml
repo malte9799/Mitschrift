@@ -1,17 +1,66 @@
 # Baut die Desktop-App (Tauri) für macOS, Windows und Linux und veröffentlicht sie als GitHub-Release.
-# Auslöser: ein Versions-Tag, z. B. `git tag v0.2.0 && git push origin v0.2.0`.
+#
+# Auslöser: Push auf main, der die Version in package.json ändert. Gibt es den Tag `v<version>` noch nicht,
+# legt der Workflow Tag und Release an und baut für alle Systeme. Neue Version = Version hochsetzen und mergen.
+# Den Tag legt dieser Workflow selbst an: Tags, die ein Workflow mit GITHUB_TOKEN pusht, starten keine weiteren Workflows.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [package.json]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  # Neue Version? Dann Release (und damit Tag) am gemergten Commit anlegen – vor den Builds, damit die drei
+  # Builds nicht gleichzeitig versuchen, dasselbe Release zu erstellen.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: v
+        name: Version lesen
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "$tag gibt es schon – kein neues Release."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+            echo "Neue Version: $tag"
+          fi
+
+      - name: Release anlegen
+        if: steps.v.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Mitschrift $TAG" --notes-file - <<'NOTES'
+          Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
+
+          **macOS:** Die App ist nicht von Apple beglaubigt. Beim ersten Start im Finder mit Rechtsklick → „Öffnen“ starten, oder in den Systemeinstellungen unter „Datenschutz & Sicherheit“ → „Trotzdem öffnen“.
+          **Windows:** Bei der SmartScreen-Warnung „Weitere Informationen“ → „Trotzdem ausführen“.
+
+          Installierte Apps ab Version 0.3.0 aktualisieren sich selbst.
+          Die Web-App gibt es weiterhin unter https://notes.maltee.dev
+          NOTES
+
   build:
+    needs: version
+    if: needs.version.outputs.new == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -50,16 +99,13 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signiert die Update-Dateien; die App prüft sie gegen plugins.updater.pubkey in tauri.conf.json.
+          # Schlüssel lokal unter ~/.tauri/mitschrift.key – geht er verloren, können installierte Apps keine Updates mehr annehmen.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Mitschrift ${{ github.ref_name }}'
-          releaseBody: |
-            Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
-
-            **macOS:** Die App ist nicht von Apple beglaubigt. Beim ersten Start im Finder mit Rechtsklick → „Öffnen“ starten, oder in den Systemeinstellungen unter „Datenschutz & Sicherheit“ → „Trotzdem öffnen“.
-            **Windows:** Bei der SmartScreen-Warnung „Weitere Informationen“ → „Trotzdem ausführen“.
-
-            Die Web-App gibt es weiterhin unter https://notes.maltee.dev
-          releaseDraft: false
-          prerelease: false
+          # Das Release hat der Job „version“ angelegt; hier kommen nur die Dateien dazu.
+          tagName: ${{ needs.version.outputs.tag }}
           args: ${{ matrix.args }}
+          # latest.json fürs Auto-Update der installierten Apps (Standard, hier ausdrücklich).
+          includeUpdaterJson: true

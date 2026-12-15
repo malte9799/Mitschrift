@@ -5,6 +5,7 @@ import { isTauri } from '@/platform';
 import { clearFolderLocation, loadFolderLocation, saveFolderLocation, type FolderLocation } from './handleStore';
 import { folderHasVault, openFolderAdapter } from './folderAdapter';
 import { handleFs, type VaultFs } from './fs';
+import { builtinChosen, rememberVault, setBuiltinChosen, vaultName } from './vaultList';
 
 /**
  * Wo die Notizen liegen. Beim Start entschieden (`initStorage`), danach nur per Neuladen gewechselt –
@@ -12,11 +13,14 @@ import { handleFs, type VaultFs } from './fs';
  */
 export type VaultState =
   | { kind: 'browser' }
-  | { kind: 'folder'; name: string }
+  /** `path` nur in der App (dort ist der Ordner ein Pfad). */
+  | { kind: 'folder'; name: string; path?: string }
   /** Ordner gemerkt, aber der Browser will den Zugriff erst bestätigt haben (Klick nötig). */
   | { kind: 'needs-permission'; name: string }
   /** Ordner gemerkt, aber nicht mehr lesbar (gelöscht, verschoben, Zugriff verweigert). */
-  | { kind: 'error'; name: string; message: string };
+  | { kind: 'error'; name: string; message: string; path?: string }
+  /** App: noch kein Vault gewählt – Startbildschirm zeigen. */
+  | { kind: 'picker' };
 
 /**
  * Ordner gehen in der App (Tauri) immer, im Browser nur in Chrome/Edge am Desktop; in Firefox und Safari
@@ -62,7 +66,11 @@ async function activate(location: FolderLocation) {
   const adapter = await openFolderAdapter(await fsFor(location));
   setActiveStorage(adapter);
   adapter.watch();
-  setState({ kind: 'folder', name: adapter.folderName });
+  if (typeof location === 'string') {
+    rememberVault(location);
+    void setWindowTitle(adapter.folderName);
+  }
+  setState({ kind: 'folder', name: adapter.folderName, ...(typeof location === 'string' ? { path: location } : {}) });
 }
 
 function describe(err: unknown) {
@@ -75,6 +83,11 @@ function describe(err: unknown) {
 export async function initStorage(): Promise<VaultState> {
   if (!folderSupported) return state;
   const location = await loadFolderLocation();
+  // App ohne gewählten Vault: Startbildschirm – außer es wurde bewusst der App-Speicher gewählt.
+  if (isTauri && typeof location !== 'string' && !builtinChosen()) {
+    setState({ kind: 'picker' });
+    return state;
+  }
   // Ein Browser-Handle in der App (oder ein Pfad im Browser) taugt nicht – dann wie ohne Ordner starten.
   if (!location || (typeof location === 'string') !== isTauri) return state;
   try {
@@ -89,7 +102,12 @@ export async function initStorage(): Promise<VaultState> {
     await activate(location);
   } catch (err) {
     console.error(err);
-    setState({ kind: 'error', name: locationName(location), message: describe(err) });
+    setState({
+      kind: 'error',
+      name: locationName(location),
+      message: describe(err),
+      ...(typeof location === 'string' ? { path: location } : {}),
+    });
   }
   return state;
 }
@@ -118,6 +136,10 @@ export interface ChooseFolderOptions {
    * `false` = nicht übernehmen; `null` = ganz abbrechen.
    */
   confirmMigration(info: { folderName: string; folderHasData: boolean; count: number; fromFolder: boolean }): Promise<boolean | null>;
+  /** Schon gewählter Ordner (z. B. aus der Vault-Liste) statt des Dialogs. */
+  location?: FolderLocation;
+  /** Nur aus dem eingebauten Speicher übernehmen, nicht von Ordner zu Ordner (Vault wechseln). */
+  onlyFromBuiltin?: boolean;
 }
 
 /** Ordner-Dialog: im Browser die File System Access API, in der App der Dialog des Systems. `null` = abgebrochen. */
@@ -140,19 +162,21 @@ async function pickFolder(): Promise<FolderLocation | null> {
  * übernehmen und den Ordner merken. Danach lädt die App neu. Liefert `false`, wenn abgebrochen.
  */
 export async function chooseFolder(opts: ChooseFolderOptions): Promise<boolean> {
-  const picked = await pickFolder();
+  const picked = opts.location ?? (await pickFolder());
   if (!picked) return false;
   const fs = await fsFor(picked);
   // Notizen aus dem aktuell genutzten Speicher (Browser oder bisheriger Ordner) mitnehmen.
-  const source = state.kind === 'folder' ? storage : idbAdapter;
-  const dump = await source.dumpAll();
-  const count = dump.notes.length;
-  if (count > 0) {
+  const fromFolder = state.kind === 'folder';
+  const skip = fromFolder && opts.onlyFromBuiltin;
+  const source = fromFolder ? storage : idbAdapter;
+  const dump = skip ? null : await source.dumpAll();
+  const count = dump?.notes.length ?? 0;
+  if (dump && count > 0) {
     const migrate = await opts.confirmMigration({
       folderName: fs.name,
       folderHasData: await folderHasVault(fs),
       count,
-      fromFolder: state.kind === 'folder',
+      fromFolder,
     });
     if (migrate === null) return false;
     if (migrate) {
@@ -161,6 +185,7 @@ export async function chooseFolder(opts: ChooseFolderOptions): Promise<boolean> 
     }
   }
   await saveFolderLocation(picked);
+  if (isTauri) setBuiltinChosen(false);
   window.location.reload();
   return true;
 }
@@ -172,5 +197,69 @@ export async function chooseFolder(opts: ChooseFolderOptions): Promise<boolean> 
 export async function disconnectFolder(copyToBrowser: boolean) {
   if (copyToBrowser && state.kind === 'folder') await idbAdapter.mergeAll(await storage.dumpAll());
   await clearFolderLocation();
+  if (isTauri) setBuiltinChosen(true);
   window.location.reload();
+}
+
+// ---------- Vaults in der App (Tauri) ----------
+
+async function setWindowTitle(name: string) {
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().setTitle(`${name} – Mitschrift`);
+  } catch {
+    // Titel ist Nebensache.
+  }
+}
+
+/** Fragt beim Wechsel aus dem App-Speicher, ob dessen Notizen mitkommen sollen. */
+export type MigrationPrompt = ChooseFolderOptions['confirmMigration'];
+
+/** Vault aus der Liste öffnen (Wechsel ohne Übernahme von Ordner zu Ordner). */
+export function openVault(path: string, confirmMigration: MigrationPrompt) {
+  return chooseFolder({ location: path, onlyFromBuiltin: true, confirmMigration });
+}
+
+/** Beliebigen Ordner über den Dialog als Vault öffnen. */
+export async function openFolderAsVault(confirmMigration: MigrationPrompt) {
+  const { pickTauriFolder } = await import('./tauriFs');
+  const path = await pickTauriFolder('Ordner als Vault öffnen');
+  return path ? openVault(path, confirmMigration) : false;
+}
+
+/** Ort für einen neuen Vault wählen; liefert den Pfad des Elternordners. */
+export async function pickVaultParent() {
+  const { pickTauriFolder } = await import('./tauriFs');
+  return pickTauriFolder('Ort für den neuen Vault wählen');
+}
+
+/** Legt `parent/name` an und öffnet ihn als Vault. Wirft, wenn dort schon etwas liegt. */
+export async function createVault(parent: string, name: string, confirmMigration: MigrationPrompt) {
+  const { createTauriFolder } = await import('./tauriFs');
+  const path = await createTauriFolder(parent, name);
+  return openVault(path, confirmMigration);
+}
+
+/** In der App ohne Ordner arbeiten (App-Speicher). */
+export function switchToBuiltinStorage() {
+  return disconnectFolder(false);
+}
+
+export { vaultName };
+
+// Vault-Verwaltung als Overlay in der laufenden App (Menü „Vaults verwalten …“).
+let managerOpen = false;
+const managerListeners = new Set<() => void>();
+export function setVaultManagerOpen(open: boolean) {
+  managerOpen = open;
+  managerListeners.forEach((l) => l());
+}
+export function useVaultManagerOpen() {
+  return useSyncExternalStore(
+    (l) => {
+      managerListeners.add(l);
+      return () => managerListeners.delete(l);
+    },
+    () => managerOpen,
+  );
 }

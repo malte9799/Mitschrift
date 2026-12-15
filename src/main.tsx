@@ -12,9 +12,11 @@ import { GlossaryPage } from './app/GlossaryPage';
 import { CalendarPage } from './app/CalendarPage';
 import { requestPersistence } from './storage/persist';
 import { initPwaUpdates } from './app/pwaUpdate';
+import { initAppUpdates } from './app/appUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
 import { VaultGate } from './app/VaultGate';
+import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
 import { TrashPage } from './app/TrashPage';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
@@ -38,6 +40,8 @@ void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
 if (import.meta.env.PROD && !isTauri) initPwaUpdates();
+// Desktop-App: nach neuen Versionen suchen (Hinweis + Aktualisieren per Klick).
+if (import.meta.env.PROD && isTauri) initAppUpdates();
 
 const router = createBrowserRouter(
   [
@@ -82,7 +86,9 @@ const renderApp = () =>
 // Erst klären, wo die Notizen liegen (Browser-Speicher oder gewählter Ordner), dann die App zeigen.
 initStorage()
   .then((state) => {
-    if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={renderApp} />);
+    // App: kein Vault gewählt oder nicht erreichbar → Vault-Verwaltung als Startbildschirm (wie Obsidian).
+    if (state.kind === 'picker' || (isTauri && state.kind === 'error')) root.render(<VaultManager mode="startup" />);
+    else if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={renderApp} />);
     else renderApp();
   })
   .catch((err: unknown) => {

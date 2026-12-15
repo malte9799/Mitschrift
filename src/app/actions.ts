@@ -132,28 +132,3 @@ export const tagColors: { value: TagColor; label: string }[] = [
   { value: 'purple', label: 'Lila' },
   { value: 'graphite', label: 'Grafit' },
 ];
-
-/** Die Start-Tags aus dem Schule-Projekt, mit denselben Akzentfarben. */
-const defaultTags: { name: string; color: TagColor }[] = [
-  { name: 'Lernfeld 3', color: 'teal' },
-  { name: 'Lernfeld 5', color: 'blue' },
-  { name: 'Lernfeld 7', color: 'green' },
-  { name: 'Lernfeld 9', color: 'graphite' },
-  { name: 'Englisch', color: 'orange' },
-  { name: 'Sozialkunde', color: 'purple' },
-];
-
-const TAGS_SEEDED_KEY = 'mitschrift-tags-seeded';
-
-/** Legt einmalig die Start-Tags an, solange noch keine Tags existieren. */
-export async function seedDefaultTags() {
-  try {
-    if (localStorage.getItem(TAGS_SEEDED_KEY)) return;
-    localStorage.setItem(TAGS_SEEDED_KEY, '1');
-  } catch {
-    return;
-  }
-  if ((await storage.listTags()).length > 0) return;
-  for (const t of defaultTags) await storage.createTag(t.name, t.color);
-  notifyTagsChanged();
-}

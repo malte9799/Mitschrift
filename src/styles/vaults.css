@@ -1,0 +1,68 @@
+/* Vault-Verwaltung der App (VaultManager), angelehnt an Obsidians Startfenster. */
+.vm{
+  display:grid;grid-template-columns:minmax(220px,34%) 1fr;height:100vh;
+  background:var(--paper);color:var(--ink);font-size:14px;
+}
+.vm-overlay{position:fixed;inset:0;z-index:1800;animation:vm-in .16s var(--ease) both}
+@keyframes vm-in{from{opacity:0}}
+
+.vm-list{overflow:auto;padding:14px 10px;background:var(--paper-2);border-right:1px solid var(--line)}
+.vm-list ul{margin:0;padding:0;list-style:none}
+.vm-list li{position:relative;display:flex;align-items:center}
+.vm-empty{margin:8px 12px;color:var(--ink-faint);font-size:13px;line-height:1.5}
+.vm-vault{
+  flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding:11px 40px 11px 14px;border:0;border-radius:10px;
+  background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
+}
+.vm-vault:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.vm-vault[aria-current="true"]{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.vm-vault:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.vm-vault-name{font-size:15px;font-weight:600}
+.vm-vault-path{font-size:12.5px;color:var(--ink-soft);overflow-wrap:anywhere}
+.vm-more{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;
+  width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--ink-faint);cursor:pointer;opacity:0;
+}
+.vm-list li:hover .vm-more,.vm-more:focus-visible{opacity:1}
+.vm-more:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.vm-more svg{width:16px;height:16px}
+
+.vm-main{position:relative;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:40px 32px}
+.vm-close{
+  position:absolute;top:14px;right:14px;display:grid;place-items:center;width:30px;height:30px;
+  border:0;border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer;
+}
+.vm-close:hover{background:var(--paper-2);color:var(--ink)}
+.vm-close svg{width:17px;height:17px}
+.vm-brand{text-align:center}
+.vm-logo{width:72px;height:72px;margin:0 auto 10px}
+.vm-brand h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.01em}
+.vm-brand p{margin:4px 0 0;color:var(--ink-soft);font-size:13.5px}
+
+.vm-card{width:min(560px,100%);padding:6px 22px;border-radius:14px;background:var(--paper-2);border:1px solid var(--line)}
+.vm-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 0;border-top:1px solid var(--line)}
+.vm-card > .vm-row:first-child,.vm-create-head + .vm-row{border-top:0}
+.vm-row h2{margin:0 0 3px;font-size:14.5px;font-weight:600}
+.vm-row p{margin:0;color:var(--ink-soft);font-size:13px;line-height:1.45}
+.vm-row .b-btn{flex:none;min-width:116px;justify-content:center}
+.vm-path{overflow-wrap:anywhere}
+.vm-input{
+  flex:none;width:200px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);
+  background:var(--paper);color:var(--ink);font:inherit;font-size:14px;outline:none;
+}
+.vm-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.vm-create-head{display:flex;align-items:center;gap:8px;padding:14px 0 4px}
+.vm-create-head h2{margin:0;font-size:15px;font-weight:600}
+.vm-back{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--ink-soft);cursor:pointer}
+.vm-back:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.vm-back svg{width:16px;height:16px}
+.vm-actions{display:flex;justify-content:flex-end;padding:6px 0 16px}
+.vm-error{
+  width:min(560px,100%);margin:0;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.45;
+  background:color-mix(in srgb,var(--danger,#d33) 12%,transparent);color:var(--ink);
+}
+
+@media (max-width:640px){
+  .vm{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .vm-list{max-height:34vh;border-right:0;border-bottom:1px solid var(--line)}
+}

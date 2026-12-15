@@ -49,12 +49,22 @@
     },
     "copyright": "© Malte Hilpert · CC BY-NC 4.0",
     "license": "CC-BY-NC-4.0",
-    "licenseFile": "../LICENSE"
+    "licenseFile": "../LICENSE",
+    "createUpdaterArtifacts": true
   },
   "plugins": {
     "fs": {
       "requireLiteralLeadingDot": false,
       "scopeDroppedPaths": false
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMwQkMxNjg2QkIyMTc1NjQKUldSa2RTRzdoaGE4TVArV3NDMmhQMnNuejBMdzBVTEYwVWRpVjErNVVvbE5xaDNCY3JrQlFUdjYK",
+      "endpoints": [
+        "https://github.com/malte9799/Mitschrift/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

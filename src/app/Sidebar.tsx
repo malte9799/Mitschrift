@@ -17,6 +17,10 @@ import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
 import { noteText } from './noteText';
 import { InstallButton } from './InstallButton';
+import { VaultSwitcher } from './VaultSwitcher';
+import { noteMenu } from './noteMenu';
+import { ReportButton } from './ReportDialog';
+import { showContextMenu } from '@/ui/contextMenu';
 
 interface SidebarProps {
   open: boolean;
@@ -228,6 +232,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       >
         <div
           className={`side-row${dropTarget === n.id ? ' is-drop' : ''}${dragId === n.id ? ' is-dragging' : ''}`}
+          onContextMenu={(e) => showContextMenu(e, noteMenu(n, { navigate, notes, addChild: () => void onCreateChild(n), remove: () => void onDelete(n) }))}
           onDragOver={(e) => dragOver(e, n.id)}
           onDragLeave={() => setDropTarget((t) => (t === n.id ? null : t))}
           onDrop={(e) => drop(e, n.id)}
@@ -526,6 +531,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
         <div className="side-foot">
           <InstallButton />
+          <VaultSwitcher />
+          <ReportButton />
         </div>
       </aside>
     </>

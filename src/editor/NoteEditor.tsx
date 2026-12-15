@@ -10,6 +10,7 @@ import { SmartLinkHover } from './smartLink/SmartLinkHover';
 import { GlossaryHover } from '@/glossary/GlossaryHover';
 import { Toolbar } from './Toolbar';
 import { DragHandle } from './DragHandle';
+import { EditorContextMenu } from './EditorContextMenu';
 import { BlockSelection } from './BlockSelection';
 import { useSnippets } from '@/hooks/useSnippets';
 import { BlockBar } from './BlockBar';
@@ -187,6 +188,7 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady 
         <NoteLinkHover editor={editor} />
         <SmartLinkHover editor={editor} />
         <GlossaryHover editor={editor} />
+        <EditorContextMenu editor={editor} learning={learning} />
         {!learning && <BlockSelection editor={editor} />}
         {!learning && <BlockBar editor={editor} />}
         {!learning && <InlineAtomEditor editor={editor} />}
