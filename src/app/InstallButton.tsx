@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon } from '@/ui/Icon';
 import { folderSupported } from '@/storage/vault';
+import { isTauri } from '@/platform';
 import '@/styles/install.css';
 
 /** Chromiums Install-Ereignis (nicht in lib.dom). */
@@ -11,7 +12,8 @@ interface BeforeInstallPromptEvent extends Event {
 
 // Schon beim Laden des Moduls lauschen – das Ereignis kommt oft, bevor die Seitenleiste steht.
 let deferred: BeforeInstallPromptEvent | null = null;
-let installed = typeof window !== 'undefined' && (matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true);
+// In der App (Tauri) ist Mitschrift schon „installiert“ – kein Install-Knopf.
+let installed = isTauri || (typeof window !== 'undefined' && (matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true));
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 

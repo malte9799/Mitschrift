@@ -1,0 +1,65 @@
+# Baut die Desktop-App (Tauri) für macOS, Windows und Linux und veröffentlicht sie als GitHub-Release.
+# Auslöser: ein Versions-Tag, z. B. `git tag v0.2.0 && git push origin v0.2.0`.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ''
+          - platform: ubuntu-22.04
+            args: ''
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Linux-Abhängigkeiten
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Mitschrift ${{ github.ref_name }}'
+          releaseBody: |
+            Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
+
+            **macOS:** Die App ist nicht von Apple beglaubigt. Beim ersten Start im Finder mit Rechtsklick → „Öffnen“ starten, oder in den Systemeinstellungen unter „Datenschutz & Sicherheit“ → „Trotzdem öffnen“.
+            **Windows:** Bei der SmartScreen-Warnung „Weitere Informationen“ → „Trotzdem ausführen“.
+
+            Die Web-App gibt es weiterhin unter https://notes.maltee.dev
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

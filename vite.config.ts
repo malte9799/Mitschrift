@@ -27,7 +27,8 @@ function csp(): Plugin {
           "img-src 'self' data: blob: https:",
           "media-src 'self' data: blob: https:",
           "font-src 'self' data: blob:",
-          "connect-src 'self' data: blob: https:",
+          // ipc: / ipc.localhost: Aufrufe an die App (Tauri) – im Browser ungenutzt.
+          "connect-src 'self' data: blob: https: ipc: http://ipc.localhost",
           `frame-src ${frames.join(' ')}`,
           "worker-src 'self' blob: data:",
           "manifest-src 'self'",

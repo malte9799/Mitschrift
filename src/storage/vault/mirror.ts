@@ -4,7 +4,7 @@ import type { Note, Tag } from '../types';
 /**
  * Lesbarer Markdown-Spiegel einer Notiz: Frontmatter + Inhalt über den vorhandenen Markdown-Export.
  * Er dient zum Lesen und Durchsuchen in anderen Programmen (Finder, Obsidian, Editor) und wird
- * nie zurückgelesen – maßgeblich ist immer die `.mitschrift.json` daneben.
+ * nie zurückgelesen – maßgeblich ist immer die `.mitschrift.json` in `.mitschrift/notizen/`.
  */
 export async function buildMirror(
   note: Note,

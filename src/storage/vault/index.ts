@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { setActiveStorage, storage } from '..';
 import { idbAdapter } from '../idbAdapter';
-import { clearFolderHandle, loadFolderHandle, saveFolderHandle } from './handleStore';
+import { isTauri } from '@/platform';
+import { clearFolderLocation, loadFolderLocation, saveFolderLocation, type FolderLocation } from './handleStore';
 import { folderHasVault, openFolderAdapter } from './folderAdapter';
+import { handleFs, type VaultFs } from './fs';
 
 /**
  * Wo die Notizen liegen. Beim Start entschieden (`initStorage`), danach nur per Neuladen gewechselt –
@@ -16,11 +18,24 @@ export type VaultState =
   /** Ordner gemerkt, aber nicht mehr lesbar (gelöscht, verschoben, Zugriff verweigert). */
   | { kind: 'error'; name: string; message: string };
 
-/** Chrome/Edge (Desktop) können Ordner öffnen; Firefox und Safari nicht – dort bleibt es beim Browser-Speicher. */
-export const folderSupported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+/**
+ * Ordner gehen in der App (Tauri) immer, im Browser nur in Chrome/Edge am Desktop; in Firefox und Safari
+ * bleibt es beim Browser-Speicher.
+ */
+export const folderSupported = isTauri || (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function');
 
 let state: VaultState = { kind: 'browser' };
 let pendingHandle: FileSystemDirectoryHandle | null = null;
+
+/** Dateizugriff für einen gemerkten Ordner: Handle (Browser) oder Pfad (App, Modul erst bei Bedarf laden). */
+async function fsFor(location: FolderLocation): Promise<VaultFs> {
+  if (typeof location !== 'string') return handleFs(location);
+  const { tauriFs } = await import('./tauriFs');
+  return tauriFs(location);
+}
+
+const locationName = (location: FolderLocation) =>
+  typeof location === 'string' ? (location.split(/[\\/]/).filter(Boolean).pop() ?? location) : location.name;
 const listeners = new Set<() => void>();
 
 function setState(next: VaultState) {
@@ -43,11 +58,11 @@ export function useVaultState() {
   );
 }
 
-async function activate(handle: FileSystemDirectoryHandle) {
-  const adapter = await openFolderAdapter(handle);
+async function activate(location: FolderLocation) {
+  const adapter = await openFolderAdapter(await fsFor(location));
   setActiveStorage(adapter);
   adapter.watch();
-  setState({ kind: 'folder', name: handle.name });
+  setState({ kind: 'folder', name: adapter.folderName });
 }
 
 function describe(err: unknown) {
@@ -59,19 +74,22 @@ function describe(err: unknown) {
 /** Vor dem ersten Rendern aufrufen: öffnet den gemerkten Ordner, falls es einen gibt und der Zugriff steht. */
 export async function initStorage(): Promise<VaultState> {
   if (!folderSupported) return state;
-  const handle = await loadFolderHandle();
-  if (!handle) return state;
-  pendingHandle = handle;
+  const location = await loadFolderLocation();
+  // Ein Browser-Handle in der App (oder ein Pfad im Browser) taugt nicht – dann wie ohne Ordner starten.
+  if (!location || (typeof location === 'string') !== isTauri) return state;
   try {
-    const perm = (await handle.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
-    if (perm !== 'granted') {
-      setState({ kind: 'needs-permission', name: handle.name });
-      return state;
+    if (typeof location !== 'string') {
+      pendingHandle = location;
+      const perm = (await location.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
+      if (perm !== 'granted') {
+        setState({ kind: 'needs-permission', name: location.name });
+        return state;
+      }
     }
-    await activate(handle);
+    await activate(location);
   } catch (err) {
     console.error(err);
-    setState({ kind: 'error', name: handle.name, message: describe(err) });
+    setState({ kind: 'error', name: locationName(location), message: describe(err) });
   }
   return state;
 }
@@ -102,38 +120,48 @@ export interface ChooseFolderOptions {
   confirmMigration(info: { folderName: string; folderHasData: boolean; count: number; fromFolder: boolean }): Promise<boolean | null>;
 }
 
+/** Ordner-Dialog: im Browser die File System Access API, in der App der Dialog des Systems. `null` = abgebrochen. */
+async function pickFolder(): Promise<FolderLocation | null> {
+  if (isTauri) {
+    const { pickTauriFolder } = await import('./tauriFs');
+    return pickTauriFolder();
+  }
+  if (!window.showDirectoryPicker) return null;
+  try {
+    return await window.showDirectoryPicker({ id: 'mitschrift', mode: 'readwrite', startIn: 'documents' });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return null;
+    throw err;
+  }
+}
+
 /**
  * Ordner wählen (muss aus einem Klick heraus aufgerufen werden), bisherige Daten auf Wunsch hinein
  * übernehmen und den Ordner merken. Danach lädt die App neu. Liefert `false`, wenn abgebrochen.
  */
 export async function chooseFolder(opts: ChooseFolderOptions): Promise<boolean> {
-  if (!window.showDirectoryPicker) return false;
-  let handle: FileSystemDirectoryHandle;
-  try {
-    handle = await window.showDirectoryPicker({ id: 'mitschrift', mode: 'readwrite', startIn: 'documents' });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') return false;
-    throw err;
-  }
+  const picked = await pickFolder();
+  if (!picked) return false;
+  const fs = await fsFor(picked);
   // Notizen aus dem aktuell genutzten Speicher (Browser oder bisheriger Ordner) mitnehmen.
   const source = state.kind === 'folder' ? storage : idbAdapter;
   const dump = await source.dumpAll();
   const count = dump.notes.length;
   if (count > 0) {
     const migrate = await opts.confirmMigration({
-      folderName: handle.name,
-      folderHasData: await folderHasVault(handle),
+      folderName: fs.name,
+      folderHasData: await folderHasVault(fs),
       count,
       fromFolder: state.kind === 'folder',
     });
     if (migrate === null) return false;
     if (migrate) {
-      const target = await openFolderAdapter(handle);
+      const target = await openFolderAdapter(fs);
       await target.mergeAll(dump);
     }
   }
-  await saveFolderHandle(handle);
-  location.reload();
+  await saveFolderLocation(picked);
+  window.location.reload();
   return true;
 }
 
@@ -143,6 +171,6 @@ export async function chooseFolder(opts: ChooseFolderOptions): Promise<boolean> 
  */
 export async function disconnectFolder(copyToBrowser: boolean) {
   if (copyToBrowser && state.kind === 'folder') await idbAdapter.mergeAll(await storage.dumpAll());
-  await clearFolderHandle();
-  location.reload();
+  await clearFolderLocation();
+  window.location.reload();
 }

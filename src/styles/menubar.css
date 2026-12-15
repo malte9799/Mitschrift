@@ -58,6 +58,19 @@
 .mb-arrow{width:6px;height:6px;margin-left:8px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);opacity:.7}
 .mb-sep{height:1px;margin:5px 9px;background:var(--line)}
 
+/* Suchfeld im Hilfe-Menü */
+.mb-search{padding:3px 4px 6px}
+.mb-search input{
+  width:100%;height:24px;padding:0 9px;border-radius:6px;border:1px solid var(--line);
+  background:var(--paper);color:var(--ink);font:inherit;font-size:13px;outline:none;
+}
+.mb-search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.mb-search-empty{padding:4px 10px 6px 22px;color:var(--ink-faint);font-size:13px}
+.mb-item.mb-hit{height:auto;min-height:24px;padding-top:4px;padding-bottom:4px}
+.mb-hit .mb-label{display:flex;flex-direction:column;gap:3px}
+.mb-hit-path{font-size:11.5px;color:var(--ink-faint)}
+.mb-item.is-on .mb-hit-path{color:color-mix(in srgb,var(--on-accent) 75%,transparent)}
+
 /* ---------- Über Mitschrift ---------- */
 .mb-about-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(0,0,0,.18)}
 .mb-about{

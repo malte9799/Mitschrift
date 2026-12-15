@@ -1,24 +1,32 @@
 import type { CalendarEvent, Note, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
 import { emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
 import { buildMirror } from './mirror';
+import type { VaultFs } from './fs';
 
 /**
- * Speicher in einem vom Nutzer gewählten Ordner (File System Access API), ähnlich wie ein Obsidian-Vault:
+ * Speicher in einem vom Nutzer gewählten Ordner, ähnlich wie ein Obsidian-Vault. Den Dateizugriff liefert
+ * ein {@link VaultFs} – im Browser die File System Access API, in der App das Dateisystem von Tauri:
  *
  *   Ordner/
- *   ├─ Titel.mitschrift.json   ← eine Notiz, verlustfrei (Quelle der Wahrheit)
  *   ├─ Titel.md                ← lesbarer Markdown-Spiegel mit Frontmatter (wird nie zurückgelesen)
  *   ├─ Anhänge/                ← Bilder und Dateien unter ihrem Originalnamen
- *   └─ .mitschrift/            ← Tags, Glossar, Termine, Snippets, Anhang-Index
+ *   └─ .mitschrift/            ← alles, was nur Mitschrift braucht:
+ *      ├─ notizen/Titel.mitschrift.json   ← eine Notiz, verlustfrei (Quelle der Wahrheit)
+ *      └─ tags.json, glossar.json …        ← Tags, Glossar, Termine, Snippets, Anhang-Index
+ *
+ * So liegen im sichtbaren Ordner nur die Markdown-Dateien und Unterordner. Frühere Ordner hatten die
+ * `.mitschrift.json` direkt neben der `.md`; solche Dateien zieht {@link scan} beim Abgleich nach `notizen/` um.
  *
  * Alles wird beim Öffnen einmal eingelesen und im Speicher gehalten; Änderungen gehen sofort in die Dateien.
- * Änderungen von außen erkennt ein `FileSystemObserver` (wo vorhanden) bzw. Polling.
+ * Änderungen von außen meldet `VaultFs.watch` (wo vorhanden), sonst Polling.
  */
 
 export const NOTE_EXT = '.mitschrift.json';
 const MIRROR_EXT = '.md';
 const META_DIR = '.mitschrift';
 const FILES_DIR = 'Anhänge';
+const NOTES_DIR = `${META_DIR}/notizen`;
+const notePath = (stem: string) => `${NOTES_DIR}/${stem}${NOTE_EXT}`;
 
 const META = {
   tags: 'tags.json',
@@ -51,8 +59,6 @@ export interface FolderAdapter extends StorageAdapter {
   /** Beginnt, den Ordner auf Änderungen von außen zu beobachten. */
   watch(): () => void;
 }
-
-const isNotFound = (err: unknown) => err instanceof DOMException && err.name === 'NotFoundError';
 
 /** Dateiname aus dem Titel – ohne Zeichen, die macOS/Windows/Sync-Dienste stören. */
 function stemFor(title: string) {
@@ -113,7 +119,7 @@ const extFromMime: Record<string, string> = {
   'application/pdf': 'pdf',
 };
 
-export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise<FolderAdapter> {
+export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   // ---------- Zustand im Speicher ----------
   const notes = new Map<string, Note>();
   /** Notiz-ID → Dateiname ohne Endung („Titel“, „Titel 2“). */
@@ -127,6 +133,8 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
   let trash: TrashedNote[] = [];
   /** Alle Dateinamen im Wurzelordner (klein geschrieben – macOS unterscheidet nicht). */
   const rootNames = new Set<string>();
+  /** Alle Dateinamen in `.mitschrift/notizen/` (klein geschrieben). */
+  const noteNames = new Set<string>();
   /** Dateinamen, die beim letzten Einlesen tatsächlich im Wurzelordner lagen. */
   let scannedNames = new Set<string>();
   /** Pfad → lastModified, wie zuletzt gelesen/geschrieben; erkennt Änderungen von außen. */
@@ -135,24 +143,6 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
   const texts = new Map<string, string>();
 
   // ---------- Dateizugriff ----------
-  async function dirFor(path: string, create: boolean): Promise<[FileSystemDirectoryHandle, string]> {
-    const parts = path.split('/');
-    const name = parts.pop()!;
-    let d = dir;
-    for (const p of parts) d = await d.getDirectoryHandle(p, { create });
-    return [d, name];
-  }
-
-  async function readFile(path: string): Promise<File | undefined> {
-    try {
-      const [d, name] = await dirFor(path, false);
-      return await (await d.getFileHandle(name)).getFile();
-    } catch (err) {
-      if (isNotFound(err) || err instanceof TypeError) return undefined;
-      throw err;
-    }
-  }
-
   let pendingWrites = 0;
   /** Schreibvorgänge pro Pfad nacheinander – zwei `createWritable` auf dieselbe Datei vertragen sich nicht. */
   const queues = new Map<string, Promise<void>>();
@@ -179,31 +169,27 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
     return done;
   }
 
+  /** Welche Namensliste ein Pfad betrifft: Wurzelordner, Notizen-Ordner oder keine. */
+  function nameSet(path: string) {
+    if (!path.includes('/')) return rootNames;
+    if (path.startsWith(`${NOTES_DIR}/`) && !path.slice(NOTES_DIR.length + 1).includes('/')) return noteNames;
+    return undefined;
+  }
+  const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+
   function write(path: string, data: string | Blob) {
     if (typeof data === 'string') texts.set(path, data);
     return enqueue(path, async () => {
-      const [d, name] = await dirFor(path, true);
-      const handle = await d.getFileHandle(name, { create: true });
-      const w = await handle.createWritable();
-      await w.write(data);
-      await w.close();
-      stamps.set(path, (await handle.getFile()).lastModified);
-      if (!path.includes('/')) rootNames.add(path.toLowerCase());
+      stamps.set(path, await fs.write(path, data));
+      nameSet(path)?.add(baseName(path));
     });
   }
 
   function remove(path: string) {
     texts.delete(path);
     stamps.delete(path);
-    if (!path.includes('/')) rootNames.delete(path.toLowerCase());
-    return enqueue(path, async () => {
-      try {
-        const [d, name] = await dirFor(path, false);
-        await d.removeEntry(name);
-      } catch (err) {
-        if (!isNotFound(err)) throw err;
-      }
-    });
+    nameSet(path)?.delete(baseName(path));
+    return enqueue(path, () => fs.remove(path));
   }
 
   const json = (data: unknown) => `${JSON.stringify(data, null, 2)}\n`;
@@ -216,7 +202,7 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
     const free = (stem: string) => {
       if (stem === own) return true;
       const lower = stem.toLowerCase();
-      return !rootNames.has(lower + NOTE_EXT) && !rootNames.has(lower + MIRROR_EXT);
+      return !noteNames.has(lower + NOTE_EXT) && !rootNames.has(lower + MIRROR_EXT);
     };
     if (free(base)) return base;
     for (let i = 2; ; i++) if (free(`${base} ${i}`)) return `${base} ${i}`;
@@ -235,7 +221,7 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
       stem = allocStem(note.id, note.title);
       stems.set(note.id, stem);
       // Reservieren, bevor die Datei geschrieben ist – sonst bekämen zwei schnelle Notizen denselben Namen.
-      rootNames.add((stem + NOTE_EXT).toLowerCase());
+      noteNames.add((stem + NOTE_EXT).toLowerCase());
       rootNames.add((stem + MIRROR_EXT).toLowerCase());
     }
     if (prev && prev !== stem) {
@@ -246,13 +232,13 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
       staleStems.set(note.id, old);
     }
     const target = stem;
-    const done = write(stem + NOTE_EXT, json(toNoteFile(note)));
+    const done = write(notePath(stem), json(toNoteFile(note)));
     void done
       .then(() => {
         const old = staleStems.get(note.id);
         if (!old?.size || stems.get(note.id) !== target) return;
         staleStems.delete(note.id);
-        return Promise.all([...old].flatMap((s) => [remove(s + NOTE_EXT), remove(s + MIRROR_EXT)]));
+        return Promise.all([...old].flatMap((s) => [remove(notePath(s)), remove(s + MIRROR_EXT)]));
       })
       // Schreiben fehlgeschlagen: alte Datei bleibt liegen – der nächste erfolgreiche Durchlauf räumt auf.
       .catch(() => undefined);
@@ -268,7 +254,7 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
     staleStems.delete(id);
     mirrorTimers.delete(id);
     const all = stem ? [stem, ...old] : old;
-    if (all.length) return Promise.all(all.flatMap((s) => [remove(s + NOTE_EXT), remove(s + MIRROR_EXT)])).then(() => undefined);
+    if (all.length) return Promise.all(all.flatMap((s) => [remove(notePath(s)), remove(s + MIRROR_EXT)])).then(() => undefined);
   }
 
   // ---------- Markdown-Spiegel ----------
@@ -282,7 +268,7 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
         const note = notes.get(id);
         const stem = stems.get(id);
         if (!note || !stem) return;
-        buildMirror(note, { tags, files, sourceName: stem + NOTE_EXT })
+        buildMirror(note, { tags, files, sourceName: notePath(stem) })
           .then((md) => (stems.get(id) === stem && texts.get(stem + MIRROR_EXT) !== md ? write(stem + MIRROR_EXT, md) : undefined))
           .catch((err) => console.warn('Mitschrift: Markdown-Spiegel fehlgeschlagen', err));
       }, delay),
@@ -303,10 +289,12 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
 
   async function loadMeta(key: MetaKey, force: boolean): Promise<boolean> {
     const path = metaPath(key);
-    const f = await readFile(path);
+    const modified = await fs.modified(path);
+    if (modified === undefined) return false;
+    if (!force && stamps.get(path) === modified) return false;
+    const f = await fs.read(path);
     if (!f) return false;
-    if (!force && stamps.get(path) === f.lastModified) return false;
-    const text = await f.text();
+    const text = await f.blob.text();
     stamps.set(path, f.lastModified);
     if (!force && texts.get(path) === text) return false;
     let data: unknown;
@@ -330,30 +318,67 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
   // ---------- Einlesen / Abgleich ----------
   let scanning = false;
 
+  /**
+   * Zieht eine Notiz-Datei aus dem Wurzelordner (alter Aufbau, oder von einem Gerät mit älterer Version)
+   * nach `.mitschrift/notizen/`. Liegt dort schon eine neuere Fassung, gewinnt diese. Die alte Datei wird
+   * erst entfernt, wenn die neue sicher geschrieben ist.
+   */
+  async function moveLegacyNote(name: string) {
+    const stem = name.slice(0, -NOTE_EXT.length);
+    const target = notePath(stem);
+    try {
+      const src = await fs.read(name);
+      if (!src) return;
+      const existing = await fs.modified(target);
+      if (existing === undefined || src.lastModified > existing) await fs.write(target, src.blob);
+      await fs.remove(name);
+    } catch (err) {
+      console.warn(`Mitschrift: ${name} konnte nicht nach ${NOTES_DIR}/ verschoben werden`, err);
+    }
+  }
+
   /** Liest den Ordner ein; beim ersten Mal alles, danach nur, was sich seit dem letzten Stand geändert hat. */
   async function scan(initial: boolean): Promise<ExternalChange | null> {
     const change: ExternalChange = { notes: [], tags: false, snippets: false, terms: false, events: false };
     const seen = new Map<string, string>(); // id → stem
     const names = new Set<string>();
+    const legacy: string[] = [];
 
-    for await (const entry of dir.values()) {
+    for (const entry of await fs.list('')) {
       if (entry.kind !== 'file') continue;
-      names.add(entry.name.toLowerCase());
+      if (entry.name.endsWith(NOTE_EXT)) legacy.push(entry.name);
+      else names.add(entry.name.toLowerCase());
+    }
+    // Alter Aufbau: Notiz-Dateien neben der .md → nach `.mitschrift/notizen/` umziehen.
+    for (const name of legacy) await moveLegacyNote(name);
+
+    const inNotesDir = new Set<string>();
+    for (const entry of await fs.list(NOTES_DIR)) {
+      if (entry.kind !== 'file') continue;
+      inNotesDir.add(entry.name.toLowerCase());
       if (!entry.name.endsWith(NOTE_EXT)) continue;
       const stem = entry.name.slice(0, -NOTE_EXT.length);
-      const path = entry.name;
-      let file: File;
+      const path = notePath(stem);
+      const knownId = [...stems].find(([, s]) => s === stem)?.[0];
+      let modified: number | undefined;
       try {
-        file = await (entry as FileSystemFileHandle).getFile();
+        modified = await fs.modified(path);
       } catch {
         continue;
       }
-      const knownId = [...stems].find(([, s]) => s === stem)?.[0];
-      if (!initial && knownId && stamps.get(path) === file.lastModified) {
+      if (modified === undefined) continue;
+      if (!initial && knownId && stamps.get(path) === modified) {
         seen.set(knownId, stem);
         continue;
       }
-      const text = await file.text();
+      let file: { blob: Blob; lastModified: number } | undefined;
+      try {
+        file = await fs.read(path);
+      } catch {
+        continue;
+      }
+      if (!file) continue;
+      const text = await file.blob.text();
       stamps.set(path, file.lastModified);
       if (!initial && knownId && texts.get(path) === text) {
         seen.set(knownId, stem);
@@ -396,8 +421,10 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
     scannedNames = names;
     rootNames.clear();
     for (const n of names) rootNames.add(n);
+    noteNames.clear();
+    for (const n of inNotesDir) noteNames.add(n);
     for (const s of stems.values()) {
-      rootNames.add((s + NOTE_EXT).toLowerCase());
+      noteNames.add((s + NOTE_EXT).toLowerCase());
       rootNames.add((s + MIRROR_EXT).toLowerCase());
     }
 
@@ -457,19 +484,14 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
   }
 
   async function readStoredFile(entry: FileEntry): Promise<Blob | undefined> {
-    const f = await readFile(entry.path);
+    const f = (await fs.read(entry.path))?.blob;
     if (!f) return undefined;
     return entry.mimeType && f.type !== entry.mimeType ? new Blob([f], { type: entry.mimeType }) : f;
   }
 
   async function allocFilePath(name: string) {
     const taken = new Set(files.map((f) => f.path.toLowerCase()));
-    try {
-      const d = await dir.getDirectoryHandle(FILES_DIR);
-      for await (const e of d.values()) taken.add(`${FILES_DIR}/${e.name}`.toLowerCase());
-    } catch {
-      // Ordner gibt es noch nicht.
-    }
+    for (const e of await fs.list(FILES_DIR).catch(() => [])) taken.add(`${FILES_DIR}/${e.name}`.toLowerCase());
     const clean = stemFor(name);
     const dot = clean.lastIndexOf('.');
     const [base, ext] = dot > 0 ? [clean.slice(0, dot), clean.slice(dot)] : [clean, ''];
@@ -482,31 +504,20 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
   let lastTagCreated = 0;
 
   const adapter: FolderAdapter = {
-    folderName: dir.name,
+    folderName: fs.name,
 
     watch() {
       let stopped = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      let observer: { disconnect(): void } | undefined;
       const soon = () => {
         clearTimeout(burst);
         burst = setTimeout(() => void rescan(), 300);
       };
       let burst: ReturnType<typeof setTimeout> | undefined;
 
-      // Chrome ab 129: Benachrichtigung bei Änderungen. Polling bleibt als (seltener) Fallback.
-      const Observer = (globalThis as { FileSystemObserver?: new (cb: () => void) => { observe(h: FileSystemHandle, o?: { recursive?: boolean }): Promise<void>; disconnect(): void } })
-        .FileSystemObserver;
-      if (Observer) {
-        try {
-          const o = new Observer(soon);
-          o.observe(dir, { recursive: true }).catch(() => undefined);
-          observer = o;
-        } catch {
-          observer = undefined;
-        }
-      }
-      const interval = observer ? 30_000 : 3_000;
+      // Benachrichtigung bei Änderungen, wo möglich. Polling bleibt als (seltener) Fallback.
+      const unwatch = fs.watch(soon);
+      const interval = unwatch ? 30_000 : 3_000;
       const tick = () => {
         if (stopped) return;
         if (document.visibilityState === 'visible') void rescan();
@@ -520,7 +531,7 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
         stopped = true;
         clearTimeout(timer);
         clearTimeout(burst);
-        observer?.disconnect();
+        unwatch?.();
         document.removeEventListener('visibilitychange', onVisible);
         window.removeEventListener('focus', soon);
       };
@@ -846,8 +857,8 @@ export async function openFolderAdapter(dir: FileSystemDirectoryHandle): Promise
 }
 
 /** Hat der Ordner schon Mitschrift-Daten? */
-export async function folderHasVault(dir: FileSystemDirectoryHandle) {
-  for await (const entry of dir.values()) {
+export async function folderHasVault(fs: VaultFs) {
+  for (const entry of await fs.list('')) {
     if (entry.name === META_DIR || (entry.kind === 'file' && entry.name.endsWith(NOTE_EXT))) return true;
   }
   return false;

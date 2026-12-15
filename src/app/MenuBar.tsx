@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { Editor } from '@tiptap/react';
 import { blockTypes, type BlockCategory, type BlockTypeId } from '@/editor/blockTypes';
 import { OPEN_LINK_EVENT } from '@/editor/Toolbar';
-import { formatChain } from '@/editor/BlockSelection';
+import { formatChain, selectAllBlocks } from '@/editor/BlockSelection';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
 import { noteHref } from './noteLinks';
@@ -21,6 +21,8 @@ import { termFromSelection } from '@/editor/Toolbar';
 import { downloadBackup, lastBackupAt, readBackup, restoreBackup } from '@/storage/backup';
 import { storageStatus, type StorageStatus } from '@/storage/persist';
 import { chooseFolder, disconnectFolder, folderSupported, useVaultState } from '@/storage/vault';
+import { builtinStorageName, isTauri } from '@/platform';
+import { syncNativeMenu, type NativeEntry, type NativeMenu } from '@/platform/nativeMenu';
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
 import { SettingsDialog } from './SettingsDialog';
@@ -51,6 +53,8 @@ interface MenuDef {
   items: MenuEntry[];
   /** Fett gesetzter App-Name ganz links. */
   app?: boolean;
+  /** Suchfeld über den Einträgen, das alle Menüs durchsucht (Hilfe-Menü wie unter macOS). */
+  search?: boolean;
 }
 
 interface MenuBarProps {
@@ -107,6 +111,62 @@ function paletteCommands(menus: MenuDef[]): PaletteCommand[] {
 
 function allItems(entries: MenuEntry[]): Item[] {
   return entries.flatMap((e) => (isItem(e) ? [e, ...(e.submenu ? allItems(e.submenu) : [])] : []));
+}
+
+/** Steht der Cursor in einem einfachen Eingabefeld (Titel, Suche …)? Dort gelten die Bearbeiten-Befehle dem Feld. */
+function fieldFocused(): HTMLInputElement | HTMLTextAreaElement | null {
+  const a = document.activeElement;
+  return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement ? a : null;
+}
+
+function toNative(entries: MenuEntry[], prefix: number[]): NativeEntry[] {
+  return entries.map((e, i): NativeEntry => {
+    if (!isItem(e)) return { type: 'separator' };
+    const ref = [...prefix, i];
+    return { label: e.label, shortcut: e.shortcut, disabled: e.disabled, checked: e.checked, ref, submenu: e.submenu && toNative(e.submenu, ref) };
+  });
+}
+
+/** Systemeinträge, die Text-Bearbeitung im WebView erst möglich machen (⌘C/⌘X/⌘V gehen sonst nicht). */
+const NATIVE_EDIT: Record<string, NativeEntry['predefined']> = { Ausschneiden: 'Cut', Kopieren: 'Copy', Einsetzen: 'Paste' };
+
+/**
+ * Die Menüdaten für die native macOS-Menüleiste: dieselben Einträge, ergänzt um das, was zu jeder Mac-App
+ * gehört (Dienste, Ausblenden, Beenden, Fenster-Menü). Kopieren/Ausschneiden/Einsetzen und Vollbild übernimmt das System.
+ */
+function nativeMenus(menus: MenuDef[]): NativeMenu[] {
+  const out: NativeMenu[] = menus.map((m, i) => ({ label: m.label, items: toNative(m.items, [i]) }));
+  const sep: NativeEntry = { type: 'separator' };
+  out[0].items.push(
+    sep,
+    { predefined: 'Services', label: 'Dienste' },
+    sep,
+    { predefined: 'Hide', label: 'Mitschrift ausblenden' },
+    { predefined: 'HideOthers', label: 'Andere ausblenden' },
+    { predefined: 'ShowAll', label: 'Alle einblenden' },
+    sep,
+    { predefined: 'Quit', label: 'Mitschrift beenden' },
+  );
+  for (const m of out) {
+    m.items = m.items.map((e) => (e.label && NATIVE_EDIT[e.label] ? { predefined: NATIVE_EDIT[e.label], label: e.label } : e));
+    // Vollbild kommt ins Fenster-Menü (System statt Browser-Vollbild).
+    const fs = m.items.findIndex((e) => e.label?.startsWith('Vollbildmodus'));
+    if (fs >= 0) m.items.splice(m.items[fs - 1]?.type === 'separator' ? fs - 1 : fs, m.items[fs - 1]?.type === 'separator' ? 2 : 1);
+  }
+  const help = out.findIndex((m) => m.label === 'Hilfe');
+  out.splice(help < 0 ? out.length : help, 0, {
+    label: 'Fenster',
+    items: [
+      { predefined: 'Minimize', label: 'Im Dock ablegen' },
+      { predefined: 'Zoom', label: 'Zoomen' },
+      { predefined: 'Fullscreen', label: 'Vollbildmodus' },
+      sep,
+      { predefined: 'BringAllToFront', label: 'Alle nach vorne bringen' },
+      sep,
+      { predefined: 'CloseWindow', label: 'Fenster schließen' },
+    ],
+  });
+  return out;
 }
 
 function useClock() {
@@ -237,7 +297,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     try {
       await chooseFolder({
         confirmMigration: ({ folderName, folderHasData, count, fromFolder }) => {
-          const from = fromFolder ? 'dem bisherigen Ordner' : 'dem Browser-Speicher';
+          const from = fromFolder ? 'dem bisherigen Ordner' : `dem ${builtinStorageName}`;
           const what = count === 1 ? 'Die Notiz' : `Die ${count} Notizen`;
           return confirmDialog(
             folderHasData
@@ -249,18 +309,19 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       });
     } catch (err) {
       console.error(err);
-      await alertDialog('Der Ordner konnte nicht geöffnet werden.');
+      const detail = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+      await alertDialog(`Der Ordner konnte nicht geöffnet werden.${detail ? ` (${detail})` : ''}`);
     }
   }
 
   async function unlinkFolder() {
     if (vault.kind !== 'folder') return;
     const ok = await confirmDialog(
-      `Ordner „${vault.name}“ trennen? Die Dateien bleiben dort liegen; Mitschrift nutzt danach wieder den Browser-Speicher.`,
+      `Ordner „${vault.name}“ trennen? Die Dateien bleiben dort liegen; Mitschrift nutzt danach wieder den ${builtinStorageName}.`,
       { confirmLabel: 'Trennen' },
     );
     if (!ok) return;
-    const copy = await confirmDialog('Die Notizen aus dem Ordner auch in den Browser-Speicher übernehmen?', {
+    const copy = await confirmDialog(`Die Notizen aus dem Ordner auch in den ${builtinStorageName} übernehmen?`, {
       confirmLabel: 'Übernehmen',
       cancelLabel: 'Nicht übernehmen',
     });
@@ -304,7 +365,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         {
           label: 'Speicherort',
           submenu: [
-            { label: 'Browser-Speicher', checked: vault.kind === 'browser', action: () => void unlinkFolder() },
+            { label: builtinStorageName, checked: vault.kind === 'browser', action: () => void unlinkFolder() },
             ...(vault.kind === 'folder' ? [{ label: `Ordner „${vault.name}“`, checked: true, action: () => undefined }] : []),
             SEP,
             folderSupported
@@ -368,13 +429,34 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     {
       label: 'Bearbeiten',
       items: [
-        { label: 'Widerrufen', shortcut: '⌘Z', disabled: !ed?.can().undo(), action: () => ed?.chain().focus().undo().run() },
-        { label: 'Wiederholen', shortcut: '⇧⌘Z', disabled: !ed?.can().redo(), action: () => ed?.chain().focus().redo().run() },
+        // In der App gehen ⌘Z, ⇧⌘Z und ⌘A über die native Menüleiste – dann auch für Eingabefelder (Titel, Suche …).
+        {
+          label: 'Widerrufen',
+          shortcut: '⌘Z',
+          disabled: !isTauri && !ed?.can().undo(),
+          action: () => (isTauri && fieldFocused() ? document.execCommand('undo') : ed?.chain().focus().undo().run()),
+        },
+        {
+          label: 'Wiederholen',
+          shortcut: '⇧⌘Z',
+          disabled: !isTauri && !ed?.can().redo(),
+          action: () => (isTauri && fieldFocused() ? document.execCommand('redo') : ed?.chain().focus().redo().run()),
+        },
         SEP,
         { label: 'Ausschneiden', shortcut: '⌘X', action: () => document.execCommand('cut') },
         { label: 'Kopieren', shortcut: '⌘C', action: () => document.execCommand('copy') },
         { label: 'Einsetzen', shortcut: '⌘V', action: () => void pasteInto(ed) },
-        { label: 'Alles auswählen', shortcut: '⌘A', disabled: !ed, action: () => ed?.chain().focus().selectAll().run() },
+        {
+          label: 'Alles auswählen',
+          shortcut: '⌘A',
+          disabled: !isTauri && !ed,
+          action: () => {
+            if (!isTauri) return void ed?.chain().focus().selectAll().run();
+            const field = fieldFocused();
+            if (field) field.select();
+            else if (ed) selectAllBlocks(ed);
+          },
+        },
         SEP,
         { label: 'Link hinzufügen …', disabled: !hasSelection, action: () => window.dispatchEvent(new Event(OPEN_LINK_EVENT)) },
         { label: 'Als Begriff ins Glossar …', shortcut: '⇧⌘G', bind: true, disabled: !ed, action: () => ed && termFromSelection(ed) },
@@ -486,6 +568,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     },
     {
       label: 'Hilfe',
+      search: true,
       items: [
         { label: 'Willkommens-Notiz öffnen', action: openWelcome },
         { label: 'Über Mitschrift', action: () => setAbout(true) },
@@ -495,6 +578,20 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   const menusRef = useRef(menus);
   menusRef.current = menus;
+
+  // App (Tauri): Menüs in die native Menüleiste – ein Klick schlägt den Eintrag in den aktuellen Daten nach.
+  useEffect(() => {
+    if (!isTauri) return;
+    syncNativeMenu(nativeMenus(menus), (ref) => {
+      let entries: MenuEntry[] = menusRef.current[ref[0]]?.items ?? [];
+      let item: MenuEntry | undefined;
+      for (const i of ref.slice(1)) {
+        item = entries[i];
+        entries = isItem(item) ? (item.submenu ?? []) : [];
+      }
+      if (isItem(item)) run(item);
+    });
+  });
   const activeRef = useRef(active);
   activeRef.current = active;
   const toggleSidebarRef = useRef(toggleSidebar);
@@ -561,6 +658,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       if (!barRef.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
+      // Im Suchfeld des Hilfe-Menüs steuert das Feld selbst (Tippen, Pfeile, Enter).
+      if ((e.target as HTMLElement | null)?.closest?.('.mb-search')) return;
       const menus = menusRef.current;
       const levels: MenuEntry[][] = [menus[open].items];
       for (const i of path.slice(0, -1)) {
@@ -629,6 +728,20 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   const clock = `${now.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}  ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
 
+  const dialogs = (
+    <>
+      <AboutDialog open={about} onClose={() => setAbout(false)} />
+      <SettingsDialog
+        open={settings}
+        onClose={() => setSettings(false)}
+        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome }}
+      />
+    </>
+  );
+
+  // In der App übernimmt die Menüleiste von macOS (s. oben); hier bleiben nur die Dialoge.
+  if (isTauri) return dialogs;
+
   return (
     <>
       <nav
@@ -681,6 +794,18 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
                 onRun={run}
                 anchor={titleRefs.current[i]}
                 label={m.label}
+                header={
+                  m.search ? (
+                    <MenuSearch
+                      commands={() => paletteCommands(menusRef.current)}
+                      onPick={(cmd) => {
+                        close();
+                        cmd.action();
+                      }}
+                      onClose={close}
+                    />
+                  ) : undefined
+                }
               />
             )}
           </div>
@@ -690,12 +815,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           {clock}
         </time>
       </nav>
-      <AboutDialog open={about} onClose={() => setAbout(false)} />
-      <SettingsDialog
-        open={settings}
-        onClose={() => setSettings(false)}
-        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome }}
-      />
+      {dialogs}
     </>
   );
 }
@@ -709,9 +829,11 @@ interface MenuListProps {
   /** Nur für die oberste Ebene: Titel-Knopf, unter dem das Menü erscheint. */
   anchor?: HTMLElement | null;
   label: string;
+  /** Inhalt über den Einträgen (Suchfeld im Hilfe-Menü). */
+  header?: React.ReactNode;
 }
 
-function MenuList({ items, depth, path, setPath, onRun, anchor, label }: MenuListProps) {
+function MenuList({ items, depth, path, setPath, onRun, anchor, label, header }: MenuListProps) {
   const ref = useRef<HTMLUListElement>(null);
   const [pos, setPos] = useState<{ left?: number; flip?: boolean }>({});
   const highlighted = path[depth];
@@ -743,6 +865,7 @@ function MenuList({ items, depth, path, setPath, onRun, anchor, label }: MenuLis
         if (path.length === depth + 1 && !(isItem(cur) && cur.submenu)) setPath(path.slice(0, depth));
       }}
     >
+      {header}
       {items.map((item, i) => {
         if (!isItem(item)) return <li key={`sep-${i}`} role="separator" className="mb-sep" />;
         const isOn = highlighted === i && !item.disabled;
@@ -770,6 +893,89 @@ function MenuList({ items, depth, path, setPath, onRun, anchor, label }: MenuLis
         );
       })}
     </ul>
+  );
+}
+
+/** Passt der Eintrag zur Suche? Jedes Wort muss im Namen oder im Menüpfad vorkommen. */
+function matchesQuery(cmd: PaletteCommand, words: string[]) {
+  const hay = `${cmd.label} ${cmd.path.join(' ')}`.toLocaleLowerCase('de');
+  return words.every((w) => hay.includes(w));
+}
+
+/**
+ * Suchfeld im Hilfe-Menü: durchsucht alle Menüeinträge, wie das Hilfe-Menü unter macOS. Bekommt beim Öffnen den
+ * Fokus; ↑/↓ wählen, Enter führt aus, Esc schließt. Danach geht der Fokus dorthin zurück, wo er vorher war.
+ */
+function MenuSearch({ commands, onPick, onClose }: { commands: () => PaletteCommand[]; onPick: (cmd: PaletteCommand) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    inputRef.current?.focus();
+    return () => {
+      // Nur zurückgeben, wenn der Fokus noch im Suchfeld steht (eine Aktion darf ihn woanders hinsetzen).
+      if (before?.isConnected && (!document.activeElement || document.activeElement === document.body || document.activeElement === inputRef.current))
+        before.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const words = query.trim().toLocaleLowerCase('de').split(/\s+/).filter(Boolean);
+  const hits = words.length ? commands().filter((c) => matchesQuery(c, words)).slice(0, 12) : [];
+  const current = Math.min(active, hits.length - 1);
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (hits.length) setActive((current + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length);
+    } else if (e.key === 'Enter') {
+      if (hits[current]) onPick(hits[current]);
+    } else if (e.key === 'Escape') {
+      if (query) setQuery('');
+      else onClose();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  return (
+    <>
+      <li className="mb-search" role="none" onMouseDown={(e) => e.stopPropagation()}>
+        <input
+          ref={inputRef}
+          type="search"
+          placeholder="Menüs durchsuchen"
+          aria-label="Menüs durchsuchen"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </li>
+      {words.length > 0 && hits.length === 0 && <li className="mb-search-empty">Keine Treffer</li>}
+      {hits.map((cmd, i) => (
+        <li
+          key={[...cmd.path, cmd.label].join('›')}
+          role={cmd.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
+          aria-checked={cmd.checked}
+          className={`mb-item mb-hit${i === current ? ' is-on' : ''}`}
+          onMouseEnter={() => setActive(i)}
+          onClick={() => onPick(cmd)}
+        >
+          <span className="mb-check" aria-hidden="true">
+            {cmd.checked ? '✓' : ''}
+          </span>
+          <span className="mb-label">
+            {cmd.label}
+            <span className="mb-hit-path">{cmd.path.join(' › ')}</span>
+          </span>
+          {cmd.shortcut && <span className="mb-shortcut">{formatShortcut(cmd.shortcut)}</span>}
+        </li>
+      ))}
+      {words.length > 0 && <li role="separator" className="mb-sep" />}
+    </>
   );
 }
 
@@ -807,6 +1013,11 @@ function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
             <h2>Mitschrift</h2>
             <p className="mb-about-version">Version {APP_VERSION}</p>
             <p>Notizen mit Lern-Blöcken – Karteikarten, Quiz und Lückentext direkt im Text.</p>
+            <p className="mb-about-version">
+              <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.de" target="_blank" rel="noreferrer">
+                Lizenz: CC BY-NC 4.0
+              </a>
+            </p>
             {status && (
               <p className="mb-about-storage">
                 {vault.kind === 'folder'

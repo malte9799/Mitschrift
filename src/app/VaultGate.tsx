@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { chooseFolder, disconnectFolder, grantAccess, useVaultState } from '@/storage/vault';
+import { builtinStorageName } from '@/platform';
 
 /**
  * Startbildschirm, wenn der gemerkte Notiz-Ordner nicht ohne Weiteres geöffnet werden kann:
@@ -52,7 +53,7 @@ export function VaultGate({ onReady }: { onReady: () => void }) {
             Anderen Ordner wählen …
           </button>
           <button type="button" className="b-btn vault-gate-plain" onClick={() => void disconnectFolder(false)} disabled={busy}>
-            Browser-Speicher verwenden
+            {builtinStorageName} verwenden
           </button>
         </div>
         <p className="vault-gate-hint">

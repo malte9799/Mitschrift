@@ -1,0 +1,80 @@
+import { open } from '@tauri-apps/plugin-dialog';
+import { exists, mkdir, readDir, readFile, remove, rename, stat, watch, writeFile } from '@tauri-apps/plugin-fs';
+import type { VaultEntry, VaultFs } from './fs';
+
+/**
+ * App (Tauri): Ordner über das Dateisystem des Rechners. Wird nur in der App geladen (dynamischer Import),
+ * die Web-Version braucht diese Module nicht.
+ */
+export function tauriFs(root: string): VaultFs {
+  const sep = root.includes('\\') && !root.includes('/') ? '\\' : '/';
+  const base = root.replace(/[\\/]+$/, '');
+  const abs = (path: string) => (path ? `${base}${sep}${path.split('/').join(sep)}` : base);
+  const parentOf = (path: string) => path.split('/').slice(0, -1).join('/');
+
+  async function modified(path: string) {
+    const p = abs(path);
+    if (!(await exists(p))) return undefined;
+    return (await stat(p)).mtime?.getTime() ?? 0;
+  }
+
+  return {
+    name: base.split(/[\\/]/).pop() || base,
+
+    async list(dir) {
+      const p = abs(dir);
+      if (!(await exists(p))) return [];
+      const entries = await readDir(p);
+      return entries
+        .filter((e) => e.isFile || e.isDirectory)
+        .map((e): VaultEntry => ({ name: e.name, kind: e.isDirectory ? 'directory' : 'file' }));
+    },
+
+    modified,
+
+    async read(path) {
+      const p = abs(path);
+      if (!(await exists(p))) return undefined;
+      const [bytes, info] = await Promise.all([readFile(p), stat(p)]);
+      return { blob: new Blob([bytes]), lastModified: info.mtime?.getTime() ?? 0 };
+    },
+
+    async write(path, data) {
+      const parent = parentOf(path);
+      if (parent) await mkdir(abs(parent), { recursive: true });
+      const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(await data.arrayBuffer());
+      // Erst daneben schreiben, dann umbenennen: Bricht das Schreiben ab, bleibt die alte Datei heil.
+      const name = path.split('/').pop()!;
+      const tmp = abs(parent ? `${parent}/.${name}.tmp` : `.${name}.tmp`);
+      await writeFile(tmp, bytes);
+      await rename(tmp, abs(path));
+      return (await modified(path)) ?? Date.now();
+    },
+
+    async remove(path) {
+      const p = abs(path);
+      if (await exists(p)) await remove(p);
+    },
+
+    watch(onChange) {
+      let stop: (() => void) | null = null;
+      let cancelled = false;
+      void watch(base, () => onChange(), { recursive: true, delayMs: 300 })
+        .then((unwatch) => {
+          if (cancelled) unwatch();
+          else stop = unwatch;
+        })
+        .catch((err) => console.warn('Mitschrift: Ordner kann nicht beobachtet werden', err));
+      return () => {
+        cancelled = true;
+        stop?.();
+      };
+    },
+  };
+}
+
+/** Ordner über den Dialog des Systems wählen; `null` = abgebrochen. */
+export async function pickTauriFolder(): Promise<string | null> {
+  const picked = await open({ directory: true, multiple: false, recursive: true, title: 'Ordner für Mitschrift wählen' });
+  return typeof picked === 'string' ? picked : null;
+}
