@@ -7,6 +7,7 @@ import { CTX_SEP, showContextMenu, type CtxEntry } from '@/ui/contextMenu';
 import { BarButton, BarSep, setBarSticky, useBlockBar } from '@/editor/BlockBar';
 import { setBlockSelection } from '@/editor/BlockSelection';
 import { useEditable } from '@/editor/useEditable';
+import { confirmDialog } from '@/ui/Dialog';
 import { diffLines, diffStats, linesOf, type DiffLine } from './diff';
 
 /** Unveränderte Zeilen über diese Länge hinaus einklappen (Umfeld bleibt wie bei git diff). */
@@ -114,7 +115,16 @@ function LockView(props: NodeViewProps) {
   const editable = useEditable(editor);
   const r = useRevision(props);
   const [diff, setDiff] = useState(false);
-  const tip = r.changed ? `Entsperren und Änderungen übernehmen · +${r.added} −${r.removed}` : 'Entsperren – noch nichts geändert';
+  const tip = r.changed ? `Änderungen übernehmen · +${r.added} −${r.removed}` : 'Entsperren – noch nichts geändert';
+
+  async function onLockClick() {
+    if (!r.changed) return r.accept();
+    const ok = await confirmDialog('Änderungen übernehmen? Die Markierungen verschwinden, der Text bleibt, wie er jetzt ist, und der Bereich wird entsperrt.', {
+      confirmLabel: 'Übernehmen',
+      cancelLabel: 'Abbrechen',
+    });
+    if (ok) r.accept();
+  }
 
   return (
     <NodeViewWrapper className={`revision is-lock is-mark${r.changed ? ' has-changes' : ''}${diff ? ' is-diff' : ''}${editable ? '' : ' is-readonly'}`}>
@@ -126,7 +136,7 @@ function LockView(props: NodeViewProps) {
           title={tip}
           aria-label={tip}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={r.accept}
+          onClick={() => void onLockClick()}
           onContextMenu={(e) => {
             const pos = getPos();
             if (pos !== undefined) showContextMenu(e, revisionEntries(editor, pos, { diff, toggleDiff: () => setDiff(!diff) }));
@@ -134,6 +144,7 @@ function LockView(props: NodeViewProps) {
         >
           <Icon name="lock" className="is-closed" />
           <Icon name="unlock" className="is-open" />
+          <Icon name="check" className="is-check" />
         </button>
       )}
       {diff && <DiffTable rows={r.rows} changed={r.changed} />}
