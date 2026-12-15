@@ -1377,3 +1377,5 @@ td .b-cell-chips:not(:empty){padding:0 10px}
   .revision.is-lock::before,.revision-lock,.revision .rev-del,.revision .rev-ghost{display:none!important}
   .revision.is-mark .rev-add{background:none;border:0}
 }
+
+.revision.is-lock.has-changes.is-mark .revision-content,.revision.is-lock.has-changes .revision-content{box-shadow:none}

@@ -72,25 +72,66 @@ export interface DiffLine {
 
 const tokens = (s: string) => s.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
 
-/** Wortweiser Vergleich als Schrittfolge (gleich / neu / entfernt) in Lesereihenfolge. */
-export function wordSteps(oldText: string, newText: string): { op: Op; text: string }[] {
-  const a = tokens(oldText);
-  const b = tokens(newText);
-  return lcsDiff(a, b, (x, y) => x === y).map((st) => ({ op: st.op, text: st.op === 'add' ? b[st.b!] : a[st.a!] }));
+type Step = { op: Op; text: string };
+
+/** Gleiche Schritte in Folge zusammenfassen. */
+function mergeSteps(steps: Step[]): Step[] {
+  const out: Step[] = [];
+  for (const s of steps) {
+    const last = out[out.length - 1];
+    if (last && last.op === s.op) last.text += s.text;
+    else out.push({ ...s });
+  }
+  return out;
 }
 
-/** Wortweiser Vergleich zweier Zeilen: Teile mit `changed` sind neu bzw. entfernt. */
-function wordDiff(oldText: string, newText: string): { del: Piece[]; add: Piece[] } {
+/**
+ * Vergleich als Schrittfolge (gleich / neu / entfernt) in Lesereihenfolge: erst wortweise, dann werden
+ * ersetzte Wörter Buchstabe für Buchstabe verglichen („Zellbiologie“ → „Zellbeiologie“ ergibt nur das neue „e“).
+ */
+export function wordSteps(oldText: string, newText: string): Step[] {
   const a = tokens(oldText);
   const b = tokens(newText);
+  const words: Step[] = lcsDiff(a, b, (x, y) => x === y).map((st) => ({ op: st.op, text: st.op === 'add' ? b[st.b!] : a[st.a!] }));
+
+  const out: Step[] = [];
+  for (let i = 0; i < words.length; ) {
+    if (words[i].op === 'same') {
+      out.push(words[i++]);
+      continue;
+    }
+    const run: Step[] = [];
+    while (i < words.length && words[i].op !== 'same') run.push(words[i++]);
+    const del = run.filter((s) => s.op === 'del').map((s) => s.text).join('');
+    const add = run.filter((s) => s.op === 'add').map((s) => s.text).join('');
+    const ca = Array.from(del);
+    const cb = Array.from(add);
+    if (!ca.length || !cb.length || ca.length * cb.length > 90000) {
+      out.push(...run);
+      continue;
+    }
+    const chars = lcsDiff(ca, cb, (x, y) => x === y);
+    const common = chars.filter((c) => c.op === 'same').length;
+    // Nur wenn die Wörter wirklich verwandt sind; sonst bleibt es beim ganzen Wort.
+    if (common < 0.7 * Math.max(ca.length, cb.length)) {
+      out.push(...run);
+      continue;
+    }
+    out.push(...chars.map((c): Step => ({ op: c.op, text: c.op === 'add' ? cb[c.b!] : ca[c.a!] })));
+  }
+  return mergeSteps(out);
+}
+
+/** Vergleich zweier Zeilen für die Diff-Ansicht: Teile mit `changed` sind neu bzw. entfernt. */
+function wordDiff(oldText: string, newText: string): { del: Piece[]; add: Piece[] } {
   const del: Piece[] = [];
   const add: Piece[] = [];
-  for (const step of lcsDiff(a, b, (x, y) => x === y)) {
+  for (const step of wordSteps(oldText, newText)) {
     if (step.op === 'same') {
-      del.push({ text: a[step.a!], changed: false });
-      add.push({ text: b[step.b!], changed: false });
-    } else if (step.op === 'del') del.push({ text: a[step.a!], changed: true });
-    else add.push({ text: b[step.b!], changed: true });
+      del.push({ text: step.text, changed: false });
+      add.push({ text: step.text, changed: false });
+    } else if (step.op === 'del') del.push({ text: step.text, changed: true });
+    else add.push({ text: step.text, changed: true });
   }
   return { del: merge(del), add: merge(add) };
 }
