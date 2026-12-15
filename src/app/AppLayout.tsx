@@ -19,6 +19,7 @@ import { reloadTerms } from '@/glossary/store';
 import { reloadEvents } from './eventStore';
 import { getVaultState } from '@/storage/vault';
 import { VaultImportBanner } from './VaultImportBanner';
+import { setFocusOn, useFocus } from './focusMode';
 
 const COLLAPSED_KEY = 'mitschrift-sidebar-collapsed';
 
@@ -38,6 +39,19 @@ export function AppLayout() {
   });
 
   const navigate = useNavigate();
+  const focus = useFocus();
+
+  // Esc beendet den Fokus-Modus – aber nicht, wenn Esc gerade ein Menü oder einen Dialog schließt.
+  useEffect(() => {
+    if (!focus.on) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('.b-pop, [role="dialog"], .cmdk, .dialog-backdrop')) return;
+      setFocusOn(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focus.on]);
 
   useEffect(() => {
     // Neue Installationen starten ohne Tags; nur der Dev-Server legt seine Debug-Notizen an.
@@ -107,11 +121,16 @@ export function AppLayout() {
     });
 
   return (
-    <div className={`app${sidebarOpen ? ' has-sidebar' : ''}`}>
+    <div className={`app${sidebarOpen ? ' has-sidebar' : ''}${focus.on ? ` is-focus${focus.dim ? ' is-focus-dim' : ''}` : ''}`}>
       <MenuBar sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="app-main">
-        <Outlet context={{ sidebarOpen, toggleSidebar } satisfies LayoutContext} />
+        {focus.on && (
+        <button type="button" className="focus-exit" onClick={() => setFocusOn(false)} title="Fokus-Modus beenden (Esc)">
+          Fokus beenden · Esc
+        </button>
+      )}
+      <Outlet context={{ sidebarOpen, toggleSidebar } satisfies LayoutContext} />
       </div>
       <TermDialogHost />
       <EventDialogHost />

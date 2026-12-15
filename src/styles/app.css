@@ -892,3 +892,23 @@ button.tag-main{cursor:pointer}
 .split-pop { width: 280px; }
 .split-search { width: calc(100% - 16px); margin: 0 8px 6px; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
 .zoom-badge{white-space:nowrap}
+
+/* Fokus-Modus */
+.focus-exit { position: fixed; top: 10px; right: 14px; z-index: 60; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--paper) 85%, transparent); backdrop-filter: blur(10px); color: var(--ink-soft); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; transition: opacity .3s; }
+.focus-exit:hover, .focus-exit:focus-visible { opacity: 1; color: var(--ink); }
+.app.is-focus:hover .focus-exit { opacity: .55; }
+.app.is-focus { padding-top: 0; }
+.app.is-focus .side, .app.is-focus .side-backdrop, .app.is-focus .tab-bar, .app.is-focus .note-panel { display: none; }
+.app.is-focus.has-sidebar .app-main { padding-left: 0; }
+.app.is-focus .app-main, .app.is-focus .note-workspace, .app.is-focus .note-screen { height: 100vh; min-height: 100vh; }
+.app.is-focus .note-screen { margin-right: 0; }
+/* Menüleiste und Kopfleiste treten zurück und kommen beim Überfahren wieder. */
+.app.is-focus .mb { opacity: 0; transition: opacity .3s; }
+.app.is-focus .mb:hover, .app.is-focus .mb:focus-within { opacity: 1; }
+.app.is-focus .note-bar { opacity: 0; transition: opacity .3s; }
+.app.is-focus .note-bar:hover, .app.is-focus .note-bar:focus-within { opacity: 1; }
+.app.is-focus .note-tags, .app.is-focus .note-props, .app.is-focus .note-relations, .app.is-focus .note-crumbs { opacity: .35; transition: opacity .3s; }
+.app.is-focus .note-tags:hover, .app.is-focus .note-props:hover { opacity: 1; }
+.app.is-focus .note-page { padding-top: 12vh; padding-bottom: 45vh; }
+.app.is-focus-dim .ProseMirror > .is-dim { opacity: .28; transition: opacity .25s; }
+.app.is-focus-dim .ProseMirror > * { transition: opacity .25s; }
