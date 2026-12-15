@@ -123,6 +123,8 @@ function blockSelectionPlugin() {
   });
 }
 
+const $parentIsCode = (sel: { $from: { parent: { type: { name: string } } } }) => sel.$from.parent.type.name === 'codeBlock';
+
 /** Tippt der Nutzer gerade in ein Feld (Eingabe im Block, Menü, Leiste)? Dann gelten Tasten dem Feld. */
 function isTyping(): boolean {
   const a = document.activeElement as HTMLElement | null;
@@ -647,6 +649,49 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
         stepSelection(editor, selectedPositions, e.shiftKey ? -1 : 1);
         return;
       }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        // Pfeil hoch/runter wandert die Markierung Block für Block.
+        e.preventDefault();
+        stepSelection(editor, selectedPositions, e.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        // Pfeil links/rechts springt in den Schreibmodus: links an den Anfang, rechts ans Ende des Textes.
+        const first = Math.min(...selectedPositions);
+        const caret = caretAtUnitEnd(editor.state.doc, first);
+        if (!caret) return;
+        e.preventDefault();
+        setBlockSelection(editor, []);
+        const sel =
+          e.key === 'ArrowRight'
+            ? caret
+            : TextSelection.create(editor.state.doc, editor.state.doc.resolve(caret.from).start());
+        editor.view.dispatch(editor.state.tr.setSelection(sel));
+        editor.view.focus();
+        return;
+      }
+      if (
+        e.key.length === 1 &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.isComposing &&
+        selectedPositions.length === 1
+      ) {
+        // Leerer Textblock markiert: Tippen schreibt direkt hinein, ohne ihn erst anzuklicken.
+        const node = editor.state.doc.nodeAt(selectedPositions[0]);
+        const caret = node && (node.isTextblock || isListItem(node)) && !node.textContent ? caretAtUnitEnd(editor.state.doc, selectedPositions[0]) : null;
+        if (caret && caret.$from.parent.type.name !== 'codeBlock' && caret.$from.parent.content.size === 0) {
+          e.preventDefault();
+          setBlockSelection(editor, []);
+          const { tr } = editor.state;
+          tr.setSelection(caret);
+          tr.insertText(e.key);
+          editor.view.dispatch(tr);
+          editor.view.focus();
+          return;
+        }
+      }
       if (e.key === 'Enter') {
         // Enter springt in den (ersten) markierten Block, ans Ende seines Texts.
         const caret = caretAtUnitEnd(editor.state.doc, Math.min(...selectedPositions));
@@ -665,6 +710,37 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [editor, selectedPositions]);
+
+  // Esc im Schreibmodus beendet das Schreiben und markiert den Block, in dem der Cursor stand.
+  // ProseMirror behandelt Esc selbst (Ereignis ist dann schon „behandelt“), deshalb nicht auf defaultPrevented prüfen.
+  useEffect(() => {
+    const dom = editor.view.dom as HTMLElement;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.isComposing || ownsKeys(e.target)) return;
+      // Offenes Slash-/Verlinken-Menü: Esc schließt erst das.
+      if (document.querySelector('.c-insert-menu-popup')) return;
+      if (!(e.target instanceof HTMLElement) || !dom.contains(e.target)) return;
+      if (getBlockSelection(editor.state).length) return;
+      let pos: number | undefined;
+      if (e.target === dom) {
+        const { selection, doc } = editor.state;
+        if (!selection.empty || $parentIsCode(selection)) return;
+        pos = unitAt(doc, selection.from)?.pos;
+      } else {
+        // Feld im Block (Karteikarte, Quiz, Zelle …): eine Ebene hoch = der ganze Block.
+        pos = blockAtTarget(e.target)?.pos;
+      }
+      if (pos === undefined) return;
+      e.preventDefault();
+      e.target.blur();
+      dom.blur();
+      window.getSelection()?.removeAllRanges();
+      setBarSticky(editor, null);
+      setBlockSelection(editor, [pos]);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editor]);
 
   // Die markierte Gruppe per Maus an eine andere Stelle ziehen.
   useEffect(() => {
