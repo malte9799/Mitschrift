@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/react';
+import { openExternal } from '@/platform/openExternal';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { isTauri } from '@/platform';
@@ -171,7 +172,7 @@ function openLink(href: string, external: boolean) {
     a.remove();
     return;
   }
-  window.open(href, '_blank', 'noopener,noreferrer');
+  void openExternal(href);
 }
 
 /**

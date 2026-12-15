@@ -50,6 +50,10 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signiert die Update-Dateien; die App prüft sie gegen plugins.updater.pubkey in tauri.conf.json.
+          # Schlüssel lokal unter ~/.tauri/mitschrift.key – geht er verloren, können installierte Apps keine Updates mehr annehmen.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Mitschrift ${{ github.ref_name }}'
@@ -63,3 +67,5 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+          # latest.json fürs Auto-Update der installierten Apps (Standard, hier ausdrücklich).
+          includeUpdaterJson: true

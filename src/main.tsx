@@ -12,6 +12,7 @@ import { GlossaryPage } from './app/GlossaryPage';
 import { CalendarPage } from './app/CalendarPage';
 import { requestPersistence } from './storage/persist';
 import { initPwaUpdates } from './app/pwaUpdate';
+import { initAppUpdates } from './app/appUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
 import { VaultGate } from './app/VaultGate';
@@ -39,6 +40,8 @@ void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
 if (import.meta.env.PROD && !isTauri) initPwaUpdates();
+// Desktop-App: nach neuen Versionen suchen (Hinweis + Aktualisieren per Klick).
+if (import.meta.env.PROD && isTauri) initAppUpdates();
 
 const router = createBrowserRouter(
   [

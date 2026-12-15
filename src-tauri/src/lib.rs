@@ -57,6 +57,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_dialog::init())
+        // Updates aus den GitHub-Releases (signiert, siehe plugins.updater in tauri.conf.json) und Neustart danach.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        // Links im Standard-Browser öffnen (window.open tut in der WebView nichts).
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![create_vault_dir])
         .setup(|app| {
             if cfg!(debug_assertions) {

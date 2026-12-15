@@ -1,0 +1,42 @@
+/* „Fehler melden“: Knopf rechts in der Fußzeile der Seitenleiste und Dialog (ReportDialog.tsx) */
+.side-foot{display:flex;align-items:center;gap:6px}
+.side-foot > :not(.report-btn){flex:1;min-width:0}
+.report-btn{
+  flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:var(--radius-xs,8px);
+  border:0;background:transparent;color:var(--ink-soft);cursor:pointer;transition:background .15s,color .15s;
+}
+.report-btn:hover{background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}
+.report-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.report-btn svg{width:19px;height:19px}
+
+.report-dialog{
+  width:min(480px,100%);max-height:calc(100vh - 32px);overflow:auto;border-radius:16px;
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-lg);
+}
+.report-head{display:flex;align-items:center;justify-content:space-between;padding:16px 14px 4px 22px}
+.report-head h2{margin:0;font-size:17px;font-weight:650;color:var(--ink)}
+.report-close{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--ink-soft);cursor:pointer}
+.report-close:hover{background:var(--paper-2);color:var(--ink)}
+.report-close svg{width:16px;height:16px}
+.report-body{display:flex;flex-direction:column;gap:14px;padding:12px 22px 20px}
+.report-kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.report-kind{
+  display:flex;align-items:center;justify-content:center;gap:8px;height:38px;border-radius:10px;
+  border:1px solid var(--line);background:transparent;color:var(--ink-soft);font:inherit;font-size:14px;font-weight:500;cursor:pointer;
+}
+.report-kind svg{width:16px;height:16px}
+.report-kind:hover{background:var(--paper-2);color:var(--ink)}
+.report-kind.is-on{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+.report-kind:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.report-field{display:flex;flex-direction:column;gap:6px}
+.report-field > span{font-size:13px;font-weight:550;color:var(--ink)}
+.report-field input,.report-field textarea{
+  font:inherit;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:8px 10px;resize:vertical;
+}
+.report-field input:focus,.report-field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.report-check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--ink);cursor:pointer}
+.report-check input{margin:2px 0 0;accent-color:var(--accent)}
+.report-check small{display:block;margin-top:2px;font-size:12px;color:var(--ink-faint)}
+.report-note{margin:0;font-size:12.5px;line-height:1.5;color:var(--ink-soft)}
+.report-actions{display:flex;justify-content:flex-end;gap:8px}
+.report-actions .b-btn svg{width:14px;height:14px}

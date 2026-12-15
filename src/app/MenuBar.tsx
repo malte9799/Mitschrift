@@ -31,6 +31,9 @@ import { notifyTagsChanged } from '@/hooks/useTags';
 import { SettingsDialog } from './SettingsDialog';
 import { pasteInto } from '@/ui/clipboard';
 import { ContextMenuHost } from '@/ui/contextMenu';
+import { checkForUpdates } from './appUpdate';
+import { UpdateNotice } from './UpdateNotice';
+import { openReportDialog, ReportDialogHost } from './ReportDialog';
 import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
@@ -313,6 +316,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       app: true,
       items: [
         { label: 'Über Mitschrift', action: () => setAbout(true) },
+        ...(isTauri ? [{ label: 'Nach Updates suchen …', action: () => void checkForUpdates({ manual: true }) }] : []),
         SEP,
         { label: 'Einstellungen …', shortcut: '⌘,', bind: true, action: () => setSettings((v) => !v) },
         SEP,
@@ -494,6 +498,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       search: true,
       items: [
         { label: 'Willkommens-Notiz öffnen', action: openWelcome },
+        { label: 'Fehler melden oder Idee vorschlagen …', action: openReportDialog },
         { label: 'Über Mitschrift', action: () => setAbout(true) },
       ],
     },
@@ -656,6 +661,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       <AboutDialog open={about} onClose={() => setAbout(false)} />
       {isTauri && managerOpen && <VaultManager mode="overlay" />}
       <ContextMenuHost />
+      <ReportDialogHost />
+      {(isTauri || import.meta.env.DEV) && <UpdateNotice />}
       <SettingsDialog
         open={settings}
         onClose={() => setSettings(false)}

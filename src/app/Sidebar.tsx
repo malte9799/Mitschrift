@@ -19,6 +19,7 @@ import { noteText } from './noteText';
 import { InstallButton } from './InstallButton';
 import { VaultSwitcher } from './VaultSwitcher';
 import { noteMenu } from './noteMenu';
+import { ReportButton } from './ReportDialog';
 import { showContextMenu } from '@/ui/contextMenu';
 
 interface SidebarProps {
@@ -531,6 +532,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         <div className="side-foot">
           <InstallButton />
           <VaultSwitcher />
+          <ReportButton />
         </div>
       </aside>
     </>
