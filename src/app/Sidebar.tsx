@@ -35,6 +35,7 @@ interface SidebarProps {
 
 const TAG_FILTER_KEY = 'mitschrift-tag-filter';
 const TREE_OPEN_KEY = 'mitschrift-tree-open';
+const SHOWN_STEP = 300;
 
 function loadOpen(): Set<string> {
   try {
@@ -179,6 +180,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   // Ohne Suche/Filter als Baum (Unterseiten eingerückt), sonst als flache Trefferliste.
   const asTree = !query.trim() && !activeFilter;
   const roots = children.get(null) ?? [];
+  // Bei Zehntausenden Notizen (großer Vault) nur einen Ausschnitt zeichnen – sonst friert die Leiste ein. Suche und Filter sehen weiter alle.
+  const [shown, setShown] = useState(SHOWN_STEP);
+  useEffect(() => setShown(SHOWN_STEP), [query, activeFilter]);
+  const list = asTree ? roots : rest;
+  const hidden = Math.max(0, list.length - shown);
 
   async function onCreate(init: NotePatch = {}) {
     // Neue Notiz bekommt direkt das gefilterte Tag (eine Vorlage mit eigenen Tags behält ihre).
@@ -571,8 +577,13 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             )}
           </div>
           <ul className={asTree ? 'side-tree' : undefined}>
-            <AnimatePresence initial={false}>{asTree ? roots.map((n) => renderItem(n, 0)) : rest.map((n) => renderItem(n))}</AnimatePresence>
+            <AnimatePresence initial={false}>{list.slice(0, shown).map((n) => (asTree ? renderItem(n, 0) : renderItem(n)))}</AnimatePresence>
           </ul>
+          {hidden > 0 && (
+            <button type="button" className="side-more" onClick={() => setShown((n) => n + SHOWN_STEP)}>
+              {Math.min(hidden, SHOWN_STEP).toLocaleString('de-DE')} weitere anzeigen ({hidden.toLocaleString('de-DE')} ausgeblendet – oder oben suchen)
+            </button>
+          )}
           {notes && filtered.length === 0 && <p className="side-empty">{query ? 'Nichts gefunden.' : activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
         </nav>
 

@@ -2,6 +2,7 @@ import type { CalendarEvent, CardReview, Note, NoteConflict, NoteVersion, Proper
 import { emitConflictsChanged, emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
 import { buildMirror } from './mirror';
 import type { VaultFs } from './fs';
+import { pathId } from './pathId';
 
 /**
  * Speicher in einem vom Nutzer gewählten Ordner, ähnlich wie ein Obsidian-Vault. Den Dateizugriff liefert
@@ -39,6 +40,7 @@ const META = {
   trash: 'papierkorb.json',
   properties: 'eigenschaften.json',
   reviews: 'lernstand.json',
+  imported: 'import.json',
 } as const;
 type MetaKey = keyof typeof META;
 
@@ -70,6 +72,16 @@ export interface FolderAdapter extends StorageAdapter {
   readonly folderName: string;
   /** Beginnt, den Ordner auf Änderungen von außen zu beobachten. */
   watch(): () => void;
+  /** Pfade der Markdown-Dateien, die schon als Notizen übernommen wurden (`.mitschrift/import.json`). */
+  readonly importedPaths: ReadonlySet<string>;
+  /** Merkt Pfade als übernommen. Ihre Notizen bekommen keinen Markdown-Spiegel (das Original liegt ja schon im Ordner). */
+  markImported(paths: string[], save: boolean): Promise<void>;
+  /** Dateinamen im Wurzelordner (klein geschrieben), die Spiegel vorhandener Notizen sind – alles andere sind fremde Dokumente. */
+  mirrorNames(): Set<string>;
+  /** IDs der gespeicherten Anhänge. */
+  fileIds(): string[];
+  /** Hält den Abgleich mit dem Ordner an (`true`) oder lässt ihn wieder zu – während eines Imports. */
+  holdScan(on: boolean): void;
 }
 
 /** Dateiname aus dem Titel – ohne Zeichen, die macOS/Windows/Sync-Dienste stören. */
@@ -83,6 +95,15 @@ function stemFor(title: string) {
     .slice(0, 100)
     .trim();
   return s || 'Ohne Titel';
+}
+
+/** Führt `fn` für alle Einträge aus, höchstens `limit` gleichzeitig. */
+async function pool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
 function escapeRegExp(s: string) {
@@ -144,6 +165,10 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   let files: FileEntry[] = [];
   let properties: PropertyDef[] = [];
   let reviews: CardReview[] = [];
+  /** Aus Markdown-Dateien des Ordners übernommene Notizen: Pfad → fest, ID und Spiegel-Verzicht folgen daraus. */
+  const importedPaths = new Set<string>();
+  const importedIds = new Set<string>();
+  let scanHold = 0;
   /** Abweichende Fassungen derselben Notiz (Sync-Konflikte), nach Dateiname. */
   let conflicts = new Map<string, NoteConflict>();
   /** Gelöschte Notizen (samt Inhalt) – liegen in `.mitschrift/papierkorb.json`, nicht mehr als eigene Datei im Ordner. */
@@ -277,6 +302,8 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   // ---------- Markdown-Spiegel ----------
   const mirrorTimers = new Map<string, ReturnType<typeof setTimeout>>();
   function scheduleMirror(id: string, delay = 1500) {
+    // Aus einer Markdown-Datei übernommen: Das Original liegt schon im Ordner, ein Spiegel wäre eine Kopie daneben.
+    if (importedIds.has(id)) return;
     clearTimeout(mirrorTimers.get(id));
     mirrorTimers.set(
       id,
@@ -300,7 +327,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   // ---------- Metadaten (.mitschrift/*.json) ----------
   const metaPath = (key: MetaKey) => `${META_DIR}/${META[key]}`;
   function saveMeta(key: MetaKey) {
-    const data = { tags, snippets, terms, events, files, trash, properties, reviews }[key];
+    const data = { tags, snippets, terms, events, files, trash, properties, reviews, imported: [...importedPaths] }[key];
     return write(metaPath(key), json(data));
   }
 
@@ -330,7 +357,12 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     else if (key === 'trash') trash = data as TrashedNote[];
     else if (key === 'properties') properties = data as PropertyDef[];
     else if (key === 'reviews') reviews = data as CardReview[];
-    else files = data as FileEntry[];
+    else if (key === 'imported') {
+      for (const path of data as string[]) {
+        importedPaths.add(path);
+        importedIds.add(pathId('note', path));
+      }
+    } else files = data as FileEntry[];
     return true;
   }
 
@@ -395,42 +427,53 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     const candidates = new Map<string, Candidate[]>();
     const addCandidate = (c: Candidate) => candidates.set(c.note.id, [...(candidates.get(c.note.id) ?? []), c]);
 
+    // Dateiname → ID, einmal aufgebaut: ein Suchen pro Datei wäre bei zigtausend Notizen quadratisch.
+    const idByStem = new Map<string, string>();
+    for (const [id, s] of stems) idByStem.set(s, id);
+    const noteEntries: string[] = [];
     for (const entry of await fs.list(NOTES_DIR)) {
       if (entry.kind !== 'file') continue;
       inNotesDir.add(entry.name.toLowerCase());
-      if (!entry.name.endsWith(NOTE_EXT)) continue;
-      const stem = entry.name.slice(0, -NOTE_EXT.length);
+      if (entry.name.endsWith(NOTE_EXT)) noteEntries.push(entry.name.slice(0, -NOTE_EXT.length));
+    }
+
+    /** Liest eine Notiz-Datei (oder übernimmt den bekannten Stand, wenn sie unverändert ist). */
+    const readEntry = async (stem: string) => {
       const path = notePath(stem);
-      const knownId = [...stems].find(([, s]) => s === stem)?.[0];
-      let modified: number | undefined;
-      try {
-        modified = await fs.modified(path);
-      } catch {
-        continue;
+      const knownId = idByStem.get(stem);
+      // Beim ersten Einlesen wird ohnehin gelesen – die Änderungszeit liefert `read` gleich mit.
+      let unchanged = false;
+      if (!initial) {
+        let modified: number | undefined;
+        try {
+          modified = await fs.modified(path);
+        } catch {
+          return;
+        }
+        if (modified === undefined) return;
+        unchanged = stamps.get(path) === modified;
       }
-      if (modified === undefined) continue;
       // Unverändert seit dem letzten Lesen: den bekannten Stand übernehmen, ohne die Datei zu öffnen.
-      const unchanged = !initial && stamps.get(path) === modified;
       if (unchanged && knownId && notes.has(knownId)) {
         addCandidate({ stem, path, note: notes.get(knownId)!, text: texts.get(path) });
-        continue;
+        return;
       }
       if (unchanged && conflicts.has(stem)) {
         addCandidate({ stem, path, note: conflicts.get(stem)!.theirs, text: texts.get(path) });
-        continue;
+        return;
       }
       let file: { blob: Blob; lastModified: number } | undefined;
       try {
         file = await fs.read(path);
       } catch {
-        continue;
+        return;
       }
-      if (!file) continue;
+      if (!file) return;
       const text = await file.blob.text();
       stamps.set(path, file.lastModified);
       if (!initial && knownId && texts.get(path) === text && notes.has(knownId)) {
         addCandidate({ stem, path, note: notes.get(knownId)!, text });
-        continue;
+        return;
       }
       let note: Note | null = null;
       try {
@@ -439,11 +482,13 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         // Gerade halb geschrieben oder von Hand kaputt editiert – beim nächsten Durchlauf nochmal.
         stamps.delete(path);
         if (knownId && notes.has(knownId)) addCandidate({ stem, path, note: notes.get(knownId)!, text: texts.get(path) });
-        continue;
+        return;
       }
-      if (!note) continue;
+      if (!note) return;
       addCandidate({ stem, path, note, text });
-    }
+    };
+    // Mehrere Dateien gleichzeitig: bei einem großen Vault dauert sonst jeder Zugriff einzeln.
+    await pool(noteEntries, 24, readEntry);
 
     const nextConflicts = new Map<string, NoteConflict>();
     for (const [id, list] of candidates) {
@@ -495,7 +540,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     }
 
     for (const key of Object.keys(META) as MetaKey[]) {
-      if ((await loadMeta(key, initial)) && key !== 'files' && key !== 'trash') change[key] = true;
+      if ((await loadMeta(key, initial)) && key !== 'files' && key !== 'trash' && key !== 'imported') change[key] = true;
     }
 
     const any = change.notes.length || change.tags || change.snippets || change.terms || change.events || change.properties || change.reviews;
@@ -504,7 +549,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
 
   async function rescan() {
     // Während eigener Schreibvorgänge (z. B. Umbenennen) sähe der Ordner kurz inkonsistent aus.
-    if (scanning || pendingWrites > 0) return;
+    if (scanning || pendingWrites > 0 || scanHold > 0) return;
     scanning = true;
     try {
       const change = await scan(false);
@@ -571,6 +616,27 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
 
   const adapter: FolderAdapter = {
     folderName: fs.name,
+    importedPaths,
+
+    async markImported(paths, save) {
+      for (const path of paths) {
+        importedPaths.add(path);
+        importedIds.add(pathId('note', path));
+      }
+      if (save) await saveMeta('imported');
+    },
+
+    mirrorNames() {
+      return new Set([...stems.values()].map((stem) => (stem + MIRROR_EXT).toLowerCase()));
+    },
+
+    fileIds() {
+      return files.map((f) => f.id);
+    },
+
+    holdScan(on) {
+      scanHold = Math.max(0, scanHold + (on ? 1 : -1));
+    },
 
     watch() {
       let stopped = false;
