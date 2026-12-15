@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
+import { saveFile } from '@/platform/saveFile';
 import { Icon } from '@/ui/Icon';
 import { FilePreview } from '@/files/FilePreview';
 import { useEditable } from '@/editor/useEditable';
@@ -126,9 +127,9 @@ export function AttachmentView({ node, editor, updateAttributes, deleteNode }: N
             </a>
           )}
           {url && (
-            <a className="b-attach-btn" href={url} download={name} title="Herunterladen">
+            <button type="button" className="b-attach-btn" title="Herunterladen" onClick={() => void fetch(url).then((r) => r.blob()).then((b) => saveFile(b, name))}>
               <Icon name="download" />
-            </a>
+            </button>
           )}
           {editable && (
             <button type="button" className="b-attach-btn is-danger" title="Entfernen" onClick={() => deleteNode()}>

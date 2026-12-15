@@ -7,6 +7,7 @@ import { formatBytes, previewKind } from '@/editor/attachment/files';
 import { FilePreview } from '@/files/FilePreview';
 import { CATEGORY_COLOR, CATEGORY_LABEL, CATEGORY_ORDER, type FileCategory } from '@/files/kinds';
 import { loadFileOverview, type FileOverview, type ManagedFile } from '@/files/usage';
+import { saveFile } from '@/platform/saveFile';
 import { canOpenWithSystem, isMac, openWithSystem } from '@/platform/openFile';
 import { builtinStorageName } from '@/platform';
 import { getVaultState } from '@/storage/vault';
@@ -104,11 +105,7 @@ export function FilesPage() {
   async function download(f: ManagedFile) {
     const blob = await storage.getFile(f.id);
     if (!blob) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = f.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    await saveFile(blob, f.name);
   }
 
   async function system(f: ManagedFile, app?: string) {

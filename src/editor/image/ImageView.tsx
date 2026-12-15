@@ -1,3 +1,4 @@
+import { saveFile } from '@/platform/saveFile';
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { Icon, type IconName } from '@/ui/Icon';
@@ -180,12 +181,7 @@ export function ImageView({ node, editor, updateAttributes, getPos, deleteNode }
     moreMenu.close();
     try {
       const canvas = renderEdited(await loadPixels(src), edit ?? {}, 8000);
-      const url = URL.createObjectURL(await canvasToBlob(canvas));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(alt || caption || 'Bild').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80)}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await saveFile(await canvasToBlob(canvas), `${(alt || caption || 'Bild').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80)}.png`);
     } catch (err) {
       await alertDialog((err as Error).message || 'Das Bild konnte nicht gespeichert werden.');
     }

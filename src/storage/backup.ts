@@ -1,3 +1,4 @@
+import { saveFile } from '@/platform/saveFile';
 import { storage } from '.';
 import type { MergeResult, Note, StorageDump } from './types';
 
@@ -55,14 +56,8 @@ export async function downloadBackup() {
       dump.files.map(async (f) => ({ id: f.id, dataUrl: await blobToDataUrl(f.blob), name: f.name, mimeType: f.mimeType, size: f.size })),
     ),
   };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `Mitschrift-Backup-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  const saved = await saveFile(new Blob([JSON.stringify(backup)], { type: 'application/json' }), `Mitschrift-Backup-${new Date().toISOString().slice(0, 10)}.json`);
+  if (!saved) return { notes: 0, files: 0, cancelled: true };
   try {
     localStorage.setItem(LAST_BACKUP_KEY, String(backup.exportedAt));
   } catch {

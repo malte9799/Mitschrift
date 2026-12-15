@@ -1,3 +1,4 @@
+import { saveFile } from '@/platform/saveFile';
 import { storage, type Note } from '@/storage';
 import { toHtml } from './html';
 import { collectAssets, safeFilename, textOf, untitled, type ExportDoc, type PMNode } from './model';
@@ -23,14 +24,7 @@ const files: Record<Exclude<ExportFormat, 'pdf'>, { ext: string; mime: string; b
 };
 
 function download(text: string, filename: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return saveFile(new Blob([text], { type: `${mime};charset=utf-8` }), filename);
 }
 
 /**
@@ -84,5 +78,5 @@ export async function exportNote(note: Note, format: ExportFormat, doc?: PMNode)
     return;
   }
   const f = files[format];
-  download(f.build(data), `${safeFilename(note.title)}.${f.ext}`, f.mime);
+  await download(f.build(data), `${safeFilename(note.title)}.${f.ext}`, f.mime);
 }
