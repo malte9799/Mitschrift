@@ -11,11 +11,19 @@ export async function storeAttachment(file: File): Promise<{ fileId: string; nam
   return { fileId, name: file.name || 'Datei', mimeType: file.type || 'application/octet-stream', size: file.size };
 }
 
-/** Löst eine `fileId` in eine Blob-URL auf (für Download-Link/Vorschau), einmal pro Sitzung gecacht. */
-export function resolveAttachmentUrl(fileId: string): Promise<string> {
+/**
+ * Löst eine `fileId` in eine Blob-URL auf (für Download-Link/Vorschau), einmal pro Sitzung gecacht.
+ * Weicht der Typ des gespeicherten Blobs von `mimeType` ab (oder fehlt), wird er gesetzt – sonst lädt der Browser z. B. ein
+ * PDF herunter, statt es in der Vorschau anzuzeigen.
+ */
+export function resolveAttachmentUrl(fileId: string, mimeType?: string): Promise<string> {
   let url = urlCache.get(fileId);
   if (!url) {
-    url = storage.getFile(fileId).then((blob) => (blob ? URL.createObjectURL(blob) : ''));
+    url = storage.getFile(fileId).then((blob) => {
+      if (!blob) return '';
+      const typed = mimeType && blob.type !== mimeType ? new Blob([blob], { type: mimeType }) : blob;
+      return URL.createObjectURL(typed);
+    });
     urlCache.set(fileId, url);
   }
   return url;
@@ -32,4 +40,19 @@ export function formatBytes(bytes: number): string {
     i++;
   }
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+export type PreviewKind = 'pdf' | 'image' | 'video' | 'audio' | 'text';
+
+const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|yaml|yml|log|ini|toml|tex|py|js|ts|tsx|jsx|java|c|cpp|h|cs|go|rs|rb|php|sh|sql|html|css)$/i;
+
+/** Welche Art Vorschau eine Datei bekommt – `null`, wenn der Browser sie nicht anzeigen kann (ZIP, Word …). */
+export function previewKind(mimeType: string, name: string): PreviewKind | null {
+  const m = mimeType.toLowerCase();
+  if (m === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
+  if (m.startsWith('image/')) return 'image';
+  if (m.startsWith('video/')) return 'video';
+  if (m.startsWith('audio/')) return 'audio';
+  if (m.startsWith('text/') || m === 'application/json' || m === 'application/xml' || TEXT_EXT.test(name)) return 'text';
+  return null;
 }

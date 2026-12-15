@@ -17,7 +17,7 @@ declare module '@tiptap/core' {
   }
 }
 
-/** Beliebige Datei (PDF, ZIP, Dokument …), lokal gespeichert wie ein Bild, mit Download-Link. */
+/** Beliebige Datei (PDF, ZIP, Dokument …), lokal gespeichert wie ein Bild, mit Download-Link und – wo möglich – Vorschau. */
 export const AttachmentNode = Node.create({
   name: 'attachment',
   group: 'block',
@@ -36,6 +36,12 @@ export const AttachmentNode = Node.create({
           return Number.isFinite(v) ? v : null;
         },
         renderHTML: (a: Record<string, unknown>) => (a.size != null ? { 'data-size': String(a.size) } : {}),
+      },
+      /** Vorschau (PDF, Bild, Video, Audio, Text) unter der Dateizeile zeigen – nur, wenn der Browser die Datei anzeigen kann. */
+      preview: {
+        default: true,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-preview') !== 'false',
+        renderHTML: (a: Record<string, unknown>) => (a.preview === false ? { 'data-preview': 'false' } : {}),
       },
     };
   },
