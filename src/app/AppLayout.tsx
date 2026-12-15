@@ -7,6 +7,7 @@ import { seedDebugDocs } from '@/debug/debugDocs';
 import { DialogHost, alertDialog } from '@/ui/Dialog';
 import { TermDialogHost } from '@/glossary/TermDialog';
 import { EventDialogHost } from './EventDialog';
+import { CaptureDialogHost } from './CaptureDialog';
 import { CommandPalette } from './CommandPalette';
 import { installWheelZoom } from './docZoom';
 import { NAVIGATE_EVENT } from './noteLinks';
@@ -134,6 +135,7 @@ export function AppLayout() {
       </div>
       <TermDialogHost />
       <EventDialogHost />
+      <CaptureDialogHost />
       <CommandPalette />
       <ConflictHost />
       <DialogHost />

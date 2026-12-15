@@ -912,3 +912,12 @@ button.tag-main{cursor:pointer}
 .app.is-focus .note-page { padding-top: 12vh; padding-bottom: 45vh; }
 /* Kein opacity: das legt Ebenen an und verschiebt in Verbindung mit dem Dokument-Zoom die Auswahl-Hervorhebung. */
 .app.is-focus-dim .ProseMirror > .is-dim { color: color-mix(in srgb, currentColor 28%, transparent); }
+
+/* Schnellerfassung */
+.capture-dialog { width: min(480px, calc(100vw - 32px)); }
+.capture-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 96px; font: inherit; font-size: 14px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+.capture-text:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.capture-target { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 4px; }
+.capture-target > button[role="radio"] { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-soft); font: inherit; font-size: 12.5px; cursor: pointer; }
+.capture-target > button.is-on { background: var(--accent-soft, var(--hover)); border-color: var(--accent); color: var(--ink); }
+.capture-done { margin-left: auto; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }

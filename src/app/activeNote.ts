@@ -35,6 +35,8 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
+export const getActiveNote = () => current;
+
 export function useActiveNote() {
   return useSyncExternalStore(subscribe, () => current);
 }
