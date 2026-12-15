@@ -532,7 +532,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           </Popover>
         )}
 
-        {manageTags && tags && <TagManager tags={tags} counts={counts} onClose={() => setManageTags(false)} />}
+        {manageTags && tags && <TagManager tags={tags} onClose={() => setManageTags(false)} />}
 
         <nav
           className={`side-list${dropTarget === 'root' ? ' is-drop-root' : ''}`}

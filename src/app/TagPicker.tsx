@@ -10,6 +10,8 @@ interface TagPickerProps {
   selected: string[];
   onToggle: (id: string) => void;
   onClose: () => void;
+  /** „Tags verwalten …“ gewählt – der Aufrufer öffnet den Dialog. */
+  onManage: () => void;
 }
 
 /** Fokus im Suchfeld lassen, damit man direkt weitertippen kann. */
@@ -22,9 +24,8 @@ export function nextColor(tags: Tag[]): TagColor {
 }
 
 /** Popover: Tags suchen, an-/abwählen, neu anlegen und bearbeiten (Name, Farbe, Löschen). */
-export function TagPicker({ tags, selected, onToggle, onClose }: TagPickerProps) {
+export function TagPicker({ tags, selected, onToggle, onClose, onManage }: TagPickerProps) {
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -95,34 +96,15 @@ export function TagPicker({ tags, selected, onToggle, onClose }: TagPickerProps)
         onKeyDown={onKeyDown}
       />
       <ul className="tag-picker-list" aria-label="Tags">
-        {filtered.map((t, i) =>
-          editing === t.id ? (
-            <TagEditor key={t.id} tag={t} tags={tags} onDone={() => setEditing(null)} />
-          ) : (
-            <li key={t.id} className={`tag-picker-row${i === cursor ? ' is-cursor' : ''}`} data-color={t.color}>
-              <button type="button" aria-pressed={selected.includes(t.id)} className="tag-picker-option" onMouseDown={keepFocus} onClick={() => onToggle(t.id)} onMouseEnter={() => setCursor(i)}>
-                <span className="tag-dot" aria-hidden="true" />
-                <span className="tag-picker-name">{t.name}</span>
-                {selected.includes(t.id) && <Icon name="check" className="tag-picker-check" />}
-              </button>
-              <button type="button" className="tag-picker-edit" aria-label={`${t.name} bearbeiten`} onClick={() => setEditing(t.id)}>
-                <Icon name="pencil" />
-              </button>
-              <button
-                type="button"
-                className="tag-picker-edit"
-                aria-label={`${t.name} löschen`}
-                title="Tag löschen"
-                onClick={async () => {
-                  if (!(await confirmDialog(`Tag „${t.name}“ löschen? Es wird aus allen Notizen, Begriffen und Terminen entfernt.`, { confirmLabel: 'Löschen', danger: true }))) return;
-                  await deleteTag(t.id);
-                }}
-              >
-                <Icon name="trash" />
-              </button>
-            </li>
-          ),
-        )}
+        {filtered.map((t, i) => (
+          <li key={t.id} className={`tag-picker-row${i === cursor ? ' is-cursor' : ''}`} data-color={t.color}>
+            <button type="button" aria-pressed={selected.includes(t.id)} className="tag-picker-option" onMouseDown={keepFocus} onClick={() => onToggle(t.id)} onMouseEnter={() => setCursor(i)}>
+              <span className="tag-dot" aria-hidden="true" />
+              <span className="tag-picker-name">{t.name}</span>
+              {selected.includes(t.id) && <Icon name="check" className="tag-picker-check" />}
+            </button>
+          </li>
+        ))}
         {canCreate && (
           <li className={`tag-picker-row${cursor === filtered.length ? ' is-cursor' : ''}`}>
             <button type="button" className="tag-picker-option" onMouseDown={keepFocus} onClick={create} onMouseEnter={() => setCursor(filtered.length)}>
@@ -135,6 +117,10 @@ export function TagPicker({ tags, selected, onToggle, onClose }: TagPickerProps)
         )}
         {!canCreate && filtered.length === 0 && <li className="tag-picker-empty">Noch keine Tags – Namen eintippen und Enter.</li>}
       </ul>
+      <button type="button" className="tag-picker-manage" onMouseDown={keepFocus} onClick={onManage}>
+        <Icon name="pencil" />
+        Tags verwalten …
+      </button>
     </motion.div>
   );
 }

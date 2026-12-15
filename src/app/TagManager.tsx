@@ -1,21 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Tag } from '@/storage';
 import { Icon } from '@/ui/Icon';
 import { confirmDialog } from '@/ui/Dialog';
 import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
+import { useNotes } from '@/hooks/useNotes';
 import { createTag, deleteTag } from './actions';
 import { TagEditor, nextColor } from './TagPicker';
 
 interface TagManagerProps {
   tags: Tag[];
-  /** Anzahl Notizen je Tag. */
-  counts: Map<string, number>;
   onClose: () => void;
 }
 
 /** Dialog „Tags verwalten“: alle Tags auf einen Blick – anlegen, umbenennen, Farbe ändern, zusammenführen, löschen. */
-export function TagManager({ tags, counts, onClose }: TagManagerProps) {
+export function TagManager({ tags, onClose }: TagManagerProps) {
+  const notes = useNotes();
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of notes ?? []) for (const id of n.tags) m.set(id, (m.get(id) ?? 0) + 1);
+    return m;
+  }, [notes]);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState('');
   const ref = useRef<HTMLDivElement>(null);
