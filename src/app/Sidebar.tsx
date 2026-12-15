@@ -17,6 +17,9 @@ import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
 import { noteText } from './noteText';
 import { ensureDailyNote } from './dailyNote';
+import { allCards } from '@/learn/cards';
+import { summarize } from '@/learn/queue';
+import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
 import { useSearch } from '@/search/useSearch';
 import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
 import { InstallButton } from './InstallButton';
@@ -130,9 +133,19 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     if (window.innerWidth <= 860) onClose();
   }
 
+  // Fällige Karten (für die Anzeige am Eintrag „Lernen“).
+  const reviews = useReviews();
+  const learnDue = useMemo(() => {
+    if (!notes || !reviews) return 0;
+    const left = Math.max(0, loadLearnPrefs().newPerDay - studyStats().freshToday);
+    const sum = summarize(allCards(notes), reviews, Date.now(), left);
+    return sum.due.length + sum.fresh.length;
+  }, [notes, reviews]);
+
   const moreItems = [
     { path: '/', label: 'Übersicht', icon: 'home', active: location.pathname === '/' },
     { path: '/handbuch', label: 'Handbuch', icon: 'sparkle', active: location.pathname.startsWith('/handbuch') },
+    { path: '/lernen', label: learnDue ? `Lernen · ${learnDue} fällig` : 'Lernen', icon: 'cards', active: location.pathname === '/lernen' },
     { path: '/glossar', label: 'Glossar', icon: 'book', active: location.pathname === '/glossar' },
     { path: '/papierkorb', label: 'Papierkorb', icon: 'trash', active: location.pathname === '/papierkorb' },
   ] as const;

@@ -10,6 +10,7 @@ export type {
   ConflictChoice,
   MergeResult,
   NoteConflict,
+  CardReview,
   PropertyDef,
   PropValue,
   Note,

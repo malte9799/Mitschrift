@@ -9,6 +9,24 @@ export type PropValue = string | number | boolean | string[] | null;
  */
 export type PropertyDef = Field;
 
+/** Lernstand einer Karteikarte (FSRS). `id` = Notiz-ID + Kartenschlüssel, siehe `learn/cards.ts`. */
+export interface CardReview {
+  id: string;
+  noteId: string;
+  /** 0 neu · 1 lernt · 2 wiederholt · 3 wieder lernen */
+  state: 0 | 1 | 2 | 3;
+  /** Fällig ab (ms). */
+  due: number;
+  /** Stabilität in Tagen: nach so vielen Tagen sinkt die Abrufwahrscheinlichkeit auf 90 %. */
+  stability: number;
+  /** Schwierigkeit 1–10. */
+  difficulty: number;
+  reps: number;
+  lapses: number;
+  /** Letzte Wiederholung (ms). */
+  last: number;
+}
+
 /** Eine Mitschrift. `content` ist das Tiptap-JSON als String. */
 export interface Note {
   id: string;
@@ -165,6 +183,11 @@ export interface StorageAdapter {
   /** Ersetzt die Definitionen. Werte in Notizen bleiben (auch von entfernten Eigenschaften) unberührt. */
   saveProperties(list: PropertyDef[]): Promise<void>;
 
+  /** Lernstände aller Karteikarten. */
+  listReviews(): Promise<CardReview[]>;
+  /** Fügt Stände hinzu bzw. ersetzt sie (nach `id`) und entfernt die unter `removeIds`. */
+  saveReviews(upserts: CardReview[], removeIds?: string[]): Promise<void>;
+
   listTags(): Promise<Tag[]>;
   createTag(name: string, color: TagColor): Promise<Tag>;
   updateTag(id: string, patch: TagPatch): Promise<Tag | undefined>;
@@ -215,6 +238,7 @@ export interface StorageDump {
   terms?: Term[];
   events?: CalendarEvent[];
   properties?: PropertyDef[];
+  reviews?: CardReview[];
 }
 
 export interface MergeResult {

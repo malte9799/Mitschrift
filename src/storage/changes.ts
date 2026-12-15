@@ -8,6 +8,8 @@ export interface ExternalChange {
   events: boolean;
   /** Definitionen der Eigenschaften (fehlt = unverändert). */
   properties?: boolean;
+  /** Lernstände der Karteikarten (fehlt = unverändert). */
+  reviews?: boolean;
 }
 
 const EXTERNAL_CHANGE_EVENT = 'mitschrift:external-change';

@@ -1,5 +1,5 @@
 import { openDB, type DBSchema } from 'idb';
-import type { CalendarEvent, Note, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
+import type { CalendarEvent, CardReview, Note, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
 
 interface MitschriftDB extends DBSchema {
   notes: { key: string; value: Note; indexes: { updatedAt: number } };
@@ -134,6 +134,21 @@ export const idbAdapter: StorageAdapter = {
 
   async saveProperties(list) {
     await (await dbPromise).put('meta', list, 'properties');
+  },
+
+  async listReviews() {
+    return ((await (await dbPromise).get('meta', 'reviews')) as CardReview[] | undefined) ?? [];
+  },
+
+  async saveReviews(upserts, removeIds = []) {
+    const db = await dbPromise;
+    const tx = db.transaction('meta', 'readwrite');
+    const have = ((await tx.store.get('reviews')) as CardReview[] | undefined) ?? [];
+    const gone = new Set(removeIds);
+    const byId = new Map(have.filter((r) => !gone.has(r.id)).map((r) => [r.id, r]));
+    for (const r of upserts) byId.set(r.id, r);
+    await tx.store.put([...byId.values()], 'reviews');
+    await tx.done;
   },
 
   async listConflicts() {
@@ -339,7 +354,7 @@ export const idbAdapter: StorageAdapter = {
   async dumpAll() {
     const db = await dbPromise;
     const tx = db.transaction(['notes', 'tags', 'snippets', 'files', 'terms', 'events', 'meta']);
-    const [notes, tags, snippets, files, terms, events, properties] = await Promise.all([
+    const [notes, tags, snippets, files, terms, events, properties, reviews] = await Promise.all([
       tx.objectStore('notes').getAll(),
       tx.objectStore('tags').getAll(),
       tx.objectStore('snippets').getAll(),
@@ -347,9 +362,10 @@ export const idbAdapter: StorageAdapter = {
       tx.objectStore('terms').getAll(),
       tx.objectStore('events').getAll(),
       tx.objectStore('meta').get('properties') as Promise<PropertyDef[] | undefined>,
+      tx.objectStore('meta').get('reviews') as Promise<CardReview[] | undefined>,
     ]);
     await tx.done;
-    return { notes, tags, snippets, files, terms, events, properties: properties ?? [] };
+    return { notes, tags, snippets, files, terms, events, properties: properties ?? [], reviews: reviews ?? [] };
   },
 
   async mergeAll(dump: StorageDump) {
@@ -380,6 +396,13 @@ export const idbAdapter: StorageAdapter = {
       const have = ((await tx.objectStore('meta').get('properties')) as PropertyDef[] | undefined) ?? [];
       const extra = dump.properties.filter((p) => !have.some((h) => h.id === p.id));
       if (extra.length) await tx.objectStore('meta').put([...have, ...extra], 'properties');
+    }
+    // Lernstände: bei gleicher Karte gilt die zuletzt gelernte.
+    if (dump.reviews?.length) {
+      const have = ((await tx.objectStore('meta').get('reviews')) as CardReview[] | undefined) ?? [];
+      const byId = new Map(have.map((r) => [r.id, r]));
+      for (const r of dump.reviews) if (!byId.has(r.id) || byId.get(r.id)!.last < r.last) byId.set(r.id, r);
+      await tx.objectStore('meta').put([...byId.values()], 'reviews');
     }
     // Glossar und Termine: bei gleicher ID gewinnt die jüngere Fassung.
     const putNewer = async <S extends 'terms' | 'events'>(name: S, items: MitschriftDB[S]['value'][] | undefined) => {

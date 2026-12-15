@@ -473,6 +473,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         { label: 'Graph-Ansicht', shortcut: '⌃⌘G', bind: true, checked: pathname === '/graph', action: () => navigate('/graph') },
         { label: 'Glossar', shortcut: '⌃⌘B', bind: true, checked: pathname === '/glossar', action: () => navigate('/glossar') },
         { label: 'Kalender', shortcut: '⌃⌘K', bind: true, checked: pathname === '/kalender', action: () => navigate('/kalender') },
+        { label: 'Karten wiederholen', shortcut: '⌃⌘R', bind: true, checked: pathname === '/lernen', action: () => navigate('/lernen') },
         { label: 'Begriffe hervorheben', checked: glossaryHighlight, action: () => setHighlight(!glossaryHighlight) },
         SEP,
         { label: 'Präsentieren', shortcut: '⌥⌘P', bind: true, disabled: !active, action: () => active?.present() },

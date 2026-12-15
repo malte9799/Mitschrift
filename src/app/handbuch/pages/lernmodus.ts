@@ -52,7 +52,22 @@ const page: HandbuchPage = {
       p('Auch dein ', noteLink('glossar', 'Glossar'), ' hat eine Abfrage: Mitschrift zeigt dir eine Abkürzung, und du überlegst, wofür sie steht – oder umgekehrt.'),
       h3('Lernen vor Publikum'),
       p('Im ', noteLink('praesentieren', 'Präsentationsmodus'), ' funktionieren Karteikarten, Quiz und Plotter ebenfalls. So kannst du eine Notiz als Referat oder als Quiz für die Lerngruppe zeigen.'),
-      note('Der Lernmodus speichert keinen Lernstand: Wenn du die Notiz neu öffnest, beginnen Lücken, Karten und Quiz wieder von vorn.'),
+      note('Der Lernmodus in der Notiz speichert keinen Lernstand: Wenn du die Notiz neu öffnest, beginnen Lücken, Karten und Quiz wieder von vorn. Für Karteikarten gibt es dafür die Wiederholung unten.'),
+
+      h2('Karten wiederholen'),
+      p('Unter ', b('Mehr → Lernen'), ' (', kbd('⌃⌘R'), ') sammelt Mitschrift die Karteikarten ', b('aller'), ' Notizen und sagt dir, welche heute dran sind. Das Verfahren heißt ', b('Spaced Repetition'), ': Eine Karte, die sitzt, kommt erst nach Tagen oder Wochen wieder; eine, die du vergisst, früher. So lernst du mit wenig Zeit am meisten.'),
+      ol(
+        ['Öffne ', b('Lernen'), '. Oben stehen die fälligen und neuen Karten, deine Serie (Tage in Folge) und eine Vorschau auf die nächsten sieben Tage.'],
+        ['Klicke auf ', b('Karten lernen'), ' – oder bei einem einzelnen Stapel auf ', b('Lernen'), '.'],
+        ['Lies die Frage, überlege, dreh die Karte um (', kbd('Leertaste'), ') und bewerte ehrlich: ', b('Nochmal'), ' (1), ', b('Schwer'), ' (2), ', b('Gut'), ' (3) oder ', b('Leicht'), ' (4). Auf den Knöpfen steht, wann die Karte wiederkommt.'],
+      ),
+      p('Hinter den Kulissen arbeitet ', b('FSRS'), ', ein modernes Verfahren, das für jede Karte schätzt, wie stabil sie im Gedächtnis sitzt, und die nächste Wiederholung auf den Zeitpunkt legt, an dem du sie noch mit etwa 90 % Wahrscheinlichkeit weißt. „Nochmal“ bringt die Karte noch in derselben Sitzung wieder.'),
+      ul(
+        [b('Neue Karten pro Tag:'), ' begrenzt, wie viele unbekannte Karten täglich dazukommen (Standard 20), damit der Stapel nicht überläuft.'],
+        [b('Behaltensquote:'), ' höher heißt häufiger wiederholen und weniger vergessen.'],
+        [b('Eine Karte behält ihren Lernstand, solange ihre Vorderseite gleich bleibt.'), ' Änderst du die Frage, zählt sie als neue Karte.'],
+      ),
+      tip('Der Lernstand liegt wie deine Notizen im Speicher (auch im Ordner unter ', b('.mitschrift/lernstand.json'), ') und steckt im Backup. Einstellungen und Serie gelten nur für dieses Gerät.'),
     ],
   }),
 };

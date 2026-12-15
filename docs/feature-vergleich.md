@@ -63,7 +63,7 @@ Legende: ● vollständig · ◐ teilweise · ○ fehlt
 |---|---|---|---|---|---|
 | Lernmodus für dieselbe Notiz | ● | ○ | ○ | ◐ | ○ |
 | Karteikarten, Quiz, Lückentext im Text | ● | ◐ (Plugin) | ○ | ● | ◐ |
-| Spaced Repetition (FSRS/SM-2) | ○ | ◐ (Plugin) | ○ | ● | ● |
+| Spaced Repetition (FSRS/SM-2) | ● | ◐ (Plugin) | ○ | ● | ● |
 | Lernstatistik, Streak, Fälligkeiten | ○ | ◐ | ○ | ● | ● |
 | Prüfungs-Countdown mit Lernplan | ○ | ○ | ○ | ◐ | ○ |
 | Glossar mit Hover | ● | ○ | ○ | ◐ | ○ |
