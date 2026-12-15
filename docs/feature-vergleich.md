@@ -48,9 +48,9 @@ Legende: ● vollständig · ◐ teilweise · ○ fehlt
 | Backlinks + Graph | ● | ● | ◐ | ◐ | ○ | ○ |
 | Datenbank-Ansichten (Tabelle, Board, Kalender) | ◐ (Sammlung, Kanban) | ◐ (Bases) | ● | ◐ | ○ | ○ |
 | Eigenschaften je Notiz (Frontmatter) | ○ | ● | ● | ◐ | ○ | ○ |
-| Gespeicherte Suchen / Smart-Ordner | ○ | ● | ● | ◐ | ● | ○ |
-| Volltextsuche mit Operatoren | ◐ | ● | ● | ● | ◐ | ● |
-| Tagesnotiz / Journal | ○ | ● | ◐ | ● | ○ | ○ |
+| Gespeicherte Suchen / Smart-Ordner | ◐ | ● | ● | ◐ | ● | ○ |
+| Volltextsuche mit Operatoren | ● | ● | ● | ● | ◐ | ● |
+| Tagesnotiz / Journal | ● | ● | ◐ | ● | ○ | ○ |
 | Mehrere Tabs / Split-Ansicht | ○ | ● | ◐ | ◐ | ○ | ◐ |
 | Befehls-Palette | ● | ● | ● | ● | ○ | ○ |
 | Eigene Tastenkürzel | ○ | ● | ○ | ◐ | ○ | ○ |

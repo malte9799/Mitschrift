@@ -71,6 +71,7 @@ const SHORTCUTS: { group: string; items: [string, string][] }[] = [
     items: [
       ['Neue Notiz', '⌥⌘N'],
       ['Neue Unterseite', '⇧⌥⌘N'],
+      ['Tagesnotiz öffnen', '⌥⌘T'],
       ['Als Begriff ins Glossar', '⇧⌘G'],
       ['Bearbeitungsmodus', '⌃⌘E'],
       ['Lernmodus', '⌃⌘L'],

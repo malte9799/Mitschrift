@@ -10,6 +10,7 @@ import { useEvents, openEventDialog } from './eventStore';
 import { noteHref } from './noteLinks';
 import { INTEGRATIONS, isSourceVisible, toggleSource, useVisibleSources } from './integrations';
 import { plural } from '@/ui/plural';
+import { ensureDailyNote, findDailyNote } from './dailyNote';
 
 const SOURCE_LABEL: Record<string, string> = { untis: 'Untis', itslearning: 'itslearning' };
 
@@ -171,6 +172,14 @@ export function CalendarPage() {
               {new Date(selected).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}
               {selected === todayISO && <span className="cal-agenda-today"> · heute</span>}
             </h3>
+            <button
+              type="button"
+              className="b-btn cal-daily"
+              onClick={() => void ensureDailyNote(selected).then((n) => navigate(noteHref(n.id)))}
+            >
+              <Icon name="note" />
+              {findDailyNote(notes ?? [], selected) ? 'Tagesnotiz öffnen' : 'Tagesnotiz anlegen'}
+            </button>
             {selectedEvents.length === 0 ? (
               <p className="cal-empty">Keine Termine an diesem Tag.</p>
             ) : (

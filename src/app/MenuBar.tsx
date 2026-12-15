@@ -8,6 +8,7 @@ import { selectAllBlocks } from '@/editor/BlockSelection';
 import { alignEntries, blockEntry, clearFormatEntry, listEntries, markEntries, textStyleEntries } from '@/editor/formatMenu';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
+import { ensureDailyNote } from './dailyNote';
 import { noteHref } from './noteLinks';
 import { version as APP_VERSION } from '../../package.json';
 import { builtinTemplates, userTemplates } from './templates';
@@ -355,6 +356,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       label: 'Ablage',
       items: [
         { label: 'Neue Notiz', shortcut: '⌥⌘N', bind: true, action: () => void newNote() },
+        { label: 'Tagesnotiz öffnen', shortcut: '⌥⌘T', bind: true, action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
         { label: 'Neue Unterseite', shortcut: '⇧⌥⌘N', bind: true, disabled: !note, action: () => note && void newNote({ parentId: note.id, tags: note.tags }) },
         {
           label: 'Neue Notiz aus Vorlage',

@@ -16,6 +16,9 @@ import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
 import { noteText } from './noteText';
+import { ensureDailyNote } from './dailyNote';
+import { useSearch } from '@/search/useSearch';
+import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
 import { InstallButton } from './InstallButton';
 import { VaultSwitcher } from './VaultSwitcher';
 import { noteMenu } from './noteMenu';
@@ -149,18 +152,14 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     };
   }, []);
 
+  const search = useSearch(query);
+  const saved = useSavedSearches();
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     if (!notes) return [];
     const byTag = activeFilter ? notes.filter((n) => n.tags.includes(activeFilter)) : notes;
-    if (!q) return byTag;
-    return byTag.filter(
-      (n) =>
-        n.title.toLowerCase().includes(q) ||
-        noteText(n).toLowerCase().includes(q) ||
-        n.tags.some((id) => tagById.get(id)?.name.toLowerCase().includes(q)),
-    );
-  }, [notes, query, activeFilter, tagById]);
+    if (search.empty) return byTag;
+    return byTag.filter(search.test);
+  }, [notes, search, activeFilter]);
 
   const starred = filtered.filter((n) => n.starred);
   const rest = filtered.filter((n) => !n.starred);
@@ -333,6 +332,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           </button>
         </span>
         {item('Graph-Ansicht', 'graph', location.pathname === '/graph', () => go('/graph'))}
+        {item('Heute', 'sun', false, () => void ensureDailyNote().then((n) => go(`/n/${n.id}`)))}
         {item('Kalender', 'calendar', location.pathname === '/kalender', () => go('/kalender'))}
         {item('Mehr', 'more', !!moreMenu || moreActive, (e) => setMoreMenu(moreMenu ? null : e.currentTarget), {
           'aria-haspopup': 'menu',
@@ -380,8 +380,24 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
           <label className="side-search">
             <Icon name="search" />
-            <input ref={searchRef} value={query} placeholder="Suchen" onChange={(e) => setQuery(e.target.value)} />
-            <kbd>{formatShortcut('⌘F')}</kbd>
+            <input ref={searchRef} value={query} placeholder="Suchen, z. B. tag:mathe hat:aufgabe" onChange={(e) => setQuery(e.target.value)} />
+            {query.trim() && !saved.some((x) => x.query === query.trim()) ? (
+              <button
+                type="button"
+                className="side-search-save"
+                title="Suche speichern"
+                aria-label="Suche speichern"
+                onClick={(e) => {
+                  e.preventDefault();
+                  const name = window.prompt('Name der gespeicherten Suche', query.trim());
+                  if (name !== null) addSavedSearch(name, query);
+                }}
+              >
+                <Icon name="star" />
+              </button>
+            ) : (
+              <kbd>{formatShortcut('⌘F')}</kbd>
+            )}
           </label>
 
           <div className="side-icons-wrap" aria-hidden={!compact}>
@@ -491,6 +507,24 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           }}
           onDrop={(e) => drop(e, null)}
         >
+          {saved.length > 0 && (
+            <>
+              <h3>Gespeicherte Suchen</h3>
+              <ul className="side-saved">
+                {saved.map((x) => (
+                  <li key={x.id} className={x.query === query.trim() ? 'is-active' : undefined}>
+                    <button type="button" className="side-saved-btn" title={x.query} onClick={() => setQuery(x.query)}>
+                      <Icon name="search" />
+                      <span>{x.name}</span>
+                    </button>
+                    <button type="button" className="side-saved-x" aria-label={`Suche „${x.name}“ löschen`} onClick={() => removeSavedSearch(x.id)}>
+                      <Icon name="x" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {starred.length > 0 && (
             <>
               <h3>Favoriten</h3>
