@@ -1,5 +1,5 @@
 import { openDB, type DBSchema } from 'idb';
-import type { CalendarEvent, Note, NoteVersion, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
+import type { CalendarEvent, Note, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
 
 interface MitschriftDB extends DBSchema {
   notes: { key: string; value: Note; indexes: { updatedAt: number } };
@@ -11,9 +11,11 @@ interface MitschriftDB extends DBSchema {
   events: { key: string; value: CalendarEvent; indexes: { date: string } };
   trash: { key: string; value: TrashedNote };
   versions: { key: string; value: NoteVersion; indexes: { noteId: string } };
+  /** Einzelwerte ohne eigene Tabelle (z. B. `properties`). */
+  meta: { key: string; value: unknown };
 }
 
-const dbPromise = openDB<MitschriftDB>('mitschrift', 6, {
+const dbPromise = openDB<MitschriftDB>('mitschrift', 7, {
   upgrade(db, oldVersion) {
     if (oldVersion < 1) {
       const notes = db.createObjectStore('notes', { keyPath: 'id' });
@@ -29,6 +31,7 @@ const dbPromise = openDB<MitschriftDB>('mitschrift', 6, {
     }
     if (oldVersion < 5) db.createObjectStore('trash', { keyPath: 'id' });
     if (oldVersion < 6) db.createObjectStore('versions', { keyPath: 'id' }).createIndex('noteId', 'noteId');
+    if (oldVersion < 7) db.createObjectStore('meta');
   },
   // Ein anderer Tab hält noch diese (alte) Verbindung offen und würde damit das Upgrade dort
   // für immer blockieren – hier einfach schließen, der andere Tab lädt sich bei Bedarf neu.
@@ -123,6 +126,14 @@ export const idbAdapter: StorageAdapter = {
 
   async purgeNote(id) {
     await (await dbPromise).delete('trash', id);
+  },
+
+  async listProperties() {
+    return ((await (await dbPromise).get('meta', 'properties')) as PropertyDef[] | undefined) ?? [];
+  },
+
+  async saveProperties(list) {
+    await (await dbPromise).put('meta', list, 'properties');
   },
 
   async listConflicts() {
@@ -327,22 +338,23 @@ export const idbAdapter: StorageAdapter = {
   },
   async dumpAll() {
     const db = await dbPromise;
-    const tx = db.transaction(['notes', 'tags', 'snippets', 'files', 'terms', 'events']);
-    const [notes, tags, snippets, files, terms, events] = await Promise.all([
+    const tx = db.transaction(['notes', 'tags', 'snippets', 'files', 'terms', 'events', 'meta']);
+    const [notes, tags, snippets, files, terms, events, properties] = await Promise.all([
       tx.objectStore('notes').getAll(),
       tx.objectStore('tags').getAll(),
       tx.objectStore('snippets').getAll(),
       tx.objectStore('files').getAll(),
       tx.objectStore('terms').getAll(),
       tx.objectStore('events').getAll(),
+      tx.objectStore('meta').get('properties') as Promise<PropertyDef[] | undefined>,
     ]);
     await tx.done;
-    return { notes, tags, snippets, files, terms, events };
+    return { notes, tags, snippets, files, terms, events, properties: properties ?? [] };
   },
 
   async mergeAll(dump: StorageDump) {
     const db = await dbPromise;
-    const tx = db.transaction(['notes', 'tags', 'snippets', 'files', 'terms', 'events'], 'readwrite');
+    const tx = db.transaction(['notes', 'tags', 'snippets', 'files', 'terms', 'events', 'meta'], 'readwrite');
     const result = { added: 0, updated: 0, skipped: 0 };
     const notes = tx.objectStore('notes');
     for (const note of dump.notes) {
@@ -363,6 +375,12 @@ export const idbAdapter: StorageAdapter = {
     await addMissing('tags', dump.tags);
     await addMissing('snippets', dump.snippets);
     await addMissing('files', dump.files);
+    // Eigenschaften: fehlende Definitionen ergänzen.
+    if (dump.properties?.length) {
+      const have = ((await tx.objectStore('meta').get('properties')) as PropertyDef[] | undefined) ?? [];
+      const extra = dump.properties.filter((p) => !have.some((h) => h.id === p.id));
+      if (extra.length) await tx.objectStore('meta').put([...have, ...extra], 'properties');
+    }
     // Glossar und Termine: bei gleicher ID gewinnt die jüngere Fassung.
     const putNewer = async <S extends 'terms' | 'events'>(name: S, items: MitschriftDB[S]['value'][] | undefined) => {
       const store = tx.objectStore(name);

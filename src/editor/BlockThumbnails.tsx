@@ -324,6 +324,7 @@ export function BlockThumbnail({ id }: { id: BlockTypeId }) {
         </svg>
       );
     case 'linkedCollection':
+    case 'noteCollection':
     case 'collection':
       return (
         <svg viewBox="0 0 36 36" aria-hidden="true">

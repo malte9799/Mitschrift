@@ -9,6 +9,7 @@ import { Icon } from '@/ui/Icon';
 import { deleteNote, trashMessage } from './actions';
 import { storage } from '@/storage';
 import { NoteTags } from './NoteTags';
+import { NoteProperties } from './NoteProperties';
 import { NoteBreadcrumbs, NoteRelations } from './NoteRelations';
 import type { LayoutContext } from './AppLayout';
 import { setActiveNote } from './activeNote';
@@ -279,6 +280,7 @@ function NoteScreen({ id }: { id: string }) {
           }}
         />
         <NoteTags value={note.tags} readOnly={learning} onChange={(tags) => save({ tags })} />
+        <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />
         <AnimatePresence>
           {learning && (
             <motion.p className="learn-banner" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>

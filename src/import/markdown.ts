@@ -1,4 +1,5 @@
-import type { Note, StorageDump, Tag, TagColor } from '@/storage';
+import type { Note, PropertyDef, PropValue, StorageDump, Tag, TagColor } from '@/storage';
+import type { SelectOption } from '@/blocks/collection/model';
 import type { StoredFile } from '@/storage/types';
 import { frontmatterTags, parseFrontmatter } from './frontmatter';
 
@@ -12,6 +13,8 @@ export interface ImportSummary {
   notes: number;
   images: number;
   tags: number;
+  /** Neue Eigenschaften, die aus dem Frontmatter entstanden sind. */
+  properties: number;
   /** Verweise `[[…]]`, deren Ziel nicht im Import liegt – sie bleiben als Text stehen. */
   unresolvedLinks: number;
   /** Dateien, die weder Notiz noch Bild sind (PDF, CSV …). */
@@ -54,6 +57,8 @@ interface Draft {
   title: string;
   text: string;
   fm: ReturnType<typeof parseFrontmatter>['data'];
+  /** Frontmatter mit den Schlüsseln, wie sie in der Datei stehen (für Eigenschaften). */
+  rawFm: ReturnType<typeof parseFrontmatter>['raw'];
 }
 
 /** Bildet Dateien aus dem Ordner-Dialog auf Pfade ab; der gemeinsame oberste Ordner (Vault-Name) fällt weg. */
@@ -73,8 +78,8 @@ export function countImport(files: ImportFile[]) {
 }
 
 /** Bereitet für `mergeAll` vor: Markdown-Dateien (auch ein Obsidian-Vault oder ein entpackter Notion-Export) → Notizen, Tags, Bilder. */
-export async function buildImport(files: ImportFile[], existingTags: Tag[]): Promise<{ dump: StorageDump; summary: ImportSummary }> {
-  const summary: ImportSummary = { notes: 0, images: 0, tags: 0, unresolvedLinks: 0, skipped: 0 };
+export async function buildImport(files: ImportFile[], existingTags: Tag[], existingProps: PropertyDef[] = []): Promise<{ dump: StorageDump; summary: ImportSummary }> {
+  const summary: ImportSummary = { notes: 0, images: 0, tags: 0, properties: 0, unresolvedLinks: 0, skipped: 0 };
 
   // ---- 1. Notizen lesen, Namen für Verweise sammeln ----
   const drafts: Draft[] = [];
@@ -82,9 +87,9 @@ export async function buildImport(files: ImportFile[], existingTags: Tag[]): Pro
   const imageByName = new Map<string, ImportFile>();
   for (const f of files) {
     if (MD_EXT.test(f.path)) {
-      const { data, body } = parseFrontmatter(await f.file.text());
+      const { data, raw, body } = parseFrontmatter(await f.file.text());
       const fmTitle = typeof data.title === 'string' ? data.title : '';
-      drafts.push({ id: crypto.randomUUID(), path: f.path, file: f.file, title: fmTitle || cleanName(stemOf(f.path)), text: body, fm: data });
+      drafts.push({ id: crypto.randomUUID(), path: f.path, file: f.file, title: fmTitle || cleanName(stemOf(f.path)), text: body, fm: data, rawFm: raw });
     } else if (IMG_EXT.test(f.path)) {
       images.set(lower(f.path), f);
       if (!imageByName.has(lower(f.path.slice(f.path.lastIndexOf('/') + 1)))) imageByName.set(lower(f.path.slice(f.path.lastIndexOf('/') + 1)), f);
@@ -138,6 +143,10 @@ export async function buildImport(files: ImportFile[], existingTags: Tag[]): Pro
     return tag.id;
   };
 
+  // ---- 3b. Eigenschaften aus dem Frontmatter ----
+  const { newDefs, propValues } = frontmatterProperties(drafts, existingProps);
+  summary.properties = newDefs.length;
+
   // ---- 4. Jede Notiz umwandeln ----
   const { markdownToHtml } = await import('@/editor/MarkdownClipboard');
   const { htmlToDoc } = await import('./htmlToDoc');
@@ -162,6 +171,7 @@ export async function buildImport(files: ImportFile[], existingTags: Tag[]): Pro
       folder: null,
       parentId: parent && parent.id !== d.id ? parent.id : null,
       tags: [...tagNames].map(tagId),
+      ...(propValues.get(d.id) ? { props: propValues.get(d.id) } : {}),
       starred: false,
       createdAt: Math.min(created, d.file.lastModified),
       updatedAt: d.file.lastModified,
@@ -171,7 +181,7 @@ export async function buildImport(files: ImportFile[], existingTags: Tag[]): Pro
   summary.notes = notes.length;
   summary.images = storedFiles.size;
   summary.tags = newTags.length;
-  return { dump: { notes, tags: newTags, snippets: [], files: [...storedFiles.values()] }, summary };
+  return { dump: { notes, tags: newTags, snippets: [], files: [...storedFiles.values()], properties: newDefs }, summary };
 }
 
 interface PrepareCtx {
@@ -278,4 +288,90 @@ function parseDate(v: string | string[] | undefined): number | null {
   if (typeof v !== 'string') return null;
   const t = Date.parse(v);
   return Number.isFinite(t) ? t : null;
+}
+
+/** Frontmatter-Schlüssel, die schon eine feste Bedeutung haben und keine Eigenschaft werden. */
+const RESERVED_KEYS = new Set([
+  'title', 'tags', 'tag', 'created', 'date', 'created-at', 'created_at', 'updated', 'modified', 'updated-at', 'updated_at', 'aliases', 'alias',
+  'cssclass', 'cssclasses', 'publish', 'permalink', 'mitschrift-id', 'parent', 'source', 'banner', 'cover',
+]);
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}(?:[T ].*)?$/;
+const optionColors: TagColor[] = ['blue', 'green', 'amber', 'purple', 'red', 'teal', 'pink', 'orange', 'graphite'];
+
+/**
+ * Macht aus den übrigen Frontmatter-Schlüsseln Eigenschaften. Der Typ ergibt sich aus allen Werten eines Schlüssels:
+ * Listen → Mehrfachauswahl, true/false → Checkbox, Zahlen → Nummer, Datum → Datum, Links → URL, sonst Text.
+ */
+function frontmatterProperties(drafts: Draft[], existing: PropertyDef[]) {
+  const byKey = new Map<string, { name: string; values: { id: string; value: string | string[] }[] }>();
+  for (const d of drafts) {
+    for (const [name, value] of Object.entries(d.rawFm)) {
+      if (RESERVED_KEYS.has(lower(name))) continue;
+      if (Array.isArray(value) ? value.length === 0 : !value.trim()) continue;
+      const entry = byKey.get(lower(name)) ?? { name, values: [] };
+      entry.values.push({ id: d.id, value });
+      byKey.set(lower(name), entry);
+    }
+  }
+
+  const propDefs: PropertyDef[] = [...existing];
+  const newDefs: PropertyDef[] = [];
+  const propValues = new Map<string, Record<string, PropValue>>();
+
+  for (const [key, { name, values }] of byKey) {
+    let def = propDefs.find((p) => lower(p.name.trim()) === key);
+    if (!def) {
+      const scalars = values.filter((v): v is { id: string; value: string } => typeof v.value === 'string').map((v) => v.value.trim());
+      const anyList = values.some((v) => Array.isArray(v.value));
+      let type: PropertyDef['type'] = 'text';
+      if (anyList) type = 'multiselect';
+      else if (scalars.every((v) => /^(true|false)$/i.test(v))) type = 'checkbox';
+      else if (scalars.every((v) => /^-?\d+([.,]\d+)?$/.test(v))) type = 'number';
+      else if (scalars.every((v) => ISO_DAY.test(v))) type = 'date';
+      else if (scalars.every((v) => /^https?:\/\//i.test(v))) type = 'url';
+      def = { id: crypto.randomUUID().slice(0, 8), name, type };
+      if (type === 'multiselect') {
+        const labels = [...new Set(values.flatMap((v) => (Array.isArray(v.value) ? v.value : [v.value])).map((l) => l.trim()).filter(Boolean))];
+        def.options = labels.map((label, i): SelectOption => ({ id: crypto.randomUUID().slice(0, 8), label, color: optionColors[i % optionColors.length] }));
+      }
+      propDefs.push(def);
+      newDefs.push(def);
+    }
+    for (const { id, value } of values) {
+      const parsed = toPropValue(def, value);
+      if (parsed === undefined) continue;
+      propValues.set(id, { ...(propValues.get(id) ?? {}), [def.id]: parsed });
+    }
+  }
+  return { newDefs, propValues };
+}
+
+/** Frontmatter-Wert → Wert für den Feldtyp; `undefined`, wenn er nicht passt. */
+function toPropValue(def: PropertyDef, value: string | string[]): PropValue | undefined {
+  const list = Array.isArray(value) ? value : [value];
+  const text = list.join(', ').trim();
+  switch (def.type) {
+    case 'checkbox':
+      return /^(true|ja|yes|1|x)$/i.test(text);
+    case 'number': {
+      const n = Number(text.replace(',', '.'));
+      return Number.isFinite(n) ? n : undefined;
+    }
+    case 'date':
+      return ISO_DAY.test(text) ? text.slice(0, 10) : undefined;
+    case 'select':
+    case 'multiselect': {
+      const ids = list
+        .map((l) => def.options?.find((o) => lower(o.label) === lower(l.trim()))?.id)
+        .filter((i): i is string => !!i);
+      if (!ids.length) return undefined;
+      return def.type === 'select' ? ids[0] : ids;
+    }
+    case 'relation':
+    case 'formula':
+    case 'rollup':
+      return undefined;
+    default:
+      return text || undefined;
+  }
 }

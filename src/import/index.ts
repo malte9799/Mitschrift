@@ -1,6 +1,7 @@
 import { storage } from '@/storage';
 import { notifyNotesChanged } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
+import { notifyPropertiesChanged } from '@/hooks/useProperties';
 import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { plural } from '@/ui/plural';
 import { buildImport, countImport, toImportFiles } from './markdown';
@@ -36,14 +37,16 @@ export async function runImport(kind: ImportKind) {
       { confirmLabel: 'Importieren' },
     );
     if (!ok) return;
-    const { dump, summary } = await buildImport(files, await storage.listTags());
+    const { dump, summary } = await buildImport(files, await storage.listTags(), await storage.listProperties());
     await storage.mergeAll(dump);
     notifyNotesChanged();
     notifyTagsChanged();
+    notifyPropertiesChanged();
     const parts = [
       `${plural(summary.notes, 'Notiz', 'Notizen')} importiert`,
       summary.images ? plural(summary.images, 'Bild', 'Bilder') : '',
       summary.tags ? plural(summary.tags, 'neuer Tag', 'neue Tags') : '',
+      summary.properties ? plural(summary.properties, 'neue Eigenschaft', 'neue Eigenschaften') : '',
     ].filter(Boolean);
     const notes2 = [
       summary.unresolvedLinks ? `${plural(summary.unresolvedLinks, 'Verweis', 'Verweise')} ohne Ziel blieb als Text stehen.` : '',

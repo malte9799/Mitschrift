@@ -56,6 +56,7 @@ const page: HandbuchPage = {
       table(
         ['Im Original', 'In Mitschrift'],
         [['Frontmatter (Titel, ', b('tags'), ', Datum)'], 'Titel, Tags und Erstelldatum der Notiz'],
+        ['Weitere Frontmatter-Schlüssel (status, punkte …)', 'Eigenschaften mit passendem Typ (Zahl, Datum, Checkbox, Mehrfachauswahl …)'],
         [[b('#tag'), ' im Text'], 'Tag der Notiz'],
         ['[[Verweis]], [[Notiz|Anzeigetext]]', 'Link auf die importierte Notiz (ohne Ziel bleibt nur der Text)'],
         ['![[bild.png]] und ![](bild.png)', 'Bild in der Notiz'],

@@ -41,6 +41,22 @@ const page: HandbuchPage = {
         [b('Kalender und Glossar'), ' lassen sich ebenfalls nach Tags filtern.'],
       ),
 
+      h2('Eigenschaften'),
+      p('Eigenschaften sind benannte Felder an einer Notiz – zum Beispiel ', b('Status'), ' (Offen, In Arbeit, Fertig), ', b('Fällig'), ' (Datum), ', b('Punkte'), ' (Zahl) oder ', b('Quelle'), ' (Link). Sie stehen unter den Tags und machen Notizen sortier- und filterbar.'),
+      ol(
+        ['Klicke unter dem Titel auf ', b('+ Eigenschaft'), '.'],
+        ['Wähle eine vorhandene Eigenschaft oder lege mit ', b('Neue Eigenschaft …'), ' eine an: Name und Typ (Text, Nummer, Checkbox, Datum, URL, Auswahl, Mehrfachauswahl, Verknüpfung, Formel).'],
+        'Trag den Wert ein. Ein Klick auf den Namen ändert die Eigenschaft für alle Notizen – auch den Typ; vorhandene Werte werden so gut es geht umgewandelt.',
+      ),
+      p('Der Typ gehört der Eigenschaft, nicht der einzelnen Notiz: „Status“ hat in jeder Notiz dieselben Auswahlmöglichkeiten. Mit dem ', b('×'), ' rechts blendest du eine Eigenschaft nur in dieser Notiz aus.'),
+      h3('Alle Notizen als Datenbank'),
+      p('Der Block ', b('Notizen-Datenbank'), ' (', b('/notizen-datenbank'), ') zeigt alle Notizen als Zeilen und ihre Eigenschaften als Spalten – mit denselben Ansichten wie eine ', noteLink('bloecke-tabellen', 'Sammlung'), ': Tabelle, Board, Galerie, Liste und Kalender, dazu Filter, Sortierung, Gruppen und Formeln. Ein Board nach „Status“ gruppiert, ein Kalender nach „Fällig“ – ohne etwas doppelt zu pflegen.'),
+      ul(
+        'Änderungen in einer Zelle gelten sofort in der Notiz; eine neue Zeile legt eine neue Notiz an.',
+        'Wird eine Zeile gelöscht, wandert die Notiz in den Papierkorb.',
+        ['Importierte Notizen bringen ihr Frontmatter mit (', noteLink('export', 'Export, Import & Backup'), '); beim Ordner-Speicher stehen die Eigenschaften auch im Markdown-Spiegel, so dass Obsidian sie lesen kann.'],
+      ),
+
       h2('Favoriten'),
       p('Notizen, die du ständig brauchst – den Stundenplan, die aktuelle Projektnotiz –, markierst du als Favorit. Sie stehen dann ganz oben in der Seitenleiste. Favorit wirst du über:'),
       ul(

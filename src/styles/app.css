@@ -737,3 +737,28 @@ button.tag-main{cursor:pointer}
 .zoom-badge:hover{color:var(--ink);border-color:var(--ink-faint)}
 .handbuch-page{zoom:var(--doc-zoom,1)}
 .pv-full::after{display:none}
+
+/* Eigenschaften unter dem Titel */
+.note-props{display:flex;flex-direction:column;gap:1px;margin:-12px 0 24px}
+.note-prop{display:grid;grid-template-columns:168px minmax(0,1fr) 26px;align-items:center;border-radius:8px}
+.note-prop:hover{background:var(--hover)}
+.note-prop-name{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;color:var(--ink-soft);font-size:13.5px;cursor:pointer;min-width:0}
+.note-prop-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-prop-name svg{width:15px;height:15px;flex:none}
+.note-prop-name:disabled{cursor:default}
+.note-prop-name:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.note-prop-value{min-width:0}
+.note-prop-remove{all:unset;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;color:var(--ink-faint);cursor:pointer;opacity:0}
+.note-prop:hover .note-prop-remove,.note-prop-remove:focus-visible{opacity:1}
+.note-prop-remove:hover{background:var(--hover);color:var(--ink)}
+.note-prop-remove svg{width:13px;height:13px}
+.note-props-add{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink-faint);font:inherit;font-size:13.5px;cursor:pointer}
+.note-props-add:hover,.note-props-add.active{background:var(--hover);color:var(--ink)}
+.note-props-add svg{width:14px;height:14px}
+.note-props .b-cell-input{display:block;width:100%;height:34px;padding:0 8px;border:0;border-radius:6px;background:none;box-shadow:none;font:inherit;font-size:14.5px;color:var(--ink)}
+.note-props .b-cell-input:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.note-props .b-cell-date{font-family:var(--sans)}
+.note-props .b-cell-date.is-empty:not(:focus){color:var(--ink-faint)}
+.note-props .b-cell-text{padding:0 8px;line-height:34px}
+.note-props .b-cell-check{justify-content:flex-start;padding:0 8px;height:34px}
+@media (max-width:640px){.note-prop{grid-template-columns:120px minmax(0,1fr) 26px}}

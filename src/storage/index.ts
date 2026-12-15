@@ -10,6 +10,8 @@ export type {
   ConflictChoice,
   MergeResult,
   NoteConflict,
+  PropertyDef,
+  PropValue,
   Note,
   NoteVersion,
   NotePatch,

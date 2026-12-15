@@ -1,4 +1,4 @@
-import type { CalendarEvent, Note, NoteConflict, NoteVersion, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
+import type { CalendarEvent, Note, NoteConflict, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
 import { emitConflictsChanged, emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
 import { buildMirror } from './mirror';
 import type { VaultFs } from './fs';
@@ -37,6 +37,7 @@ const META = {
   events: 'termine.json',
   files: 'anhaenge.json',
   trash: 'papierkorb.json',
+  properties: 'eigenschaften.json',
 } as const;
 type MetaKey = keyof typeof META;
 
@@ -114,6 +115,7 @@ function fromNoteFile(data: unknown): Note | null {
     tags: Array.isArray(d.tags) ? d.tags.filter((t): t is string => typeof t === 'string') : [],
     starred: !!d.starred,
     ...(d.template ? { template: true } : {}),
+    ...(d.props && typeof d.props === 'object' && !Array.isArray(d.props) ? { props: d.props } : {}),
     createdAt: typeof d.createdAt === 'number' ? d.createdAt : now,
     updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : now,
   };
@@ -139,6 +141,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   let terms: Term[] = [];
   let events: CalendarEvent[] = [];
   let files: FileEntry[] = [];
+  let properties: PropertyDef[] = [];
   /** Abweichende Fassungen derselben Notiz (Sync-Konflikte), nach Dateiname. */
   let conflicts = new Map<string, NoteConflict>();
   /** Gelöschte Notizen (samt Inhalt) – liegen in `.mitschrift/papierkorb.json`, nicht mehr als eigene Datei im Ordner. */
@@ -280,7 +283,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         const note = notes.get(id);
         const stem = stems.get(id);
         if (!note || !stem) return;
-        buildMirror(note, { tags, files, sourceName: notePath(stem) })
+        buildMirror(note, { tags, files, properties, sourceName: notePath(stem) })
           .then((md) => (stems.get(id) === stem && texts.get(stem + MIRROR_EXT) !== md ? write(stem + MIRROR_EXT, md) : undefined))
           .catch((err) => console.warn('Mitschrift: Markdown-Spiegel fehlgeschlagen', err));
       }, delay),
@@ -295,7 +298,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   // ---------- Metadaten (.mitschrift/*.json) ----------
   const metaPath = (key: MetaKey) => `${META_DIR}/${META[key]}`;
   function saveMeta(key: MetaKey) {
-    const data = { tags, snippets, terms, events, files, trash }[key];
+    const data = { tags, snippets, terms, events, files, trash, properties }[key];
     return write(metaPath(key), json(data));
   }
 
@@ -323,6 +326,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     else if (key === 'terms') terms = data as Term[];
     else if (key === 'events') events = data as CalendarEvent[];
     else if (key === 'trash') trash = data as TrashedNote[];
+    else if (key === 'properties') properties = data as PropertyDef[];
     else files = data as FileEntry[];
     return true;
   }
@@ -491,7 +495,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if ((await loadMeta(key, initial)) && key !== 'files' && key !== 'trash') change[key] = true;
     }
 
-    const any = change.notes.length || change.tags || change.snippets || change.terms || change.events;
+    const any = change.notes.length || change.tags || change.snippets || change.terms || change.events || change.properties;
     return any ? change : null;
   }
 
@@ -679,6 +683,15 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     async purgeNote(id) {
       trash = trash.filter((t) => t.id !== id);
       await saveMeta('trash');
+    },
+
+    async listProperties() {
+      return [...properties];
+    },
+
+    async saveProperties(list) {
+      properties = [...list];
+      await saveMeta('properties');
     },
 
     async listConflicts() {
@@ -878,6 +891,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         snippets: [...snippets],
         terms: [...terms],
         events: [...events],
+        properties: [...properties],
         files: stored,
       };
     },
@@ -902,6 +916,11 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if (newTags.length) {
         tags = [...tags, ...newTags];
         jobs.push(saveMeta('tags'));
+      }
+      const newProps = missing(properties, dump.properties);
+      if (newProps.length) {
+        properties = [...properties, ...newProps];
+        jobs.push(saveMeta('properties'));
       }
       const newSnippets = missing(snippets, dump.snippets);
       if (newSnippets.length) {

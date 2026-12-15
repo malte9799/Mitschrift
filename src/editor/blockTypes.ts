@@ -29,6 +29,7 @@ export type BlockTypeId =
   | 'table'
   | 'collection'
   | 'linkedCollection'
+  | 'noteCollection'
   | 'columns2'
   | 'columns3'
   | 'toc'
@@ -132,6 +133,14 @@ export const blockTypes: BlockTypeDef[] = [
     category: 'rich',
     keywords: ['sammlung', 'datenbank', 'verknüpft', 'linked', 'ansicht', 'view', 'filter', 'board', 'kalender'],
     run: (editor) => editor.chain().focus().insertLinkedCollection().run(),
+  },
+  {
+    id: 'noteCollection',
+    label: 'Notizen-Datenbank',
+    icon: 'collection',
+    category: 'rich',
+    keywords: ['notizen', 'datenbank', 'eigenschaften', 'alle notizen', 'übersicht', 'database', 'board', 'kalender', 'tabelle'],
+    run: (editor) => editor.chain().focus().insertNoteCollection().run(),
   },
   {
     id: 'columns2',

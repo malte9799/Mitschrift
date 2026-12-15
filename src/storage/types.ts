@@ -1,3 +1,14 @@
+import type { Field } from '@/blocks/collection/model';
+
+/** Wert einer Eigenschaft: wie eine Zelle der Sammlung (Text, Zahl, Ja/Nein, Datum „YYYY-MM-DD“, Options-ID(s) …). */
+export type PropValue = string | number | boolean | string[] | null;
+
+/**
+ * Definition einer Eigenschaft (Typ, Optionen, Formel …) – gilt für alle Notizen. Dieselbe Form wie ein Feld einer
+ * Sammlung, damit Notizen direkt als Zeilen einer Sammlung angezeigt werden können.
+ */
+export type PropertyDef = Field;
+
 /** Eine Mitschrift. `content` ist das Tiptap-JSON als String. */
 export interface Note {
   id: string;
@@ -7,6 +18,8 @@ export interface Note {
   /** Übergeordnete Notiz (Verschachtelung); `null`/fehlend = oberste Ebene. */
   parentId?: string | null;
   tags: string[];
+  /** Eigenschaften der Notiz, je Eigenschafts-ID. Eine vorhandene Taste ohne Wert heißt: für diese Notiz eingeblendet. */
+  props?: Record<string, PropValue>;
   starred: boolean;
   /** Als Vorlage markiert: erscheint unter „Neue Notiz aus Vorlage“. */
   template?: boolean;
@@ -42,7 +55,7 @@ export type ConflictChoice = 'mine' | 'theirs' | 'both';
 /** Notiz im Papierkorb – mit Zeitpunkt des Löschens. */
 export type TrashedNote = Note & { trashedAt: number };
 
-export type NotePatch = Partial<Pick<Note, 'title' | 'content' | 'folder' | 'parentId' | 'tags' | 'starred' | 'template'>>;
+export type NotePatch = Partial<Pick<Note, 'title' | 'content' | 'folder' | 'parentId' | 'tags' | 'props' | 'starred' | 'template'>>;
 
 /** Farbton eines Tags; die konkreten Werte (hell/dunkel) stehen in tokens.css. */
 export type TagColor = 'teal' | 'blue' | 'green' | 'orange' | 'purple' | 'graphite' | 'red' | 'pink' | 'amber';
@@ -147,6 +160,11 @@ export interface StorageAdapter {
   /** Entfernt alle Stände einer Notiz (z. B. beim endgültigen Löschen). */
   deleteVersions(noteId: string): Promise<void>;
 
+  /** Definitionen aller Eigenschaften, in Anzeigereihenfolge. */
+  listProperties(): Promise<PropertyDef[]>;
+  /** Ersetzt die Definitionen. Werte in Notizen bleiben (auch von entfernten Eigenschaften) unberührt. */
+  saveProperties(list: PropertyDef[]): Promise<void>;
+
   listTags(): Promise<Tag[]>;
   createTag(name: string, color: TagColor): Promise<Tag>;
   updateTag(id: string, patch: TagPatch): Promise<Tag | undefined>;
@@ -196,6 +214,7 @@ export interface StorageDump {
   /** Fehlen in älteren Backups. */
   terms?: Term[];
   events?: CalendarEvent[];
+  properties?: PropertyDef[];
 }
 
 export interface MergeResult {

@@ -1,5 +1,8 @@
 export interface Frontmatter {
+  /** Schlüssel in Kleinbuchstaben. */
   data: Record<string, string | string[]>;
+  /** Dieselben Werte unter den Schlüsseln, wie sie in der Datei stehen. */
+  raw: Record<string, string | string[]>;
   /** Der Text nach dem Frontmatter. */
   body: string;
 }
@@ -12,9 +15,11 @@ const unquote = (s: string) => s.trim().replace(/^(["'])(.*)\1$/, '$2');
  */
 export function parseFrontmatter(text: string): Frontmatter {
   const m = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text);
-  if (!m) return { data: {}, body: text };
+  if (!m) return { data: {}, raw: {}, body: text };
   const data: Record<string, string | string[]> = {};
+  const raw: Record<string, string | string[]> = {};
   let listKey: string | null = null;
+  const rawKeys = new Map<string, string>();
   for (const line of m[1].split(/\r?\n/)) {
     const item = /^\s+-\s+(.*)$/.exec(line) ?? (listKey ? /^-\s+(.*)$/.exec(line) : null);
     if (item && listKey) {
@@ -22,9 +27,10 @@ export function parseFrontmatter(text: string): Frontmatter {
       if (Array.isArray(list)) list.push(unquote(item[1]));
       continue;
     }
-    const kv = /^([\w-]+)\s*:\s*(.*)$/.exec(line);
+    const kv = /^([\p{L}\p{N}_][\p{L}\p{N}_ -]*?)\s*:\s*(.*)$/u.exec(line);
     if (!kv) continue;
     const key = kv[1].toLowerCase();
+    rawKeys.set(key, kv[1]);
     const raw = kv[2].trim();
     listKey = null;
     if (!raw) {
@@ -40,7 +46,8 @@ export function parseFrontmatter(text: string): Frontmatter {
       data[key] = unquote(raw);
     }
   }
-  return { data, body: text.slice(m[0].length) };
+  for (const [k, v] of Object.entries(data)) raw[rawKeys.get(k) ?? k] = v;
+  return { data, raw, body: text.slice(m[0].length) };
 }
 
 /** Tag-Namen aus dem Frontmatter (`tags:`/`tag:`, als Liste oder durch Komma/Leerzeichen getrennt), ohne `#`. */

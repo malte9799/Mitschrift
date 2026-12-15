@@ -6,6 +6,8 @@ export interface ExternalChange {
   snippets: boolean;
   terms: boolean;
   events: boolean;
+  /** Definitionen der Eigenschaften (fehlt = unverändert). */
+  properties?: boolean;
 }
 
 const EXTERNAL_CHANGE_EVENT = 'mitschrift:external-change';
