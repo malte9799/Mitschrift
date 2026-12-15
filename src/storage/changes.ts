@@ -6,6 +6,10 @@ export interface ExternalChange {
   snippets: boolean;
   terms: boolean;
   events: boolean;
+  /** Definitionen der Eigenschaften (fehlt = unverändert). */
+  properties?: boolean;
+  /** Lernstände der Karteikarten (fehlt = unverändert). */
+  reviews?: boolean;
 }
 
 const EXTERNAL_CHANGE_EVENT = 'mitschrift:external-change';
@@ -30,4 +34,16 @@ export function onStorageError(cb: (error: unknown) => void) {
   const handler = (e: Event) => cb((e as CustomEvent).detail);
   window.addEventListener(STORAGE_ERROR_EVENT, handler);
   return () => window.removeEventListener(STORAGE_ERROR_EVENT, handler);
+}
+
+const CONFLICTS_EVENT = 'mitschrift:conflicts-changed';
+
+/** Die Liste der Sync-Konflikte hat sich geändert (neu entdeckt oder gelöst). */
+export function emitConflictsChanged() {
+  window.dispatchEvent(new Event(CONFLICTS_EVENT));
+}
+
+export function onConflictsChanged(cb: () => void) {
+  window.addEventListener(CONFLICTS_EVENT, cb);
+  return () => window.removeEventListener(CONFLICTS_EVENT, cb);
 }

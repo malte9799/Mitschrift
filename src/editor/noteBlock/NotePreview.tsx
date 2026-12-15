@@ -48,6 +48,7 @@ const blockLabels: Record<string, string> = {
   table: 'Tabelle',
   collection: 'Sammlung',
   linkedCollection: 'Sammlung',
+  noteCollection: 'Notizen-Datenbank',
   quiz: 'Quiz',
   flashcards: 'Karteikarten',
   mermaid: 'Diagramm',

@@ -9,6 +9,7 @@ import { Icon } from '@/ui/Icon';
 import { deleteNote, trashMessage } from './actions';
 import { storage } from '@/storage';
 import { NoteTags } from './NoteTags';
+import { NoteProperties } from './NoteProperties';
 import { NoteBreadcrumbs, NoteRelations } from './NoteRelations';
 import type { LayoutContext } from './AppLayout';
 import { setActiveNote } from './activeNote';
@@ -18,6 +19,7 @@ import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
 import { resetZoom, useDocZoom } from './docZoom';
 import { onExternalChange } from '@/storage/changes';
+import { HistoryDialog } from '@/editor/history/HistoryDialog';
 import type { PMNode } from '@/export/model';
 import { Presentation, buildSlides, slideAt } from './Presentation';
 
@@ -45,6 +47,7 @@ function NoteScreen({ id }: { id: string }) {
   }, [saved, failed]);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [learning, setLearning] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [presenting, setPresenting] = useState<{ doc: PMNode; start: number } | null>(null);
   const [panelOpen, setPanelOpen] = useState(() => {
     try {
@@ -113,6 +116,7 @@ function NoteScreen({ id }: { id: string }) {
       toggleStar: () => save({ starred: !note.starred }),
       toggleTemplate: () => save({ template: !note.template }),
       remove: onDelete,
+      openHistory: () => setHistoryOpen(true),
       present,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Funktionen ändern sich nur mit diesen Werten
@@ -276,6 +280,7 @@ function NoteScreen({ id }: { id: string }) {
           }}
         />
         <NoteTags value={note.tags} readOnly={learning} onChange={(tags) => save({ tags })} />
+        <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />
         <AnimatePresence>
           {learning && (
             <motion.p className="learn-banner" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
@@ -286,6 +291,8 @@ function NoteScreen({ id }: { id: string }) {
         <NoteEditor noteId={id} content={note.content} learning={learning} onChange={(json) => save({ content: json })} onEditorReady={setEditor} />
         <NoteRelations id={id} readOnly={learning} editor={editor} />
       </motion.main>
+
+      {historyOpen && <HistoryDialog note={note} onClose={() => setHistoryOpen(false)} />}
 
       {presenting && <Presentation note={note} doc={presenting.doc} startAt={presenting.start} onClose={() => setPresenting(null)} />}
 
@@ -298,7 +305,7 @@ function NoteScreen({ id }: { id: string }) {
             exit={{ x: 40, opacity: 0 }}
             transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
           >
-            <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} />
+            <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} onOpenHistory={() => setHistoryOpen(true)} />
           </motion.div>
         )}
       </AnimatePresence>

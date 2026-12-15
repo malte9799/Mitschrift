@@ -9,6 +9,7 @@ import { openTermDialog, useTerms } from '@/glossary/store';
 import { useActiveNote } from './activeNote';
 import { closePalette, getCommands, usePaletteOpen } from './paletteStore';
 import { noteText } from './noteText';
+import { useSearch } from '@/search/useSearch';
 import { noteHref } from './noteLinks';
 import { loadViewed } from './recentViews';
 import { formatShortcut } from '@/ui/shortcut';
@@ -70,6 +71,7 @@ function PaletteDialog() {
   const terms = useTerms();
   const active = useActiveNote();
   const [query, setQuery] = useState('');
+  const search = useSearch(query);
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -101,6 +103,12 @@ function PaletteDialog() {
     } else {
       for (const n of all) {
         const title = n.title || 'Ohne Titel';
+        if (search.hasOperators) {
+          if (!search.test(n)) continue;
+          const first = search.terms[0];
+          out.push({ key: `n:${n.id}`, group: 'Notizen', icon: 'note', title, hint: first ? snippet(noteText(n), first) : undefined, score: 30, run: () => navigate(noteHref(n.id)) });
+          continue;
+        }
         const st = score(title, q);
         const text = st ? '' : noteText(n);
         const sx = st ? 0 : norm(text).includes(q) ? 20 : 0;
@@ -164,7 +172,7 @@ function PaletteDialog() {
     // Gruppe mit dem besten Treffer nach oben, sonst feste Reihenfolge.
     if (q) grouped.sort((a, b) => b[0].score - a[0].score);
     return grouped.flat();
-  }, [query, notes, terms, commands, editor, navigate]);
+  }, [query, search, notes, terms, commands, editor, navigate]);
 
   useEffect(() => setCursor(0), [query]);
 

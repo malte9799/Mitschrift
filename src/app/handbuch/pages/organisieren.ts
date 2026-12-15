@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul, warning } from '@/app/handbuch/blocks';
+import { b, code, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul, warning } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'organisieren',
@@ -41,6 +41,22 @@ const page: HandbuchPage = {
         [b('Kalender und Glossar'), ' lassen sich ebenfalls nach Tags filtern.'],
       ),
 
+      h2('Eigenschaften'),
+      p('Eigenschaften sind benannte Felder an einer Notiz – zum Beispiel ', b('Status'), ' (Offen, In Arbeit, Fertig), ', b('Fällig'), ' (Datum), ', b('Punkte'), ' (Zahl) oder ', b('Quelle'), ' (Link). Sie stehen unter den Tags und machen Notizen sortier- und filterbar.'),
+      ol(
+        ['Klicke unter dem Titel auf ', b('+ Eigenschaft'), '.'],
+        ['Wähle eine vorhandene Eigenschaft oder lege mit ', b('Neue Eigenschaft …'), ' eine an: Name und Typ (Text, Nummer, Checkbox, Datum, URL, Auswahl, Mehrfachauswahl, Verknüpfung, Formel).'],
+        'Trag den Wert ein. Ein Klick auf den Namen ändert die Eigenschaft für alle Notizen – auch den Typ; vorhandene Werte werden so gut es geht umgewandelt.',
+      ),
+      p('Der Typ gehört der Eigenschaft, nicht der einzelnen Notiz: „Status“ hat in jeder Notiz dieselben Auswahlmöglichkeiten. Mit dem ', b('×'), ' rechts blendest du eine Eigenschaft nur in dieser Notiz aus.'),
+      h3('Alle Notizen als Datenbank'),
+      p('Der Block ', b('Notizen-Datenbank'), ' (', b('/notizen-datenbank'), ') zeigt alle Notizen als Zeilen und ihre Eigenschaften als Spalten – mit denselben Ansichten wie eine ', noteLink('bloecke-tabellen', 'Sammlung'), ': Tabelle, Board, Galerie, Liste und Kalender, dazu Filter, Sortierung, Gruppen und Formeln. Ein Board nach „Status“ gruppiert, ein Kalender nach „Fällig“ – ohne etwas doppelt zu pflegen.'),
+      ul(
+        'Änderungen in einer Zelle gelten sofort in der Notiz; eine neue Zeile legt eine neue Notiz an.',
+        'Wird eine Zeile gelöscht, wandert die Notiz in den Papierkorb.',
+        ['Importierte Notizen bringen ihr Frontmatter mit (', noteLink('export', 'Export, Import & Backup'), '); beim Ordner-Speicher stehen die Eigenschaften auch im Markdown-Spiegel, so dass Obsidian sie lesen kann.'],
+      ),
+
       h2('Favoriten'),
       p('Notizen, die du ständig brauchst – den Stundenplan, die aktuelle Projektnotiz –, markierst du als Favorit. Sie stehen dann ganz oben in der Seitenleiste. Favorit wirst du über:'),
       ul(
@@ -55,6 +71,32 @@ const page: HandbuchPage = {
         [[b('Seitenleiste'), ' (', kbd('⌘F'), ')'], 'Titel, Inhalt und Tags – die Liste filtert sich beim Tippen.'],
         [[b('Suchen & Befehle'), ' (', kbd('⌘K'), ')'], 'Notizen mit Textausschnitt, dazu Blöcke, Befehle, Glossar und Handbuch.'],
         [b('Übersicht'), 'Titel und Inhalt, kombinierbar mit Tag-Filter und Sortierung.'],
+      ),
+
+      h3('Suchen mit Operatoren'),
+      p('Alle drei Suchfelder verstehen dieselben Kürzel. Mehrere Bedingungen verknüpfst du einfach durch Leerzeichen – es müssen alle passen.'),
+      table(
+        ['Du tippst', 'Du findest'],
+        [[code('"genaue Wortfolge"')], 'Notizen mit genau dieser Folge'],
+        [[code('-wort')], 'Notizen ohne dieses Wort (das Minus geht vor jeder Bedingung)'],
+        [[code('tag:mathe'), ' oder ', code('#mathe')], 'Notizen mit dem Tag'],
+        [[code('titel:'), ' / ', code('text:')], 'nur im Titel bzw. nur im Inhalt'],
+        [[code('hat:aufgabe'), ', ', code('hat:offen')], 'Notizen mit Aufgaben bzw. mit offenen Aufgaben'],
+        [[code('hat:bild'), ', ', code('link'), ', ', code('tabelle'), ', ', code('code'), ', ', code('formel'), ', ', code('anhang')], 'Notizen, die so etwas enthalten'],
+        [[code('ist:favorit'), ', ', code('vorlage'), ', ', code('unterseite'), ', ', code('leer')], 'nach Eigenschaften der Notiz'],
+        [[code('erstellt:2026'), ', ', code('geändert:heute'), ', ', code('geändert:>2026-11-01')], 'nach Datum: heute, gestern, woche, monat, Jahr, Monat oder Tag; mit > < davor'],
+        [[code('status:offen'), ', ', code('punkte:>5'), ', ', code('fällig:<heute')], ['jede Eigenschaft unter ihrem Namen – bei Zahlen und Daten mit Vergleich, ', code('leer'), ' für nicht gesetzt']],
+      ),
+      p('Akzente und Groß-/Kleinschreibung spielen keine Rolle: „Übung“ findest du auch mit „ubung“.'),
+      h3('Gespeicherte Suchen'),
+      p('Taucht in der Seitenleiste neben dem Suchfeld ein ', b('Stern'), ' auf, merkst du dir die aktuelle Suche damit unter einem Namen. Sie steht dann unter „Gespeicherte Suchen“ – ein Klick führt sie aus, das × beim Darüberfahren löscht sie. So wird aus ', code('tag:klausur hat:offen'), ' ein Knopf „Offene Klausur-Aufgaben“.'),
+
+      h2('Tagesnotiz'),
+      p('Die Tagesnotiz ist deine Notiz für heute – ein fester Ort für Aufgaben und Gedanken des Tages. Der Titel ist das Datum (', code('2026-12-15'), '), dazu bekommt sie den Tag „Tagesnotiz“ und die Abschnitte „Aufgaben“ und „Notizen“.'),
+      ul(
+        [b('Heute'), ' in der Seitenleiste oder ', kbd('⌥⌘T'), ' öffnet sie – beim ersten Mal wird sie angelegt, danach landest du immer in derselben.'],
+        ['Im ', noteLink('kalender', 'Kalender'), ' öffnet oder legt „Tagesnotiz“ unter dem gewählten Tag die Notiz zu diesem Datum an – auch für vergangene und kommende Tage.'],
+        [code('tag:tagesnotiz hat:offen'), ' sammelt alle liegengebliebenen Aufgaben.'],
       ),
 
       h2('Vorlagen'),
@@ -77,7 +119,7 @@ const page: HandbuchPage = {
         'Hat die Notiz Unterseiten, bleiben diese erhalten und rücken eine Ebene nach oben.',
         ['Im Papierkorb holt ', b('Wiederherstellen'), ' eine Notiz zurück zu deinen Notizen. ', b('Endgültig löschen'), ' entfernt eine einzelne Notiz sofort, ', b('Papierkorb leeren'), ' alle auf einmal.'],
       ),
-      warning('Endgültig gelöschte Notizen lassen sich nicht wiederherstellen – außer aus einem Backup (', noteLink('export', 'Export, Drucken & Backup'), ').'),
+      warning('Endgültig gelöschte Notizen lassen sich nicht wiederherstellen – außer aus einem Backup (', noteLink('export', 'Export, Import & Backup'), ').'),
       note('Neue Notizen, in die du nichts geschrieben hast, räumt Mitschrift beim nächsten Start von selbst weg – sie landen gar nicht erst im Papierkorb.'),
     ],
   }),

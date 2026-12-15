@@ -32,6 +32,8 @@ const page: HandbuchPage = {
         row('⌘F', 'Seitenleiste durchsuchen'),
         row('⌥⌘N', 'Neue Notiz'),
         row('⇧⌥⌘N', 'Neue Unterseite der offenen Notiz'),
+        row('⌥⌘T', 'Tagesnotiz von heute öffnen'),
+        row('⌃⌘R', 'Karten wiederholen (Lernen)'),
         row('⌘P', 'Drucken / als PDF sichern'),
         row('⌘B', 'Seitenleiste ein/aus (wenn nichts markiert ist)'),
         row('⇧⌘B', 'Block-Leiste ein/aus (wenn nichts markiert ist)'),

@@ -10,6 +10,7 @@ import { ShowcasePage } from './app/ShowcasePage';
 import { HandbuchPage } from './app/HandbuchPage';
 import { GlossaryPage } from './app/GlossaryPage';
 import { CalendarPage } from './app/CalendarPage';
+import { LearnPage } from './app/LearnPage';
 import { requestPersistence } from './storage/persist';
 import { initPwaUpdates } from './app/pwaUpdate';
 import { initAppUpdates } from './app/appUpdate';
@@ -62,6 +63,7 @@ const router = createBrowserRouter(
             { path: '/handbuch/:key', element: <HandbuchPage /> },
             { path: '/glossar', element: <GlossaryPage /> },
             { path: '/kalender', element: <CalendarPage /> },
+            { path: '/lernen', element: <LearnPage /> },
             { path: '/papierkorb', element: <TrashPage /> },
             { path: '*', element: <ErrorPage /> },
           ],

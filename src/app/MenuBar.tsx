@@ -8,6 +8,7 @@ import { selectAllBlocks } from '@/editor/BlockSelection';
 import { alignEntries, blockEntry, clearFormatEntry, listEntries, markEntries, textStyleEntries } from '@/editor/formatMenu';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
+import { ensureDailyNote } from './dailyNote';
 import { noteHref } from './noteLinks';
 import { version as APP_VERSION } from '../../package.json';
 import { builtinTemplates, userTemplates } from './templates';
@@ -19,6 +20,7 @@ import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { formatShortcut, matchesShortcut } from '@/ui/shortcut';
 import { reloadTerms, setHighlight, useHighlight } from '@/glossary/store';
 import { termFromSelection } from '@/editor/Toolbar';
+import { runImport } from '@/import';
 import { downloadBackup, lastBackupAt, readBackup, restoreBackup } from '@/storage/backup';
 import { storageStatus, type StorageStatus } from '@/storage/persist';
 import { chooseFolder, disconnectFolder, folderSupported, openVault, setVaultManagerOpen, useVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
@@ -354,6 +356,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       label: 'Ablage',
       items: [
         { label: 'Neue Notiz', shortcut: '⌥⌘N', bind: true, action: () => void newNote() },
+        { label: 'Tagesnotiz öffnen', shortcut: '⌥⌘T', bind: true, action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
         { label: 'Neue Unterseite', shortcut: '⇧⌥⌘N', bind: true, disabled: !note, action: () => note && void newNote({ parentId: note.id, tags: note.tags }) },
         {
           label: 'Neue Notiz aus Vorlage',
@@ -372,6 +375,13 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         { label: 'Drucken …', shortcut: '⌘P', bind: true, disabled: !note, action: () => runExport('pdf') },
         SEP,
+        {
+          label: 'Importieren',
+          submenu: [
+            { label: 'Markdown-Dateien …', action: () => void runImport('files') },
+            { label: 'Ordner (Obsidian, Notion) …', action: () => void runImport('folder') },
+          ],
+        },
         { label: 'Backup aller Notizen sichern …', action: runBackup },
         { label: 'Backup einspielen …', action: runRestore },
         SEP,
@@ -381,6 +391,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           action: () => active?.toggleStar(),
         },
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
+        { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
         { label: 'Notiz löschen …', disabled: !note, action: () => active?.remove() },
       ],
     },
@@ -462,6 +473,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         { label: 'Graph-Ansicht', shortcut: '⌃⌘G', bind: true, checked: pathname === '/graph', action: () => navigate('/graph') },
         { label: 'Glossar', shortcut: '⌃⌘B', bind: true, checked: pathname === '/glossar', action: () => navigate('/glossar') },
         { label: 'Kalender', shortcut: '⌃⌘K', bind: true, checked: pathname === '/kalender', action: () => navigate('/kalender') },
+        { label: 'Karten wiederholen', shortcut: '⌃⌘R', bind: true, checked: pathname === '/lernen', action: () => navigate('/lernen') },
         { label: 'Begriffe hervorheben', checked: glossaryHighlight, action: () => setHighlight(!glossaryHighlight) },
         SEP,
         { label: 'Präsentieren', shortcut: '⌥⌘P', bind: true, disabled: !active, action: () => active?.present() },

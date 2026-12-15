@@ -1,3 +1,32 @@
+import type { Field } from '@/blocks/collection/model';
+
+/** Wert einer Eigenschaft: wie eine Zelle der Sammlung (Text, Zahl, Ja/Nein, Datum „YYYY-MM-DD“, Options-ID(s) …). */
+export type PropValue = string | number | boolean | string[] | null;
+
+/**
+ * Definition einer Eigenschaft (Typ, Optionen, Formel …) – gilt für alle Notizen. Dieselbe Form wie ein Feld einer
+ * Sammlung, damit Notizen direkt als Zeilen einer Sammlung angezeigt werden können.
+ */
+export type PropertyDef = Field;
+
+/** Lernstand einer Karteikarte (FSRS). `id` = Notiz-ID + Kartenschlüssel, siehe `learn/cards.ts`. */
+export interface CardReview {
+  id: string;
+  noteId: string;
+  /** 0 neu · 1 lernt · 2 wiederholt · 3 wieder lernen */
+  state: 0 | 1 | 2 | 3;
+  /** Fällig ab (ms). */
+  due: number;
+  /** Stabilität in Tagen: nach so vielen Tagen sinkt die Abrufwahrscheinlichkeit auf 90 %. */
+  stability: number;
+  /** Schwierigkeit 1–10. */
+  difficulty: number;
+  reps: number;
+  lapses: number;
+  /** Letzte Wiederholung (ms). */
+  last: number;
+}
+
 /** Eine Mitschrift. `content` ist das Tiptap-JSON als String. */
 export interface Note {
   id: string;
@@ -7,6 +36,8 @@ export interface Note {
   /** Übergeordnete Notiz (Verschachtelung); `null`/fehlend = oberste Ebene. */
   parentId?: string | null;
   tags: string[];
+  /** Eigenschaften der Notiz, je Eigenschafts-ID. Eine vorhandene Taste ohne Wert heißt: für diese Notiz eingeblendet. */
+  props?: Record<string, PropValue>;
   starred: boolean;
   /** Als Vorlage markiert: erscheint unter „Neue Notiz aus Vorlage“. */
   template?: boolean;
@@ -14,10 +45,35 @@ export interface Note {
   updatedAt: number;
 }
 
+/** Früherer Stand einer Notiz (Versionsverlauf). `at` ist der Zeitpunkt, zu dem dieser Stand zuletzt bearbeitet wurde. */
+export interface NoteVersion {
+  id: string;
+  noteId: string;
+  at: number;
+  title: string;
+  content: string;
+}
+
+/**
+ * Zweite, abweichende Fassung einer Notiz, wie sie Sync-Dienste als „Konfliktkopie“ anlegen
+ * (gleiche Notiz-ID, andere Datei). Nur der Ordner-Speicher kennt so etwas.
+ */
+export interface NoteConflict {
+  /** Stabiler Schlüssel (Dateiname ohne Endung). */
+  key: string;
+  noteId: string;
+  /** Die abweichende Fassung aus der Konfliktdatei. */
+  theirs: Note;
+  /** Dateiname, zur Anzeige. */
+  file: string;
+}
+
+export type ConflictChoice = 'mine' | 'theirs' | 'both';
+
 /** Notiz im Papierkorb – mit Zeitpunkt des Löschens. */
 export type TrashedNote = Note & { trashedAt: number };
 
-export type NotePatch = Partial<Pick<Note, 'title' | 'content' | 'folder' | 'parentId' | 'tags' | 'starred' | 'template'>>;
+export type NotePatch = Partial<Pick<Note, 'title' | 'content' | 'folder' | 'parentId' | 'tags' | 'props' | 'starred' | 'template'>>;
 
 /** Farbton eines Tags; die konkreten Werte (hell/dunkel) stehen in tokens.css. */
 export type TagColor = 'teal' | 'blue' | 'green' | 'orange' | 'purple' | 'graphite' | 'red' | 'pink' | 'amber';
@@ -110,6 +166,28 @@ export interface StorageAdapter {
   /** Löscht eine Notiz aus dem Papierkorb endgültig. */
   purgeNote(id: string): Promise<void>;
 
+  /** Offene Sync-Konflikte (immer leer im Browser-Speicher). */
+  listConflicts(): Promise<NoteConflict[]>;
+  /** `mine`: Konfliktdatei verwerfen · `theirs`: ihre Fassung übernehmen · `both`: ihre Fassung als eigene Notiz behalten. */
+  resolveConflict(key: string, choice: ConflictChoice): Promise<void>;
+
+  /** Frühere Stände einer Notiz, neueste zuerst. */
+  listVersions(noteId: string): Promise<NoteVersion[]>;
+  /** Legt einen Stand ab; behält pro Notiz nur die `keep` neuesten. */
+  addVersion(version: Omit<NoteVersion, 'id'>, keep: number): Promise<void>;
+  /** Entfernt alle Stände einer Notiz (z. B. beim endgültigen Löschen). */
+  deleteVersions(noteId: string): Promise<void>;
+
+  /** Definitionen aller Eigenschaften, in Anzeigereihenfolge. */
+  listProperties(): Promise<PropertyDef[]>;
+  /** Ersetzt die Definitionen. Werte in Notizen bleiben (auch von entfernten Eigenschaften) unberührt. */
+  saveProperties(list: PropertyDef[]): Promise<void>;
+
+  /** Lernstände aller Karteikarten. */
+  listReviews(): Promise<CardReview[]>;
+  /** Fügt Stände hinzu bzw. ersetzt sie (nach `id`) und entfernt die unter `removeIds`. */
+  saveReviews(upserts: CardReview[], removeIds?: string[]): Promise<void>;
+
   listTags(): Promise<Tag[]>;
   createTag(name: string, color: TagColor): Promise<Tag>;
   updateTag(id: string, patch: TagPatch): Promise<Tag | undefined>;
@@ -159,6 +237,8 @@ export interface StorageDump {
   /** Fehlen in älteren Backups. */
   terms?: Term[];
   events?: CalendarEvent[];
+  properties?: PropertyDef[];
+  reviews?: CardReview[];
 }
 
 export interface MergeResult {

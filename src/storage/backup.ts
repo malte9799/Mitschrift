@@ -15,6 +15,8 @@ interface BackupFile {
   snippets: StorageDump['snippets'];
   terms?: StorageDump['terms'];
   events?: StorageDump['events'];
+  properties?: StorageDump['properties'];
+  reviews?: StorageDump['reviews'];
   files: { id: string; dataUrl: string; name?: string; mimeType?: string; size?: number }[];
 }
 
@@ -47,6 +49,8 @@ export async function downloadBackup() {
     snippets: dump.snippets,
     terms: dump.terms ?? [],
     events: dump.events ?? [],
+    properties: dump.properties ?? [],
+    reviews: dump.reviews ?? [],
     files: await Promise.all(
       dump.files.map(async (f) => ({ id: f.id, dataUrl: await blobToDataUrl(f.blob), name: f.name, mimeType: f.mimeType, size: f.size })),
     ),
@@ -121,6 +125,8 @@ export async function readBackup(file: File): Promise<{ dump: StorageDump; expor
       snippets: list(data.snippets),
       terms: list(data.terms),
       events: list(data.events),
+      properties: list(data.properties),
+      reviews: list(data.reviews),
       files: await Promise.all(
         list(data.files)
           .filter((f) => typeof f?.id === 'string' && typeof f.dataUrl === 'string')

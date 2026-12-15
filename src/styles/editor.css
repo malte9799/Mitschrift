@@ -633,3 +633,50 @@ body.is-dragging-blocks,body.is-dragging-blocks *{cursor:grabbing !important}
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal !important;
 }
 .c-side-note.is-comment.is-active .c-side-note-card{box-shadow:0 0 0 2px var(--tone),var(--shadow)}
+
+/* Versionsverlauf */
+.c-history{display:flex;flex-direction:column;width:min(920px,100%);height:min(640px,calc(100vh - 48px));border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.25);overflow:hidden;outline:none}
+.c-history-head{display:flex;align-items:baseline;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.c-history-head h2{margin:0;font-size:16px}
+.c-history-sub{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft);font-size:13.5px}
+.c-history-close{all:unset;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;cursor:pointer;color:var(--ink-soft);align-self:center}
+.c-history-close:hover{background:var(--hover)}
+.c-history-close svg{width:16px;height:16px}
+.c-history-body{flex:1;min-height:0;display:grid;grid-template-columns:240px 1fr}
+.c-history-list{list-style:none;margin:0;padding:8px;overflow:auto;border-right:1px solid var(--line)}
+.c-history-list button{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 10px;border-radius:9px;font-size:13.5px;cursor:pointer}
+.c-history-list button:hover{background:var(--hover)}
+.c-history-list button.active{background:color-mix(in srgb,var(--accent, var(--ink)) 12%,transparent)}
+.c-history-list button:focus-visible{outline:2px solid var(--accent, var(--ink));outline-offset:-2px}
+.c-history-list em{font-style:normal;font-size:12px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-history-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.c-history-bar{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.c-history-count{flex:1;font-size:13px;color:var(--ink-soft)}
+.c-history-view{flex:1;min-height:0;overflow:auto;padding:16px}
+.c-history-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:32px;text-align:center}
+.c-history-empty svg{width:28px;height:28px;color:var(--ink-soft)}
+.c-history-empty p{margin:0}
+.c-history-hint{max-width:420px;margin:0;font-size:13.5px;line-height:1.5;color:var(--ink-soft)}
+.c-diff{display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.5}
+.c-diff-row{display:grid;grid-template-columns:20px 1fr;gap:6px;padding:4px 8px;border-radius:8px}
+.c-diff-row p{margin:0;overflow-wrap:anywhere}
+.c-diff-row.add{background:color-mix(in srgb,var(--green, #2e9e5b) 14%,transparent)}
+.c-diff-row.del{background:color-mix(in srgb,var(--red, #d64545) 14%,transparent)}
+.c-diff-row.del p{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--red, #d64545) 60%,transparent)}
+.c-diff-row.same{color:var(--ink-soft)}
+.c-diff-gap{padding:2px 8px;font-size:12px;color:var(--ink-soft);text-align:center}
+@media (max-width:720px){.c-history-body{grid-template-columns:1fr;grid-template-rows:140px 1fr}.c-history-list{border-right:0;border-bottom:1px solid var(--line)}}
+
+/* Sync-Konflikte */
+.c-conflict-pill{position:fixed;right:18px;bottom:18px;z-index:1500;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;box-shadow:0 8px 24px rgba(0,0,0,.2);cursor:pointer}
+.c-conflict-pill:hover{background:var(--hover)}
+.c-conflict-pill svg{width:16px;height:16px;color:var(--amber)}
+.c-conflict-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:16px 20px;overflow:hidden}
+.c-conflict-body .c-history-view{padding:0}
+.c-conflict-meta{display:flex;gap:24px;margin:0;font-size:13.5px}
+.c-conflict-meta dt{color:var(--ink-soft)}
+.c-conflict-meta dd{margin:0}
+.c-conflict-title{margin:0;font-size:13.5px}
+.c-conflict-actions{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
+.c-conflict-spacer{flex:1}
+.c-conflict code{font-size:12px}

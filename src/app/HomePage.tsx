@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { noteText } from './noteText';
+import { useSearch } from '@/search/useSearch';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Icon, type IconName } from '@/ui/Icon';
@@ -135,6 +136,7 @@ export function HomePage() {
   const [seeded, setSeeded] = useState(false);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [query, setQuery] = useState('');
+  const search = useSearch(query);
   const [menu, setMenu] = useState<{ kind: 'group' | 'sort'; anchor: HTMLElement } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -165,17 +167,9 @@ export function HomePage() {
     prefs.sort === 'created' ? n.createdAt : prefs.sort === 'viewed' ? viewed[n.id] : n.updatedAt;
 
   const sorted = useMemo(() => {
-    const q = query.trim().toLowerCase();
     let list = notes ?? [];
     if (activeTag) list = list.filter((n) => n.tags.includes(activeTag));
-    if (q) {
-      list = list.filter(
-        (n) =>
-          n.title.toLowerCase().includes(q) ||
-          noteText(n).toLowerCase().includes(q) ||
-          n.tags.some((id) => tagById.get(id)?.name.toLowerCase().includes(q)),
-      );
-    }
+    if (!search.empty) list = list.filter(search.test);
     const dir = prefs.asc ? 1 : -1;
     return [...list].sort((a, b) => {
       if (prefs.sort === 'name') return dir * collator.compare(title(a), title(b));
@@ -188,7 +182,7 @@ export function HomePage() {
       return dir * (da - db);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dateOf hängt nur an prefs.sort/viewed
-  }, [notes, query, activeTag, tagById, prefs.sort, prefs.asc, viewed]);
+  }, [notes, search, activeTag, tagById, prefs.sort, prefs.asc, viewed]);
 
   const sections = useMemo<Section[]>(() => {
     if (prefs.group === 'none') return [{ key: 'all', label: '', notes: sorted }];
@@ -399,7 +393,7 @@ export function HomePage() {
         <div className="lib-toolbar">
           <label className="lib-search">
             <Icon name="search" />
-            <input value={query} aria-label="Notizen durchsuchen" placeholder="Notizen durchsuchen" onChange={(e) => setQuery(e.target.value)} />
+            <input value={query} aria-label="Notizen durchsuchen" placeholder="Notizen durchsuchen – auch tag:, hat:, status: …" onChange={(e) => setQuery(e.target.value)} />
             {query && (
               <button type="button" aria-label="Suche leeren" onClick={() => setQuery('')}>
                 <Icon name="x" />

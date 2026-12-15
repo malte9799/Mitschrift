@@ -11,6 +11,7 @@ import { CommandPalette } from './CommandPalette';
 import { installWheelZoom } from './docZoom';
 import { NAVIGATE_EVENT } from './noteLinks';
 import { importLibraryFromHash } from '@/blocks/whiteboard/library';
+import { ConflictHost } from './ConflictHost';
 import { onExternalChange, onStorageError } from '@/storage/changes';
 import { notifyNotesChanged } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
@@ -114,6 +115,7 @@ export function AppLayout() {
       <TermDialogHost />
       <EventDialogHost />
       <CommandPalette />
+      <ConflictHost />
       <DialogHost />
     </div>
   );

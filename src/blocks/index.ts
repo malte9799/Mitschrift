@@ -7,6 +7,7 @@ import { MermaidNode } from './mermaid/MermaidNode';
 import { WhiteboardNode } from './whiteboard/WhiteboardNode';
 import { CollectionNode } from './collection/CollectionNode';
 import { LinkedCollectionNode } from './collection/LinkedCollectionNode';
+import { NoteCollectionNode } from './noteCollection/NoteCollectionNode';
 import { tableExtensions } from './table/tableExtensions';
 import { PlotNode } from './plot/PlotNode';
 import { TimelineNode } from './timeline/TimelineNode';
@@ -27,6 +28,7 @@ export const learnExtensions = [
   WhiteboardNode,
   CollectionNode,
   LinkedCollectionNode,
+  NoteCollectionNode,
   PlotNode,
   TimelineNode,
   GlossaryListNode,

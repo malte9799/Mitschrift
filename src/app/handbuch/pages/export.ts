@@ -1,9 +1,9 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, h3, important, kbd, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, h2, h3, important, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'export',
-  title: 'Export, Drucken & Backup',
+  title: 'Export, Import & Backup',
   parent: 'main',
   order: 110,
   section: 'Daten & Einstellungen',
@@ -46,6 +46,36 @@ const page: HandbuchPage = {
       p('Beim Einspielen geht nichts verloren: Vorhandene Notizen bleiben erhalten, neue kommen dazu, und wenn eine Notiz in beiden Fassungen existiert, gewinnt die neuere. Am Ende meldet Mitschrift, wie viele Notizen neu, aktualisiert oder unverändert sind.'),
       tip('Mit einem Backup ziehst du auch auf einen neuen Computer oder in einen anderen Browser um: Backup sichern, auf dem neuen Gerät Mitschrift öffnen, Backup einspielen.'),
       important('Mitschrift speichert alles lokal auf deinem Gerät, nicht in einer Cloud. Mach deshalb regelmäßig ein Backup – zum Beispiel einmal pro Woche oder vor jeder Klausurphase. Warum das wichtig ist, erklärt ', noteLink('speicher', 'Speicherort & Datensicherheit'), '.'),
+
+      h2('Importieren'),
+      p('Kommst du von Obsidian, Notion oder einer anderen Markdown-App, holst du deine Notizen mit ', b('Ablage → Importieren'), ' herüber:'),
+      ul(
+        [b('Markdown-Dateien …'), ' – eine oder mehrere ', b('.md'), '-Dateien (und Bilder dazu) auswählen.'],
+        [b('Ordner (Obsidian, Notion) …'), ' – einen ganzen Ordner wählen, zum Beispiel deinen Obsidian-Vault. Bei Notion exportierst du als „Markdown & CSV“, entpackst die ZIP-Datei und wählst den Ordner.'],
+      ),
+      table(
+        ['Im Original', 'In Mitschrift'],
+        [['Frontmatter (Titel, ', b('tags'), ', Datum)'], 'Titel, Tags und Erstelldatum der Notiz'],
+        ['Weitere Frontmatter-Schlüssel (status, punkte …)', 'Eigenschaften mit passendem Typ (Zahl, Datum, Checkbox, Mehrfachauswahl …)'],
+        [[b('#tag'), ' im Text'], 'Tag der Notiz'],
+        ['[[Verweis]], [[Notiz|Anzeigetext]]', 'Link auf die importierte Notiz (ohne Ziel bleibt nur der Text)'],
+        ['![[bild.png]] und ![](bild.png)', 'Bild in der Notiz'],
+        ['> [!tip] Titel (Hinweis-Kasten)', 'Hinweis-Kasten; die Typen werden den fünf Varianten zugeordnet'],
+        ['Ordner mit gleichnamiger Notiz (Notion)', 'Unterseiten'],
+        ['Andere Ordner', 'Ein Tag mit dem Ordnernamen'],
+        ['Checklisten, Tabellen, Code, Formeln, Fußnoten', 'Bleiben als eigene Blöcke erhalten'],
+      ),
+      tip('Importiere in einem Rutsch, damit sich die Verweise zwischen den Notizen finden. Ein zweiter Import derselben Dateien legt Kopien an – nichts wird überschrieben.'),
+
+      h2('Versionsverlauf'),
+      p('Mitschrift merkt sich frühere Stände jeder Notiz. Gesichert wird der Stand ', b('vor'), ' dem Weiterschreiben – nach einer Pause von zehn Minuten und bei langen Sitzungen alle 30 Minuten. Pro Notiz bleiben die letzten 80 Stände erhalten.'),
+      ol(
+        ['Öffne die Notiz und wähle ', b('Ablage → Versionsverlauf …'), ' (oder in der rechten Leiste ', b('Info → Versionsverlauf'), ').'],
+        'Links wählst du einen Stand. ',
+        ['Unter ', b('Änderungen'), ' siehst du, was seitdem hinzukam (grün) und was wegfiel (rot). ', b('Vorschau'), ' zeigt den alten Stand als Seite.'],
+        ['Mit ', b('Wiederherstellen'), ' wird er zur aktuellen Fassung. Die bisherige Fassung landet vorher selbst im Verlauf – du kannst also immer zurück.'],
+      ),
+      note('Der Verlauf liegt im selben Speicher wie die Notizen: im Browser-Speicher oder – bei Ordner-Speicher – in ', b('.mitschrift/verlauf/'), '. Er steckt nicht im Backup und verschwindet, wenn eine Notiz endgültig gelöscht wird.'),
 
       h2('Vorlagen weitergeben'),
       ul(

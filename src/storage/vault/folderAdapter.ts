@@ -1,5 +1,5 @@
-import type { CalendarEvent, Note, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
-import { emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
+import type { CalendarEvent, CardReview, Note, NoteConflict, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
+import { emitConflictsChanged, emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
 import { buildMirror } from './mirror';
 import type { VaultFs } from './fs';
 
@@ -26,6 +26,8 @@ const MIRROR_EXT = '.md';
 const META_DIR = '.mitschrift';
 const FILES_DIR = 'Anhänge';
 const NOTES_DIR = `${META_DIR}/notizen`;
+const VERSIONS_DIR = `${META_DIR}/verlauf`;
+const versionsPath = (noteId: string) => `${VERSIONS_DIR}/${noteId.replace(/[^\w-]/g, '_')}.json`;
 const notePath = (stem: string) => `${NOTES_DIR}/${stem}${NOTE_EXT}`;
 
 const META = {
@@ -35,6 +37,8 @@ const META = {
   events: 'termine.json',
   files: 'anhaenge.json',
   trash: 'papierkorb.json',
+  properties: 'eigenschaften.json',
+  reviews: 'lernstand.json',
 } as const;
 type MetaKey = keyof typeof META;
 
@@ -43,6 +47,14 @@ interface NoteFile extends Omit<Note, 'content'> {
   format: 'mitschrift-note';
   version: 1;
   content: unknown;
+}
+
+/** Eine Notiz-Datei beim Einlesen; `text` fehlt, wenn sie unverändert war und nicht neu gelesen wurde. */
+interface Candidate {
+  stem: string;
+  path: string;
+  note: Note;
+  text: string | undefined;
 }
 
 interface FileEntry {
@@ -104,6 +116,7 @@ function fromNoteFile(data: unknown): Note | null {
     tags: Array.isArray(d.tags) ? d.tags.filter((t): t is string => typeof t === 'string') : [],
     starred: !!d.starred,
     ...(d.template ? { template: true } : {}),
+    ...(d.props && typeof d.props === 'object' && !Array.isArray(d.props) ? { props: d.props } : {}),
     createdAt: typeof d.createdAt === 'number' ? d.createdAt : now,
     updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : now,
   };
@@ -129,6 +142,10 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   let terms: Term[] = [];
   let events: CalendarEvent[] = [];
   let files: FileEntry[] = [];
+  let properties: PropertyDef[] = [];
+  let reviews: CardReview[] = [];
+  /** Abweichende Fassungen derselben Notiz (Sync-Konflikte), nach Dateiname. */
+  let conflicts = new Map<string, NoteConflict>();
   /** Gelöschte Notizen (samt Inhalt) – liegen in `.mitschrift/papierkorb.json`, nicht mehr als eigene Datei im Ordner. */
   let trash: TrashedNote[] = [];
   /** Alle Dateinamen im Wurzelordner (klein geschrieben – macOS unterscheidet nicht). */
@@ -268,7 +285,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         const note = notes.get(id);
         const stem = stems.get(id);
         if (!note || !stem) return;
-        buildMirror(note, { tags, files, sourceName: notePath(stem) })
+        buildMirror(note, { tags, files, properties, sourceName: notePath(stem) })
           .then((md) => (stems.get(id) === stem && texts.get(stem + MIRROR_EXT) !== md ? write(stem + MIRROR_EXT, md) : undefined))
           .catch((err) => console.warn('Mitschrift: Markdown-Spiegel fehlgeschlagen', err));
       }, delay),
@@ -283,7 +300,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   // ---------- Metadaten (.mitschrift/*.json) ----------
   const metaPath = (key: MetaKey) => `${META_DIR}/${META[key]}`;
   function saveMeta(key: MetaKey) {
-    const data = { tags, snippets, terms, events, files, trash }[key];
+    const data = { tags, snippets, terms, events, files, trash, properties, reviews }[key];
     return write(metaPath(key), json(data));
   }
 
@@ -311,8 +328,29 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     else if (key === 'terms') terms = data as Term[];
     else if (key === 'events') events = data as CalendarEvent[];
     else if (key === 'trash') trash = data as TrashedNote[];
+    else if (key === 'properties') properties = data as PropertyDef[];
+    else if (key === 'reviews') reviews = data as CardReview[];
     else files = data as FileEntry[];
     return true;
+  }
+
+  // ---------- Versionsverlauf (.mitschrift/verlauf/<id>.json) ----------
+  /** Notiz-ID → Stände, neueste zuerst; wird je Notiz beim ersten Zugriff gelesen. */
+  const versions = new Map<string, NoteVersion[]>();
+  async function loadVersions(noteId: string): Promise<NoteVersion[]> {
+    const cached = versions.get(noteId);
+    if (cached) return cached;
+    let list: NoteVersion[] = [];
+    try {
+      const f = await fs.read(versionsPath(noteId));
+      const data: unknown = f ? JSON.parse(await f.blob.text()) : [];
+      if (Array.isArray(data)) list = (data as NoteVersion[]).filter((v) => v && typeof v.at === 'number' && typeof v.content === 'string');
+    } catch {
+      console.warn(`Mitschrift: Verlauf von ${noteId} ist nicht lesbar – wird neu begonnen.`);
+    }
+    list.sort((a, b) => b.at - a.at);
+    versions.set(noteId, list);
+    return list;
   }
 
   // ---------- Einlesen / Abgleich ----------
@@ -353,6 +391,10 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     for (const name of legacy) await moveLegacyNote(name);
 
     const inNotesDir = new Set<string>();
+    /** Alle Dateien je Notiz-ID – normalerweise eine, bei Sync-Konflikten („… (conflicted copy)“) mehrere. */
+    const candidates = new Map<string, Candidate[]>();
+    const addCandidate = (c: Candidate) => candidates.set(c.note.id, [...(candidates.get(c.note.id) ?? []), c]);
+
     for (const entry of await fs.list(NOTES_DIR)) {
       if (entry.kind !== 'file') continue;
       inNotesDir.add(entry.name.toLowerCase());
@@ -367,8 +409,14 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         continue;
       }
       if (modified === undefined) continue;
-      if (!initial && knownId && stamps.get(path) === modified) {
-        seen.set(knownId, stem);
+      // Unverändert seit dem letzten Lesen: den bekannten Stand übernehmen, ohne die Datei zu öffnen.
+      const unchanged = !initial && stamps.get(path) === modified;
+      if (unchanged && knownId && notes.has(knownId)) {
+        addCandidate({ stem, path, note: notes.get(knownId)!, text: texts.get(path) });
+        continue;
+      }
+      if (unchanged && conflicts.has(stem)) {
+        addCandidate({ stem, path, note: conflicts.get(stem)!.theirs, text: texts.get(path) });
         continue;
       }
       let file: { blob: Blob; lastModified: number } | undefined;
@@ -380,8 +428,8 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if (!file) continue;
       const text = await file.blob.text();
       stamps.set(path, file.lastModified);
-      if (!initial && knownId && texts.get(path) === text) {
-        seen.set(knownId, stem);
+      if (!initial && knownId && texts.get(path) === text && notes.has(knownId)) {
+        addCandidate({ stem, path, note: notes.get(knownId)!, text });
         continue;
       }
       let note: Note | null = null;
@@ -390,23 +438,41 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       } catch {
         // Gerade halb geschrieben oder von Hand kaputt editiert – beim nächsten Durchlauf nochmal.
         stamps.delete(path);
-        if (knownId) seen.set(knownId, stem);
+        if (knownId && notes.has(knownId)) addCandidate({ stem, path, note: notes.get(knownId)!, text: texts.get(path) });
         continue;
       }
       if (!note) continue;
-      const other = seen.get(note.id);
-      // Dieselbe ID zweimal (kopierte Datei): die Datei behalten, unter der die Notiz bisher lag.
-      if (other && stems.get(note.id) !== stem) continue;
-      texts.set(path, text);
-      seen.set(note.id, stem);
-      const prev = notes.get(note.id);
-      if (!prev || JSON.stringify(prev) !== JSON.stringify(note) || stems.get(note.id) !== stem) {
-        notes.set(note.id, note);
-        stems.set(note.id, stem);
-        change.notes.push(note.id);
-        if (!initial) scheduleMirror(note.id);
+      addCandidate({ stem, path, note, text });
+    }
+
+    const nextConflicts = new Map<string, NoteConflict>();
+    for (const [id, list] of candidates) {
+      // Hauptdatei: die bisherige, sonst (erstes Einlesen, Umbenennung von außen) die jüngste Fassung.
+      const known = stems.get(id);
+      const ranked = [...list].sort((x, y) => y.note.updatedAt - x.note.updatedAt || x.stem.length - y.stem.length);
+      const primary = (!initial && list.find((c) => c.stem === known)) || ranked[0];
+      if (primary.text !== undefined) texts.set(primary.path, primary.text);
+      seen.set(id, primary.stem);
+      const prev = notes.get(id);
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(primary.note) || known !== primary.stem) {
+        notes.set(id, primary.note);
+        stems.set(id, primary.stem);
+        change.notes.push(id);
+        if (!initial) scheduleMirror(id);
+      }
+      // Weitere Dateien mit derselben ID: gleiche Fassung ist nur eine Kopie, abweichende ist ein Konflikt.
+      for (const other of list) {
+        if (other === primary) continue;
+        if (other.text !== undefined) texts.set(other.path, other.text);
+        if (JSON.stringify(other.note) === JSON.stringify(primary.note)) continue;
+        nextConflicts.set(other.stem, { key: other.stem, noteId: id, theirs: other.note, file: `${other.stem}${NOTE_EXT}` });
       }
     }
+    const conflictsChanged =
+      nextConflicts.size !== conflicts.size ||
+      [...nextConflicts].some(([k, v]) => JSON.stringify(conflicts.get(k)?.theirs) !== JSON.stringify(v.theirs));
+    conflicts = nextConflicts;
+    if (conflictsChanged && !initial) emitConflictsChanged();
 
     // Von außen gelöscht: aus dem Bestand nehmen (der Spiegel gehört uns und darf mit).
     for (const id of [...notes.keys()]) {
@@ -432,7 +498,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if ((await loadMeta(key, initial)) && key !== 'files' && key !== 'trash') change[key] = true;
     }
 
-    const any = change.notes.length || change.tags || change.snippets || change.terms || change.events;
+    const any = change.notes.length || change.tags || change.snippets || change.terms || change.events || change.properties || change.reviews;
     return any ? change : null;
   }
 
@@ -622,6 +688,67 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       await saveMeta('trash');
     },
 
+    async listProperties() {
+      return [...properties];
+    },
+
+    async saveProperties(list) {
+      properties = [...list];
+      await saveMeta('properties');
+    },
+
+    async listReviews() {
+      return [...reviews];
+    },
+
+    async saveReviews(upserts, removeIds = []) {
+      const gone = new Set(removeIds);
+      const byId = new Map(reviews.filter((r) => !gone.has(r.id)).map((r) => [r.id, r]));
+      for (const r of upserts) byId.set(r.id, r);
+      reviews = [...byId.values()];
+      await saveMeta('reviews');
+    },
+
+    async listConflicts() {
+      return [...conflicts.values()];
+    },
+
+    async resolveConflict(key, choice) {
+      const c = conflicts.get(key);
+      if (!c) return;
+      const changed: string[] = [];
+      if (choice === 'theirs') {
+        notes.set(c.noteId, c.theirs);
+        changed.push(c.noteId);
+        await persistNote(c.theirs);
+      } else if (choice === 'both') {
+        const copy: Note = { ...c.theirs, id: crypto.randomUUID(), title: `${c.theirs.title.trim() || 'Ohne Titel'} (Konflikt)` };
+        notes.set(copy.id, copy);
+        changed.push(copy.id);
+        await persistNote(copy);
+      }
+      conflicts.delete(key);
+      await remove(notePath(key));
+      emitConflictsChanged();
+      if (changed.length) emitExternalChange({ notes: changed, tags: false, snippets: false, terms: false, events: false });
+    },
+
+    async listVersions(noteId) {
+      return [...(await loadVersions(noteId))];
+    },
+
+    async addVersion(version, keep) {
+      const list = await loadVersions(version.noteId);
+      const next = [{ ...version, id: crypto.randomUUID() }, ...list].sort((a, b) => b.at - a.at).slice(0, keep);
+      versions.set(version.noteId, next);
+      await write(versionsPath(version.noteId), json(next));
+    },
+
+    async deleteVersions(noteId) {
+      versions.delete(noteId);
+      await remove(versionsPath(noteId));
+    },
+
     async listTags() {
       return [...tags].sort((a, b) => a.createdAt - b.createdAt);
     },
@@ -779,6 +906,8 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         snippets: [...snippets],
         terms: [...terms],
         events: [...events],
+        properties: [...properties],
+        reviews: [...reviews],
         files: stored,
       };
     },
@@ -803,6 +932,26 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if (newTags.length) {
         tags = [...tags, ...newTags];
         jobs.push(saveMeta('tags'));
+      }
+      const newProps = missing(properties, dump.properties);
+      if (newProps.length) {
+        properties = [...properties, ...newProps];
+        jobs.push(saveMeta('properties'));
+      }
+      if (dump.reviews?.length) {
+        const byId = new Map(reviews.map((r) => [r.id, r]));
+        let changed = false;
+        for (const r of dump.reviews) {
+          const prev = byId.get(r.id);
+          if (!prev || prev.last < r.last) {
+            byId.set(r.id, r);
+            changed = true;
+          }
+        }
+        if (changed) {
+          reviews = [...byId.values()];
+          jobs.push(saveMeta('reviews'));
+        }
       }
       const newSnippets = missing(snippets, dump.snippets);
       if (newSnippets.length) {

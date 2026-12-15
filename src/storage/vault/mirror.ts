@@ -1,5 +1,6 @@
 import { toMarkdown } from '@/export/text';
-import type { Note, Tag } from '../types';
+import { cellText } from '@/blocks/collection/model';
+import type { Note, PropertyDef, Tag } from '../types';
 
 /**
  * Lesbarer Markdown-Spiegel einer Notiz: Frontmatter + Inhalt über den vorhandenen Markdown-Export.
@@ -8,7 +9,7 @@ import type { Note, Tag } from '../types';
  */
 export async function buildMirror(
   note: Note,
-  ctx: { tags: Tag[]; files: { id: string; path: string }[]; sourceName: string },
+  ctx: { tags: Tag[]; files: { id: string; path: string }[]; properties?: PropertyDef[]; sourceName: string },
 ): Promise<string> {
   const doc = note.content ? JSON.parse(note.content) : { type: 'doc', content: [] };
   const tagNames = note.tags.map((id) => ctx.tags.find((t) => t.id === id)?.name).filter((n): n is string => !!n);
@@ -17,6 +18,20 @@ export async function buildMirror(
   const body = toMarkdown({ title: note.title, tags: tagNames, doc, assets: { images, mermaid: new Map(), math: new Map() } });
 
   const q = (s: string) => JSON.stringify(s); // JSON-Strings sind gültiges YAML
+  // Eigenschaften unter ihrem Namen – so lesen Obsidian & Co. sie als Frontmatter.
+  const reserved = new Set(['title', 'mitschrift-id', 'tags', 'created', 'updated', 'parent', 'source']);
+  const propLines: string[] = [];
+  for (const def of ctx.properties ?? []) {
+    const value = note.props?.[def.id];
+    if (value === undefined || value === null || value === '' || def.type === 'formula' || def.type === 'rollup' || def.type === 'relation') continue;
+    const key = def.name.trim().replace(/[:#\n]+/g, ' ').trim();
+    if (!key || reserved.has(key.toLowerCase())) continue;
+    const text = cellText(def, value);
+    if (!text && typeof value !== 'boolean') continue;
+    const yaml = Array.isArray(value) ? `[${text.split(', ').map(q).join(', ')}]` : typeof value === 'number' ? String(value) : typeof value === 'boolean' ? String(value) : def.type === 'date' ? text : q(text);
+    propLines.push(`${q(key)}: ${yaml}`);
+  }
+
   const front = [
     '---',
     `title: ${q(note.title)}`,
@@ -25,6 +40,7 @@ export async function buildMirror(
     `created: ${new Date(note.createdAt).toISOString()}`,
     `updated: ${new Date(note.updatedAt).toISOString()}`,
     ...(note.parentId ? [`parent: ${q(note.parentId)}`] : []),
+    ...propLines,
     `source: ${q(ctx.sourceName)}`,
     '---',
     '',
