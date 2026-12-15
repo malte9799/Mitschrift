@@ -7,6 +7,7 @@ import { setHighlight, useHighlight } from '@/glossary/store';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
 import { folderSupported, useVaultState } from '@/storage/vault';
+import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
 import { version as APP_VERSION } from '../../package.json';
@@ -233,7 +234,7 @@ function useEntries(actions: SettingsActions): Entry[] {
       section: 'storage',
       group: 'Speicherort',
       title: 'Speicherort',
-      hint: vault.kind === 'folder' ? `Ordner „${vault.name}“ – jede Notiz liegt dort als Datei.` : 'Browser-Speicher',
+      hint: vault.kind === 'folder' ? `Ordner „${vault.name}“ – jede Notiz liegt dort als Datei.` : builtinStorageName,
       keywords: 'ordner vault dateien',
       control: (
         <span className="mb-settings-btns">
@@ -248,7 +249,8 @@ function useEntries(actions: SettingsActions): Entry[] {
         </span>
       ),
     },
-    ...(status
+    // In der App liegt der eingebaute Speicher im App-Ordner – dort löscht niemand bei Platzmangel.
+    ...(status && !isTauri
       ? [
           {
             section: 'storage' as const,

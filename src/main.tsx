@@ -12,6 +12,7 @@ import { GlossaryPage } from './app/GlossaryPage';
 import { CalendarPage } from './app/CalendarPage';
 import { requestPersistence } from './storage/persist';
 import { initPwaUpdates } from './app/pwaUpdate';
+import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
 import { VaultGate } from './app/VaultGate';
 import { ErrorPage } from './app/ErrorPage';
@@ -34,7 +35,8 @@ import './styles/tools.css';
 import './styles/images.css';
 
 void requestPersistence();
-if (import.meta.env.PROD) initPwaUpdates();
+// In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
+if (import.meta.env.PROD && !isTauri) initPwaUpdates();
 
 const router = createBrowserRouter(
   [
