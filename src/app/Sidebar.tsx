@@ -438,7 +438,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 <Icon name="star" />
               </button>
             ) : (
-              <kbd>{formatShortcut('⌘F')}</kbd>
+              <kbd className="desk-only">{formatShortcut('⌘F')}</kbd>
             )}
           </label>
 

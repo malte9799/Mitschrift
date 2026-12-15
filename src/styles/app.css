@@ -957,3 +957,37 @@ button.tag-main{cursor:pointer}
 .files-meta em { color: var(--ink-faint); }
 .files-actions { display: flex; gap: 2px; flex: none; }
 .files-item.is-open .b-attach-preview { border-top: 1px solid var(--line); }
+
+/* ---------- Handy ---------- */
+.mobile-only { display: none; }
+@media (max-width: 760px) {
+  :root { --menubar-h: 44px; }
+  .desk-only { display: none !important; }
+  .mobile-only { display: inline-flex; }
+  /* Große Tippflächen: mindestens 40 px, Menüeinträge 44 px hoch. */
+  .icon-btn { width: 40px; height: 40px; }
+  .mb { padding-top: env(safe-area-inset-top, 0px); }
+  .mb-title { height: 34px; padding: 0 11px; font-size: 15px; }
+  .mb-item { height: 44px; font-size: 15.5px; }
+  .mb-menu { max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--menubar-h) - 16px); overflow-y: auto; }
+  .note-bar { height: 52px; padding: 0 6px; grid-template-columns: auto 1fr auto; gap: 4px; }
+  .note-bar .mode-switch { justify-self: center; }
+  /* Die Seite bleibt so breit wie der Bildschirm – nichts darf sie nach rechts weiten. */
+  .note-screen { overflow-x: hidden; }
+  .note-page, .c-editor-body, .ProseMirror { min-width: 0; max-width: 100%; }
+  .note-page { padding: 16px 14px 40vh; }
+  .note-title { font-size: 28px; }
+
+  /* Block-Leiste: Blatt von unten mit Fertig-Knopf statt fester Spalte am Rand. */
+  .note-panel.is-sheet { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(72dvh, 600px); z-index: 80; display: flex; flex-direction: column; border-radius: 18px 18px 0 0; overflow: hidden; background: var(--paper); box-shadow: 0 -8px 32px rgba(0,0,0,.35); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .note-panel.is-sheet .c-editor-sidebar { flex: 1; min-height: 0; width: auto; height: auto; border-left: 0; }
+  .sheet-backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(0,0,0,.4); }
+  .sheet-head { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .sheet-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); }
+  .sheet-done { position: absolute; right: 6px; top: 4px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+}
+@supports (height: 100dvh) {
+  .note-screen { height: calc(100dvh - var(--menubar-h)); }
+  .note-workspace { height: calc(100dvh - var(--menubar-h)); }
+  .app-main { min-height: calc(100dvh - var(--menubar-h)); }
+}
