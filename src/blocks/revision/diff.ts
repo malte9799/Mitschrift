@@ -77,10 +77,26 @@ type Step = { op: Op; text: string };
 /** Gleiche Schritte in Folge zusammenfassen. */
 function mergeSteps(steps: Step[]): Step[] {
   const out: Step[] = [];
-  for (const s of steps) {
+  const push = (s: Step) => {
     const last = out[out.length - 1];
     if (last && last.op === s.op) last.text += s.text;
     else out.push({ ...s });
+  };
+  for (let i = 0; i < steps.length; ) {
+    if (steps[i].op === 'same') {
+      push(steps[i++]);
+      continue;
+    }
+    // Ersetzung: erst das Entfernte, dann das Neue (wie im Git-Diff), nicht je nach Zufall kreuz und quer.
+    let del = '';
+    let add = '';
+    while (i < steps.length && steps[i].op !== 'same') {
+      if (steps[i].op === 'del') del += steps[i].text;
+      else add += steps[i].text;
+      i++;
+    }
+    if (del) push({ op: 'del', text: del });
+    if (add) push({ op: 'add', text: add });
   }
   return out;
 }
