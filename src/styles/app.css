@@ -627,7 +627,7 @@ button.tag-main{cursor:pointer}
   height:52px;padding:0 24px;background:color-mix(in srgb,var(--paper) 82%,transparent);
   backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);
 }
-.handbuch-bar .note-crumbs{flex:1;min-width:0}
+.handbuch-bar .note-crumbs{flex:1;min-width:0;margin:0}
 .handbuch-page{max-width:var(--page-w);margin:0 auto;padding:16px 24px 30vh}
 @media (max-width:640px){.handbuch-page{padding:16px 16px 30vh}}
 .handbuch-title{margin-bottom:24px}
