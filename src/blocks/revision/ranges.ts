@@ -30,5 +30,22 @@ export function lockRuns(doc: PMNode, selection: Selection, positions?: number[]
     }
     pos += node.nodeSize;
   }
-  return runs;
+  return runs.flatMap((run) => trimEmpty(doc, run));
+}
+
+const isEmptyParagraph = (n: PMNode) => n.type.name === 'paragraph' && n.childCount === 0;
+
+/** Leere Absätze am Anfang und Ende eines Abschnitts (z. B. die Schlusszeile der Notiz) bleiben ungesperrt. */
+function trimEmpty(doc: PMNode, run: LockRun): LockRun[] {
+  const nodes: { node: PMNode; pos: number }[] = [];
+  doc.forEach((node, pos) => {
+    if (pos >= run.from && pos < run.to) nodes.push({ node, pos });
+  });
+  let a = 0;
+  let b = nodes.length;
+  while (a < b && isEmptyParagraph(nodes[a].node)) a++;
+  while (b > a && isEmptyParagraph(nodes[b - 1].node)) b--;
+  if (a >= b) return [];
+  const last = nodes[b - 1];
+  return [{ from: nodes[a].pos, to: last.pos + last.node.nodeSize, count: b - a }];
 }
