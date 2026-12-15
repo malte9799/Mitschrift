@@ -28,7 +28,7 @@ function fold(lines: DiffLine[]): Row[] {
 
 export function RevisionView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   const bar = useBlockBar(editor, getPos);
-  const [view, setView] = useState<'edit' | 'diff'>('edit');
+  const [view, setView] = useState<'edit' | 'mark' | 'diff'>('edit');
 
   const baseNodes = useMemo(() => {
     try {
@@ -95,8 +95,11 @@ export function RevisionView({ node, editor, getPos, updateAttributes }: NodeVie
           <button type="button" role="tab" aria-selected={view === 'edit'} className={view === 'edit' ? 'is-active' : ''} onClick={() => setView('edit')}>
             Bearbeiten
           </button>
+          <button type="button" role="tab" aria-selected={view === 'mark'} className={view === 'mark' ? 'is-active' : ''} onClick={() => setView('mark')}>
+            Markiert
+          </button>
           <button type="button" role="tab" aria-selected={view === 'diff'} className={view === 'diff' ? 'is-active' : ''} onClick={() => setView('diff')}>
-            Änderungen
+            Diff
           </button>
         </span>
       </div>

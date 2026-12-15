@@ -5,9 +5,7 @@ export function linesOf(nodes: PMNode[]): string[] {
   const out: string[] = [];
   const walk = (n: PMNode) => {
     if (n.isTextblock) out.push(n.textContent);
-    else if (n.isLeaf) {
-      if (n.isAtom && n.textContent) out.push(n.textContent);
-    } else n.forEach(walk);
+    else if (!n.isLeaf) n.forEach(walk);
   };
   nodes.forEach(walk);
   return out;
@@ -68,9 +66,18 @@ export interface DiffLine {
   oldNo?: number;
   newNo?: number;
   pieces: Piece[];
+  /** Bei wortweise verglichenen Zeilen: Nummer der Partnerzeile auf der anderen Seite. */
+  pair?: number;
 }
 
 const tokens = (s: string) => s.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
+
+/** Wortweiser Vergleich als Schrittfolge (gleich / neu / entfernt) in Lesereihenfolge. */
+export function wordSteps(oldText: string, newText: string): { op: Op; text: string }[] {
+  const a = tokens(oldText);
+  const b = tokens(newText);
+  return lcsDiff(a, b, (x, y) => x === y).map((st) => ({ op: st.op, text: st.op === 'add' ? b[st.b!] : a[st.a!] }));
+}
 
 /** Wortweiser Vergleich zweier Zeilen: Teile mit `changed` sind neu bzw. entfernt. */
 function wordDiff(oldText: string, newText: string): { del: Piece[]; add: Piece[] } {
@@ -134,8 +141,8 @@ export function diffLines(oldLines: string[], newLines: string[]): DiffLine[] {
           addPieces = w.add;
         }
       }
-      delLines.push({ op: 'del', oldNo: dels[k] + 1, pieces });
-      if (partner !== undefined) addLines[k] = { op: 'add', newNo: partner + 1, pieces: addPieces ?? [{ text: newLines[partner], changed: true }] };
+      delLines.push({ op: 'del', oldNo: dels[k] + 1, pieces, pair: addPieces ? partner! + 1 : undefined });
+      if (partner !== undefined) addLines[k] = { op: 'add', newNo: partner + 1, pieces: addPieces ?? [{ text: newLines[partner], changed: true }], pair: addPieces ? dels[k] + 1 : undefined };
     }
     for (let k = pairs; k < adds.length; k++) addLines[k] = { op: 'add', newNo: adds[k] + 1, pieces: [{ text: newLines[adds[k]], changed: true }] };
     out.push(...delLines, ...addLines);

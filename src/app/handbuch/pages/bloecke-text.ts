@@ -33,7 +33,7 @@ const page: HandbuchPage = {
 
       h2('Korrektur (Text festhalten und überarbeiten)'),
       p('Du willst einen Text überarbeiten, aber sehen, was sich geändert hat? Markiere ihn und wähle ', b('/korrektur'), ' – Mitschrift hält die aktuelle Fassung fest. Danach schreibst du ganz normal im Block weiter.'),
-      p('Oben im Block wechselst du zwischen ', b('Bearbeiten'), ' und ', b('Änderungen'), '. Die Ansicht „Änderungen“ funktioniert wie ein Git-Diff: entfernte Zeilen stehen rot mit −, neue grün mit +, geänderte Wörter sind zusätzlich hervorgehoben. Die Zahlen neben dem Titel zeigen, wie viele Zeilen sich geändert haben.'),
+      p('Oben im Block wählst du die Ansicht: ', b('Bearbeiten'), ' zeigt den reinen Text. ', b('Markiert'), ' sieht genauso aus und bleibt bearbeitbar, hebt aber alles Geänderte hervor – neue Wörter grün unterlegt, entfernte rot durchgestrichen. ', b('Diff'), ' funktioniert wie ein Git-Diff: entfernte Zeilen stehen rot mit −, neue grün mit +, geänderte Wörter sind zusätzlich hervorgehoben. Die Zahlen neben dem Titel zeigen, wie viele Zeilen sich geändert haben.'),
       p('In der Leiste des Blocks: ', b('Übernehmen'), ' beendet den Vergleich und lässt den Text stehen, ', b('Neu festhalten'), ' macht die jetzige Fassung zur neuen Grundlage, ', b('Zurücksetzen'), ' holt die festgehaltene Fassung zurück.'),
 
       h2('Hinweis-Kästen (Callouts)'),

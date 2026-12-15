@@ -3,6 +3,7 @@ import { ReactNodeViewRenderer } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
 import { jsonAttr } from '../jsonAttr';
 import { RevisionView } from './RevisionView';
+import { revisionMarksPlugin } from './marks';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -35,6 +36,10 @@ export const RevisionNode = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ['div', mergeAttributes(HTMLAttributes, { 'data-revision': '', class: 'revision' }), ['div', { class: 'revision-body' }, 0]];
+  },
+
+  addProseMirrorPlugins() {
+    return [revisionMarksPlugin()];
   },
 
   addNodeView() {

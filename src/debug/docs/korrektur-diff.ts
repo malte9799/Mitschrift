@@ -20,7 +20,7 @@ const doc: DebugDoc = {
   doc: {
     type: 'doc',
     content: [
-      p('Unten ist ein Korrektur-Block mit festgehaltener Fassung. „Änderungen“ zeigt den Diff, „Bearbeiten“ den Text zum Überarbeiten. Neuer Block: Text markieren → „Korrektur“ im Block-Menü.'),
+      p('Unten ist ein Korrektur-Block mit festgehaltener Fassung. „Markiert“ hebt Änderungen im Text hervor (Neues grün, Entferntes rot durchgestrichen), „Diff“ zeigt sie wie git diff, „Bearbeiten“ ist der reine Text. Neuer Block: Text markieren → „Korrektur“ im Block-Menü.'),
       {
         type: 'revision',
         attrs: { base },

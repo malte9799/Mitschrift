@@ -1343,3 +1343,9 @@ td .b-cell-chips:not(:empty){padding:0 10px}
 .revision-blank{color:var(--ink-faint);font-style:italic}
 .revision-fold{padding:3px 12px 3px 86px;color:var(--ink-faint);font-size:12px;background:var(--hover)}
 @media print{.revision{border:0;background:none}.revision-head{display:none}}
+/* Ansicht „Markiert“: Text wie beim Bearbeiten, geänderte Stellen sind darin hervorgehoben. */
+.revision .rev-del,.revision .rev-ghost{display:none}
+.revision.is-mark .rev-add{background:color-mix(in srgb,var(--green) 22%,transparent);border-bottom:2px solid var(--green);border-radius:2px}
+.revision.is-mark .rev-del{display:inline;background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red);text-decoration:line-through;border-radius:2px;margin:0 1px;user-select:none}
+.revision.is-mark .rev-ghost{display:block;margin:2px 0;padding:0 4px;background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red);text-decoration:line-through;border-radius:3px;user-select:none}
+.revision.has-changes.is-mark .revision-content{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--amber) 70%,transparent)}
