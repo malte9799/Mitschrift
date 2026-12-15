@@ -17,6 +17,8 @@ import { TabBar } from './TabBar';
 import { SplitPicker } from './SplitPicker';
 import { pruneTabs, setActivePane, setSplit, useActivePane, useTabs, visitNote } from './tabs';
 import { useNotes } from '@/hooks/useNotes';
+import { useIsMobile } from '@/hooks/useMedia';
+import { Popover } from '@/blocks/collection/Popover';
 import { leaveNote } from './draftNotes';
 import { markViewed } from './recentViews';
 import { confirmDialog } from '@/ui/Dialog';
@@ -102,8 +104,15 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   }, [note?.title, secondary]);
 
   // Nur bewusstes Umschalten merken – nicht das automatische Ausblenden auf schmalen Fenstern.
+  const mobile = useIsMobile();
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  // Auf dem Handy ist die Block-Leiste ein Blatt von unten und startet immer zu.
+  useEffect(() => {
+    if (mobile) setPanelOpen(false);
+  }, [mobile]);
   const togglePanel = () =>
     setPanelOpen((o) => {
+      if (mobile) return !o;
       try {
         localStorage.setItem(PANEL_KEY, o ? '0' : '1');
       } catch {
@@ -286,11 +295,11 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
 
         <div className="note-bar-right">
           {docZoom !== 1 && (
-            <button type="button" className="zoom-badge" onClick={resetZoom} title={`Originalgröße (${formatShortcut('⌘0')})`} aria-label={`Zoom ${Math.round(docZoom * 100)} %, zurücksetzen`}>
+            <button type="button" className="zoom-badge desk-only" onClick={resetZoom} title={`Originalgröße (${formatShortcut('⌘0')})`} aria-label={`Zoom ${Math.round(docZoom * 100)} %, zurücksetzen`}>
               {Math.round(docZoom * 100)} %
             </button>
           )}
-          <button type="button" className="icon-btn" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
+          <button type="button" className="icon-btn desk-only" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
             <Icon name="present" />
           </button>
           {secondary ? (
@@ -300,7 +309,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           ) : (
             <button
               type="button"
-              className={`icon-btn${split ? ' active' : ''}`}
+              className={`icon-btn desk-only${split ? ' active' : ''}`}
               onClick={(e) => (split ? setSplit(null) : setPickAnchor(pickAnchor ? null : e.currentTarget))}
               aria-label={split ? 'Geteilte Ansicht schließen' : 'Geteilte Ansicht: zweite Notiz rechts öffnen'}
               title={split ? 'Geteilte Ansicht schließen' : 'Zweite Notiz rechts öffnen'}
@@ -313,10 +322,16 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               type="button"
               className={`icon-btn${panelOpen ? ' active' : ''}`}
               onClick={togglePanel}
-              aria-label={panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden'}
+              aria-label={panelOpen ? 'Block-Leiste ausblenden' : mobile ? 'Block einfügen oder Text formatieren' : 'Block-Leiste einblenden'}
               title="Blöcke & Format"
             >
-              <Icon name="sidebar" />
+              <Icon name={mobile ? 'plus' : 'sidebar'} />
+            </button>
+          )}
+          {/* Handy: Präsentieren und Zoom wandern in ein Menü, die Leiste bleibt übersichtlich. */}
+          {!secondary && (
+            <button type="button" className="icon-btn mobile-only" onClick={(e) => setMoreAnchor(moreAnchor ? null : e.currentTarget)} aria-label="Weitere Aktionen" aria-haspopup="menu">
+              <Icon name="more" />
             </button>
           )}
         </div>
@@ -355,6 +370,24 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
         <NoteRelations id={id} readOnly={learning} editor={editor} />
       </motion.main>
 
+      {moreAnchor && (
+        <Popover anchor={moreAnchor} onClose={() => setMoreAnchor(null)} align="end" label="Weitere Aktionen">
+          <div className="b-pop-list">
+            <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); present(); }}>
+              <Icon name="present" className="b-pop-icon" /> Präsentieren
+            </button>
+            {docZoom !== 1 && (
+              <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); resetZoom(); }}>
+                <Icon name="expand" className="b-pop-icon" /> Zoom {Math.round(docZoom * 100)} % zurücksetzen
+              </button>
+            )}
+            <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); setHistoryOpen(true); }}>
+              <Icon name="clock" className="b-pop-icon" /> Verlauf
+            </button>
+          </div>
+        </Popover>
+      )}
+
       {pickAnchor && <SplitPicker anchor={pickAnchor} currentId={id} onClose={() => setPickAnchor(null)} />}
 
       {historyOpen && <HistoryDialog note={note} onClose={() => setHistoryOpen(false)} />}
@@ -363,15 +396,34 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
 
       <AnimatePresence>
         {showPanel && (
+          <>
+            {mobile && (
+              <motion.div className="sheet-backdrop" onClick={() => setPanelOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+            )}
           <motion.div
-            className="note-panel"
-            initial={{ x: 40, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 40, opacity: 0 }}
+            className={`note-panel${mobile ? ' is-sheet' : ''}`}
+            role={mobile ? 'dialog' : undefined}
+            aria-label={mobile ? 'Blöcke und Format' : undefined}
+            initial={mobile ? { y: '100%' } : { x: 40, opacity: 0 }}
+            animate={mobile ? { y: 0 } : { x: 0, opacity: 1 }}
+            exit={mobile ? { y: '100%' } : { x: 40, opacity: 0 }}
             transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
+            // Ein Block ist eingefügt: Blatt zu, damit man ihn sieht und gleich weiterschreiben kann.
+            onClickCapture={(e) => {
+              if (mobile && (e.target as HTMLElement).closest('.c-blocks-aside-grid button')) setTimeout(() => setPanelOpen(false), 150);
+            }}
           >
+            {mobile && (
+              <div className="sheet-head">
+                <span className="sheet-grab" aria-hidden="true" />
+                <button type="button" className="sheet-done" onClick={() => setPanelOpen(false)}>
+                  Fertig
+                </button>
+              </div>
+            )}
             <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} onOpenHistory={() => setHistoryOpen(true)} />
           </motion.div>
+          </>
         )}
       </AnimatePresence>
     </div>

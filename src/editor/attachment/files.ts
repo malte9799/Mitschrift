@@ -42,17 +42,22 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[i]}`;
 }
 
-export type PreviewKind = 'pdf' | 'image' | 'video' | 'audio' | 'text';
+export type PreviewKind = 'pdf' | 'image' | 'video' | 'audio' | 'text' | 'sheet' | 'doc' | 'slides' | 'archive';
 
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|yaml|yml|log|ini|toml|tex|py|js|ts|tsx|jsx|java|c|cpp|h|cs|go|rs|rb|php|sh|sql|html|css)$/i;
 
-/** Welche Art Vorschau eine Datei bekommt – `null`, wenn der Browser sie nicht anzeigen kann (ZIP, Word …). */
+/** Welche Art Vorschau eine Datei bekommt – `null`, wenn es keine gibt (Pages, Keynote, Binärdateien …). */
 export function previewKind(mimeType: string, name: string): PreviewKind | null {
   const m = mimeType.toLowerCase();
   if (m === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
   if (m.startsWith('image/')) return 'image';
   if (m.startsWith('video/')) return 'video';
   if (m.startsWith('audio/')) return 'audio';
+  // Office-Formate zuerst: CSV wäre sonst „Text“.
+  if (/\.(xlsx|xlsm|csv|tsv)$/i.test(name) || m === 'text/csv' || m === 'text/tab-separated-values' || m.includes('spreadsheetml')) return 'sheet';
+  if (/\.docx$/i.test(name) || m.includes('wordprocessingml')) return 'doc';
+  if (/\.pptx$/i.test(name) || m.includes('presentationml')) return 'slides';
+  if (/\.zip$/i.test(name) || m === 'application/zip' || m === 'application/x-zip-compressed') return 'archive';
   if (m.startsWith('text/') || m === 'application/json' || m === 'application/xml' || TEXT_EXT.test(name)) return 'text';
   return null;
 }

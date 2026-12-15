@@ -1,21 +1,21 @@
 import { useEffect } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useOutletContext, useParams } from 'react-router-dom';
+import type { LayoutContext } from './AppLayout';
 import { ancestorsOf, getHandbuchPage, neighboursOf, pageIds } from './handbuch/registry';
 import { handbuchHref } from './handbuch/blocks';
 import { HandbuchNav } from './handbuch/HandbuchNav';
 import { HandbuchContent } from './handbuch/HandbuchContent';
-import { createNote } from './actions';
 import { Icon } from '@/ui/Icon';
 
 /**
- * `/handbuch` und `/handbuch/:key`: statische, schreibgeschützte Hilfeseiten – bewusst keine echten
- * Notizen (siehe `handbuch/registry.ts`). „Als eigene Notiz öffnen“ legt bei Bedarf eine echte,
- * editierbare Kopie in der Notizliste des Nutzers an.
+ * `/handbuch` und `/handbuch/:key`: statische Hilfeseiten – bewusst keine echten Notizen (siehe
+ * `handbuch/registry.ts`). Der Text ist zum Ausprobieren bearbeitbar, Änderungen sind markiert und werden
+ * nicht gespeichert (siehe `HandbuchContent`).
  */
 export function HandbuchPage() {
   const { key = 'main' } = useParams<{ key: string }>();
   const page = getHandbuchPage(key);
-  const navigate = useNavigate();
+  const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
 
   useEffect(() => {
     document.title = page ? `${page.title} – Mitschrift` : 'Handbuch – Mitschrift';
@@ -27,17 +27,14 @@ export function HandbuchPage() {
   const { prev, next } = neighboursOf(page.key);
   const hrefOf = (key: string, parent: string | null) => (parent === null ? '/handbuch' : handbuchHref(key));
 
-  async function openAsOwnNote() {
-    if (!page) return;
-    const note = await createNote({ title: page.title, content: JSON.stringify(page.doc(pageIds)) });
-    navigate(`/n/${note.id}`);
-  }
-
   return (
     <div className="handbuch-screen">
       <HandbuchNav />
       <div className="handbuch-main">
         <header className="handbuch-bar">
+          <button type="button" className="icon-btn" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}>
+            <Icon name="menu" />
+          </button>
           {crumbs.length > 0 && (
             <nav className="note-crumbs" aria-label="Pfad">
               {crumbs.map((c) => (
@@ -48,9 +45,6 @@ export function HandbuchPage() {
               ))}
             </nav>
           )}
-          <button type="button" className="b-btn" onClick={openAsOwnNote}>
-            Als eigene Notiz öffnen
-          </button>
         </header>
         <main className="handbuch-page">
           <h1 className="note-title handbuch-title">{page.title}</h1>

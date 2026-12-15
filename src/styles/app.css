@@ -627,6 +627,7 @@ button.tag-main{cursor:pointer}
   height:52px;padding:0 24px;background:color-mix(in srgb,var(--paper) 82%,transparent);
   backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);
 }
+.handbuch-bar .note-crumbs{flex:1;min-width:0;margin:0}
 .handbuch-page{max-width:var(--page-w);margin:0 auto;padding:16px 24px 30vh}
 @media (max-width:640px){.handbuch-page{padding:16px 16px 30vh}}
 .handbuch-title{margin-bottom:24px}
@@ -912,3 +913,119 @@ button.tag-main{cursor:pointer}
 .app.is-focus .note-page { padding-top: 12vh; padding-bottom: 45vh; }
 /* Kein opacity: das legt Ebenen an und verschiebt in Verbindung mit dem Dokument-Zoom die Auswahl-Hervorhebung. */
 .app.is-focus-dim .ProseMirror > .is-dim { color: color-mix(in srgb, currentColor 28%, transparent); }
+
+/* Schnellerfassung */
+.capture-dialog { width: min(480px, calc(100vw - 32px)); }
+.capture-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 96px; font: inherit; font-size: 14px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+.capture-text:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.capture-target { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 4px; }
+.capture-target > button[role="radio"] { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-soft); font: inherit; font-size: 12.5px; cursor: pointer; }
+.capture-target > button.is-on { background: var(--accent-soft, var(--hover)); border-color: var(--accent); color: var(--ink); }
+.capture-done { margin-left: auto; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
+
+/* Dateiverwaltung */
+.files-summary { margin-bottom: 18px; }
+.files-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.files-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--card); }
+.files-tile strong { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.files-tile strong small { font-size: 12.5px; font-weight: 400; color: var(--ink-soft); }
+.files-tile > span { font-size: 12.5px; color: var(--ink-soft); }
+.files-meter { height: 5px; margin-top: 8px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.files-meter > div { height: 100%; background: var(--accent); }
+.files-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.files-bar > div { min-width: 4px; }
+.files-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.files-legend button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+.files-legend button:hover { background: var(--hover); }
+.files-legend button.is-on { border-color: var(--accent); background: var(--hover); }
+.files-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.files-legend small { color: var(--ink-soft); }
+.files-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.files-search { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 34px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink-soft); }
+.files-search svg { width: 15px; height: 15px; flex: none; }
+.files-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; outline: none; }
+.files-toolbar select { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
+.files-toolbar .b-btn svg { width: 14px; height: 14px; }
+.files-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.files-item { border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--card); overflow: hidden; }
+.files-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.files-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.files-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.files-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-meta { font-size: 12.5px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-meta a { color: var(--accent); text-decoration: none; }
+.files-meta a:hover { text-decoration: underline; }
+.files-meta em { color: var(--ink-faint); }
+.files-actions { display: flex; gap: 2px; flex: none; }
+.files-item.is-open .b-attach-preview { border-top: 1px solid var(--line); }
+
+/* ---------- Handy ---------- */
+.mobile-only { display: none; }
+@media (max-width: 760px) {
+  :root { --menubar-h: 44px; }
+  .desk-only { display: none !important; }
+  .mobile-only { display: inline-flex; }
+  /* Große Tippflächen: mindestens 40 px, Menüeinträge 44 px hoch. */
+  .icon-btn { width: 40px; height: 40px; }
+  .mb { padding-top: env(safe-area-inset-top, 0px); }
+  .mb-title { height: 34px; padding: 0 11px; font-size: 15px; }
+  .mb-item { height: 44px; font-size: 15.5px; }
+  .mb-menu { max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--menubar-h) - 16px); overflow-y: auto; }
+  .note-bar { height: 52px; padding: 0 6px; grid-template-columns: auto 1fr auto; gap: 4px; }
+  .note-bar .mode-switch { justify-self: center; }
+  /* Die Seite bleibt so breit wie der Bildschirm – nichts darf sie nach rechts weiten. */
+  .note-screen { overflow-x: hidden; }
+  .note-page, .c-editor-body, .ProseMirror { min-width: 0; max-width: 100%; }
+  .note-page { padding: 16px 14px 40vh; }
+  .note-title { font-size: 28px; }
+
+  /* Block-Leiste: Blatt von unten mit Fertig-Knopf statt fester Spalte am Rand. */
+  .note-panel.is-sheet { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(72dvh, 600px); z-index: 80; display: flex; flex-direction: column; border-radius: 18px 18px 0 0; overflow: hidden; background: var(--paper); box-shadow: 0 -8px 32px rgba(0,0,0,.35); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .note-panel.is-sheet .c-editor-sidebar { flex: 1; min-height: 0; width: auto; height: auto; border-left: 0; }
+  .sheet-backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(0,0,0,.4); }
+  .sheet-head { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .sheet-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); }
+  .sheet-done { position: absolute; right: 6px; top: 4px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+}
+@supports (height: 100dvh) {
+  .note-screen { height: calc(100dvh - var(--menubar-h)); }
+  .note-workspace { height: calc(100dvh - var(--menubar-h)); }
+  .app-main { min-height: calc(100dvh - var(--menubar-h)); }
+}
+
+/* Menü-Blatt (Handy) */
+@media (max-width: 760px) {
+  .mb.is-mobile { padding: env(safe-area-inset-top, 0px) 6px 0 12px; overflow: visible; }
+  /* Titel mittig: eigene Flex-Box statt Textzeile mit Zeilenhöhe 1 oben in der Box. */
+  .mb.is-mobile .mb-title { display: flex; align-items: center; height: 100%; padding: 0 8px; line-height: 1.2; }
+  .mb-mobile-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--ink); cursor: pointer; }
+  .mb-mobile-btn svg { width: 20px; height: 20px; }
+  .sheet-backdrop.is-menu { z-index: 89; }
+  .msheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; height: min(78dvh, 640px); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--paper); box-shadow: 0 -8px 32px rgba(0,0,0,.35); padding-bottom: env(safe-area-inset-bottom, 0px); overflow: hidden; }
+  .msheet .sheet-head { justify-content: center; }
+  .msheet-back { position: absolute; left: 4px; top: 4px; height: 36px; padding: 0 10px 0 4px; display: inline-flex; align-items: center; gap: 2px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 15px; cursor: pointer; }
+  .msheet-back svg { width: 18px; height: 18px; transform: rotate(90deg); }
+  .msheet-title { font-size: 15px; }
+  .msheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 16px; }
+  .msheet-search { width: 100%; box-sizing: border-box; height: 40px; margin: 6px 0 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; }
+  .msheet-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+  .msheet-row:active { background: var(--hover); }
+  .msheet-row.is-disabled { color: var(--ink-faint); }
+  .msheet-row.is-menu { font-weight: 550; }
+  .msheet-label { flex: 1; min-width: 0; }
+  .msheet-row small { color: var(--ink-soft); font-size: 12px; }
+  .msheet-check { width: 18px; flex: none; color: var(--accent); font-weight: 700; }
+  .msheet-chev { width: 16px; height: 16px; flex: none; color: var(--ink-faint); transform: rotate(-90deg); }
+  .msheet-sep { border: 0; border-top: 1px solid var(--line); margin: 6px 12px; }
+  .msheet-empty { padding: 16px 12px; color: var(--ink-soft); }
+}
+@media (max-width: 560px) {
+  .files-tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .files-tiles .files-tile:last-child { grid-column: 1 / -1; }
+  .files-tile { padding: 10px 12px; }
+  .files-tile strong { font-size: 17px; }
+}
+
+/* Einstellungen: Animationen reduzieren, kompakte Notizliste */
+html[data-reduce-motion] *,html[data-reduce-motion] *::before,html[data-reduce-motion] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+html[data-compact-list] .side-note-preview{display:none}

@@ -45,6 +45,15 @@ const page: HandbuchPage = {
       note('Der Browser merkt sich den Ordner. Nach einem Neustart kann es aber sein, dass er dich einmal fragt, ob Mitschrift weiter darauf zugreifen darf – dann einfach ', b('Zugriff erlauben'), '.'),
       tip('Ein Ordner in iCloud Drive, OneDrive oder Dropbox ist eine einfache Möglichkeit, Notizen automatisch zu sichern und auf mehreren Computern zu nutzen.'),
 
+      h2('Dateien verwalten'),
+      p('Unter ', b('Mehr → Dateien'), ' (oder ', b('Ablage → Dateien verwalten …'), ') siehst du alles, was du in Notizen hochgeladen hast: Bilder, PDFs, Anhänge.'),
+      ul(
+        [b('Speicher'), ' – wie viel Platz die Dateien und der Text der Notizen belegen, bei Browser-Speicher auch, wie viel vom Kontingent des Browsers verbraucht ist. Der bunte Balken zeigt die Aufteilung nach Typ; ein Klick auf einen Typ filtert die Liste.'],
+        [b('Verwendung'), ' – zu jeder Datei steht, in welchen Notizen sie vorkommt (mit Link). Dateien aus dem Papierkorb zählen als verwendet.'],
+        [b('Aufräumen'), ' – Dateien, die in keiner Notiz mehr vorkommen, löschst du mit einem Klick gesammelt oder einzeln. Eine Datei, die noch benutzt wird, löschst du nur nach Rückfrage.'],
+        [b('Vorschau, Öffnen, Herunterladen'), ' – wie im Anhang-Block. In der App kannst du Dateien außerdem in der Standard-App des Systems öffnen, auf dem Mac PDFs und Bilder in Vorschau.'],
+      ),
+
       h2('Dauerhafter Speicher'),
       p('Browser dürfen die Daten einer Website bei Speichermangel oder nach längerer Inaktivität löschen. Mitschrift bittet den Browser deshalb, deine Notizen ', b('dauerhaft'), ' aufzubewahren. Ob das geklappt hat, siehst du unter ', b('Mitschrift → Über Mitschrift'), ':'),
       ul(

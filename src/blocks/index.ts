@@ -17,6 +17,7 @@ import { GalleryNode } from './gallery/GalleryNode';
 import { SvgNode } from './svg/SvgNode';
 import { AttachmentNode } from './attachment/AttachmentNode';
 import { TocNode } from './toc/TocNode';
+import { RevisionNode } from './revision/RevisionNode';
 
 /** Alle interaktiven Blöcke. Neue Blöcke hier + in editor/blockTypes.ts registrieren. */
 export const learnExtensions = [
@@ -40,5 +41,6 @@ export const learnExtensions = [
   SvgNode,
   AttachmentNode,
   TocNode,
+  RevisionNode,
   ...tableExtensions,
 ];

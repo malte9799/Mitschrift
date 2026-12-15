@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
+import { saveFile } from '@/platform/saveFile';
 import { Icon } from '@/ui/Icon';
+import { FilePreview } from '@/files/FilePreview';
 import { useEditable } from '@/editor/useEditable';
 import {
   formatBytes,
@@ -8,40 +10,7 @@ import {
   previewKind,
   resolveAttachmentUrl,
   storeAttachment,
-  type PreviewKind,
 } from '@/editor/attachment/files';
-
-/** So viel Text zeigt die Vorschau von Textdateien höchstens – der Rest steckt im Download. */
-const TEXT_PREVIEW_CHARS = 20_000;
-
-function AttachmentPreview({ kind, url, name }: { kind: PreviewKind; url: string; name: string }) {
-  const [text, setText] = useState<string | null>(null);
-  useEffect(() => {
-    if (kind !== 'text') return;
-    let cancelled = false;
-    void fetch(url)
-      .then((r) => r.text())
-      .then((t) => {
-        if (!cancelled) setText(t.length > TEXT_PREVIEW_CHARS ? `${t.slice(0, TEXT_PREVIEW_CHARS)}\n…` : t);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [kind, url]);
-
-  switch (kind) {
-    case 'pdf':
-      return <iframe className="b-attach-pdf" src={url} title={name} />;
-    case 'image':
-      return <img className="b-attach-img" src={url} alt={name} />;
-    case 'video':
-      return <video className="b-attach-video" src={url} controls preload="metadata" />;
-    case 'audio':
-      return <audio className="b-attach-audio" src={url} controls preload="metadata" />;
-    case 'text':
-      return <pre className="b-attach-text">{text ?? 'Wird geladen …'}</pre>;
-  }
-}
 
 export function AttachmentView({ node, editor, updateAttributes, deleteNode }: NodeViewProps) {
   const editable = useEditable(editor);
@@ -158,9 +127,9 @@ export function AttachmentView({ node, editor, updateAttributes, deleteNode }: N
             </a>
           )}
           {url && (
-            <a className="b-attach-btn" href={url} download={name} title="Herunterladen">
+            <button type="button" className="b-attach-btn" title="Herunterladen" onClick={() => void fetch(url).then((r) => r.blob()).then((b) => saveFile(b, name))}>
               <Icon name="download" />
-            </a>
+            </button>
           )}
           {editable && (
             <button type="button" className="b-attach-btn is-danger" title="Entfernen" onClick={() => deleteNode()}>
@@ -171,7 +140,7 @@ export function AttachmentView({ node, editor, updateAttributes, deleteNode }: N
       </div>
       {showPreview && url && (
         <div className="b-attach-preview" data-kind={kind}>
-          <AttachmentPreview kind={kind!} url={url} name={name} />
+          <FilePreview kind={kind!} url={url} name={name} />
         </div>
       )}
     </NodeViewWrapper>

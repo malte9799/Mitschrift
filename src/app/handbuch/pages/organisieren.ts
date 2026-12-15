@@ -108,6 +108,15 @@ const page: HandbuchPage = {
       h3('Gespeicherte Suchen'),
       p('Taucht in der Seitenleiste neben dem Suchfeld ein ', b('Stern'), ' auf, merkst du dir die aktuelle Suche damit unter einem Namen. Sie steht dann unter „Gespeicherte Suchen“ – ein Klick führt sie aus, das × beim Darüberfahren löscht sie. So wird aus ', code('tag:klausur hat:offen'), ' ein Knopf „Offene Klausur-Aufgaben“.'),
 
+      h2('Schnellerfassung'),
+      p('Ein Gedanke, ein Link, eine Aufgabe – festhalten, ohne die Notiz zu verlassen, in der du gerade bist. ', kbd('⌥⌘J'), ' (oder ', b('Ablage → Schnellerfassung'), ') öffnet ein kleines Fenster, du tippst und legst ab.'),
+      ul(
+        [b('Eingang'), ' ist eine Sammelnotiz, die beim ersten Mal angelegt wird. Alternativ legst du in die ', b('Tagesnotiz'), ' ab; die Wahl merkt sich Mitschrift.'],
+        ['Jede Zeile wird ein Absatz. Eine Zeile mit ', code('[] '), ' am Anfang wird zur Aufgabe mit Kästchen, eine alleinstehende Adresse zum Link.'],
+        [kbd('⌘'), kbd('↩'), ' legt ab und schließt, ', kbd('⇧⌘↩'), ' legt ab und lässt das Fenster für den nächsten Gedanken offen.'],
+      ),
+      p('Später sortierst du den Eingang aus: Abschnitte in eigene Notizen verschieben, Aufgaben abhaken.'),
+
       h2('Tagesnotiz'),
       p('Die Tagesnotiz ist deine Notiz für heute – ein fester Ort für Aufgaben und Gedanken des Tages. Der Titel ist das Datum (', code('2026-12-15'), '), dazu bekommt sie den Tag „Tagesnotiz“ und die Abschnitte „Aufgaben“ und „Notizen“.'),
       ul(

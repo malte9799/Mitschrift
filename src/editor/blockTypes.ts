@@ -5,6 +5,7 @@ import { dividerLabels } from './Divider';
 import { startNoteBlockPicker } from './NoteLink';
 import { insertInlineMath } from './math/MathNodes';
 import { insertFootnote } from './Footnote';
+import { lockSelection } from '@/blocks/revision/lock';
 
 export type BlockTypeId =
   | 'heading1'
@@ -17,6 +18,8 @@ export type BlockTypeId =
   | 'bulletList'
   | 'taskList'
   | 'toggle'
+  | 'revision'
+  | 'lock'
   | 'numberedList'
   | 'calloutNote'
   | 'calloutTip'
@@ -426,6 +429,23 @@ export const blockTypes: BlockTypeDef[] = [
       run: (editor) => editor.chain().focus().setCallout(variant).run(),
     }),
   ),
+
+  {
+    id: 'lock',
+    label: 'Sperren',
+    icon: 'lock',
+    category: 'hervorheben',
+    keywords: ['sperren', 'festhalten', 'schloss', 'lock', 'korrektur', 'änderungen', 'markieren', 'version'],
+    run: (editor) => void lockSelection(editor),
+  },
+  {
+    id: 'revision',
+    label: 'Korrektur-Block',
+    icon: 'diff',
+    category: 'hervorheben',
+    keywords: ['korrektur', 'korrigieren', 'diff', 'änderungen', 'vergleich', 'überarbeiten', 'festhalten', 'version'],
+    run: (editor) => editor.chain().focus().setRevision().run(),
+  },
 
   // ---------- Textstile (wie im Format-Tab) ----------
   {

@@ -145,3 +145,6 @@
 .mb-menu.ctx-menu{position:fixed;z-index:2100}
 .mb-item.is-danger:not(.is-on){color:var(--danger,#d33)}
 .mb-item.is-danger.is-on{background:var(--danger,#d33);color:#fff}
+
+.mb-settings-number{width:84px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;text-align:right}
+a.b-btn{text-decoration:none}

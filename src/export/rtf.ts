@@ -205,6 +205,8 @@ class RtfWriter {
         const inner: Box = { indent: box.indent + 240, style: bar };
         return this.para(esc(c.title), { ...inner, marker: undefined }, `\\b\\fs18\\cf${cf}\\sb60`, 40) + this.blocks(n.content, inner);
       }
+      case 'revision':
+        return this.blocks(n.content, box);
       case 'toggleBlock':
         return this.para(esc(a.summary || 'Aufklappen'), { ...box, marker: box.marker ?? '▸' }, '\\b', 60) + this.blocks(n.content, { indent: box.indent + 360 });
       case 'noteBlock':

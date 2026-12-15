@@ -954,6 +954,17 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       return entry ? readStoredFile(entry) : undefined;
     },
 
+    async listFiles() {
+      return files.map((f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.size }));
+    },
+
+    async deleteFile(id) {
+      const entry = files.find((f) => f.id === id);
+      if (!entry) return;
+      files = files.filter((f) => f.id !== id);
+      await Promise.all([remove(entry.path), saveMeta('files')]);
+    },
+
     async getFileMeta(id) {
       const entry = files.find((f) => f.id === id);
       if (!entry) return undefined;

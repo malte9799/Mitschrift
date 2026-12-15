@@ -172,6 +172,25 @@ const PATHS = {
       <path d="M9 4h9M9 4a4 4 0 0 0 0 8h1M9 4v16M14 4v16" />
     </>
   ),
+  diff: (
+    <>
+      <path d="M7 3v8M3 7h8" />
+      <path d="M13 17h8" />
+      <path d="M4 21 20 3" opacity=".35" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2.2" />
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2.2" />
+      <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" />
+    </>
+  ),
   callout: (
     <>
       <path d="M12 9v4M12 17h.01" />

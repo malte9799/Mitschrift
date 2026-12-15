@@ -104,6 +104,7 @@ function renderBlocks(nodes: PMJson[] | undefined, budget: { n: number }): React
         break;
       case 'blockquote':
       case 'callout':
+      case 'revision':
       case 'toggleBlock':
         out.push(
           <div key={i} className={`np-box is-${n.type}`}>

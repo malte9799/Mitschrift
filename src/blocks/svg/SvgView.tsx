@@ -1,3 +1,4 @@
+import { saveFile } from '@/platform/saveFile';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
@@ -461,11 +462,7 @@ function SvgStylePanel({ attrs: a, source, rendered, update }: PanelProps) {
           type="button"
           className="b-svg-mini"
           onClick={() => {
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(new Blob([rendered], { type: 'image/svg+xml' }));
-            link.download = `${((a.caption as string) || (a.alt as string) || 'grafik').replace(/[^\w\-äöüß ]+/gi, '').trim() || 'grafik'}.svg`;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            void saveFile(new Blob([rendered], { type: 'image/svg+xml' }), `${((a.caption as string) || (a.alt as string) || 'grafik').replace(/[^\w\-äöüß ]+/gi, '').trim() || 'grafik'}.svg`);
           }}
         >
           <Icon name="download" /> .svg

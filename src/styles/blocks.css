@@ -1282,3 +1282,107 @@ td .b-cell-chips:not(:empty){padding:0 10px}
 .b-free-keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 6px}
 .b-free-label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin:10px 0 2px}
 .b-free-text{margin:0;white-space:pre-wrap;padding:10px 12px;border-radius:10px;background:var(--green-bg)}
+
+/* Datei-Vorschau: Tabellen, Dokumente, Folien, Archive */
+.fp-msg, .fp-note { margin: 0; padding: 10px 14px; font-size: 12.5px; color: var(--ink-soft); }
+.fp-sheet { display: flex; flex-direction: column; max-height: 420px; }
+.fp-tabs { display: flex; gap: 4px; padding: 6px 8px 0; overflow-x: auto; border-bottom: 1px solid var(--line); flex: none; }
+.fp-tabs button { padding: 5px 12px; border: 0; border-radius: 6px 6px 0 0; background: transparent; color: var(--ink-soft); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.fp-tabs button.is-on { background: var(--hover); color: var(--ink); }
+.fp-scroll { overflow: auto; flex: 1; min-height: 0; }
+.fp-scroll table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.fp-scroll td, .fp-scroll th { padding: 4px 10px; border: 1px solid var(--line); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.fp-scroll th { position: sticky; left: 0; background: var(--hover); color: var(--ink-soft); font-weight: 400; text-align: right; }
+.fp-scroll tr:first-child td { font-weight: 600; background: color-mix(in srgb, var(--hover) 60%, transparent); }
+.fp-doc { max-height: 480px; overflow: auto; padding: 14px 18px; font-size: 14px; line-height: 1.55; }
+.fp-doc h3 { margin: 14px 0 6px; font-size: 17px; }
+.fp-doc h4 { margin: 12px 0 4px; font-size: 15px; }
+.fp-doc p { margin: 0 0 8px; }
+.fp-doc .fp-li::before { content: '•'; margin-right: 8px; color: var(--ink-soft); }
+.fp-doc .fp-row { display: flex; gap: 14px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.fp-doc .fp-row span { flex: 1; min-width: 0; }
+.fp-slides { max-height: 480px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; padding: 12px; }
+.fp-slides section { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 13px; }
+.fp-slides strong { display: block; margin-bottom: 4px; }
+.fp-slides p { margin: 0 0 3px; color: var(--ink-soft); }
+.fp-slide-n { display: block; margin-bottom: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+.fp-empty { font-style: italic; }
+.fp-zip { max-height: 360px; overflow: auto; margin: 0; padding: 6px 14px; list-style: none; font-size: 13px; }
+.fp-zip li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.fp-zip li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-zip small { color: var(--ink-soft); flex: none; }
+
+/* ---------- Korrektur / Diff ---------- */
+.revision{position:relative;margin:.8em 0;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--card) 60%,transparent);overflow:hidden}
+.revision-head{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink-soft);user-select:none}
+.revision-title{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--ink)}
+.revision-title svg{width:15px;height:15px}
+.revision-stat{font-variant-numeric:tabular-nums}
+.revision-stat .is-add{color:var(--green)}
+.revision-stat .is-del{color:var(--red)}
+.revision-tabs{margin-left:auto;display:inline-flex;padding:2px;border-radius:8px;background:var(--hover)}
+.revision-tabs button{border:0;background:none;color:var(--ink-soft);font:inherit;padding:3px 9px;border-radius:6px;cursor:pointer}
+.revision-tabs button.is-active{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.revision-content{padding:6px 14px 6px 16px}
+.revision.has-changes.is-edit .revision-content{box-shadow:inset 3px 0 0 var(--ink-faint)}
+.revision-content[hidden]{display:none}
+.revision-body>:first-child{margin-top:0}.revision-body>:last-child{margin-bottom:0}
+.revision-diff{padding:6px 0;font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:13px;line-height:1.55;overflow-x:auto}
+.revision-empty{margin:8px 14px;font-family:var(--font-body,inherit);font-size:13px;color:var(--ink-soft)}
+.revision-line{display:grid;grid-template-columns:34px 34px 18px 1fr;align-items:start}
+.revision-no{padding-right:6px;text-align:right;color:var(--ink-faint);font-size:11.5px;user-select:none}
+.revision-sign{text-align:center;font-weight:700;user-select:none}
+.revision-text{white-space:pre-wrap;overflow-wrap:anywhere;padding-right:12px}
+.revision-line.is-add{background:color-mix(in srgb,var(--green) 13%,transparent)}
+.revision-line.is-add .revision-sign{color:var(--green)}
+.revision-line.is-del{background:color-mix(in srgb,var(--red) 13%,transparent)}
+.revision-line.is-del .revision-sign{color:var(--red)}
+.revision-line.is-add mark{background:color-mix(in srgb,var(--green) 38%,transparent);color:inherit;border-radius:3px}
+.revision-line.is-del mark{background:color-mix(in srgb,var(--red) 38%,transparent);color:inherit;border-radius:3px;text-decoration:line-through;text-decoration-thickness:1px}
+.revision-line.is-same .revision-text{color:var(--ink-soft)}
+.revision-blank{color:var(--ink-faint);font-style:italic}
+.revision-fold{padding:3px 12px 3px 86px;color:var(--ink-faint);font-size:12px;background:var(--hover)}
+@media print{.revision{border:0;background:none}.revision-head{display:none}}
+/* Ansicht „Markiert“: Text wie beim Bearbeiten, geänderte Stellen sind darin hervorgehoben. */
+.revision .rev-del,.revision .rev-ghost{display:none}
+.revision.is-mark .rev-add{background:color-mix(in srgb,var(--green) 22%,transparent);border-bottom:2px solid var(--green);border-radius:2px}
+.revision.is-mark .rev-del{display:inline;background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red);text-decoration:line-through;border-radius:2px;margin:0 1px;user-select:none}
+.revision.is-mark .rev-ghost{display:block;margin:2px 0;padding:0 4px;background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red);text-decoration:line-through;border-radius:3px;user-select:none}
+.revision.has-changes.is-mark .revision-content{box-shadow:inset 3px 0 0 var(--ink-faint)}
+
+/* ---------- Festhalten (Sperre): Text unverändert, nur Rahmen + Schloss, kein Layout-Versatz ---------- */
+.revision.is-lock{margin:0;border:0;border-radius:0;background:none;overflow:visible;position:relative;isolation:isolate}
+.revision.is-lock .revision-content{padding:0;box-shadow:none}
+.revision.is-lock .revision-body>:first-child{margin-top:revert}.revision.is-lock .revision-body>:last-child{margin-bottom:revert}
+.revision.is-lock::before{
+  content:"";position:absolute;inset:-6px -12px;z-index:-1;pointer-events:none;border-radius:10px;
+  border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 4%,transparent);
+}
+.revision.is-lock.has-changes::before{border-color:var(--ink-faint);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.revision-lock{
+  position:absolute;top:-14px;right:-18px;z-index:3;display:flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;
+  border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--ink-soft);cursor:pointer;
+  box-shadow:0 1px 3px rgba(0,0,0,.25);
+}
+.revision-lock svg{width:13px;height:13px}
+.revision-lock .is-open{display:none}
+.revision-lock:hover .is-closed{display:none}.revision-lock:hover .is-open{display:block}
+.revision-lock:hover{background:var(--hover);color:var(--ink)}
+.revision.is-lock.is-readonly::before{display:none}
+.revision.is-lock.is-readonly .rev-add,.revision.is-lock.is-readonly .rev-del,.revision.is-lock.is-readonly .rev-ghost{background:none;border:0;display:none}
+.revision.is-lock.is-readonly .rev-add{display:inline}
+.revision.is-lock.is-diff{margin:.8em 0}
+@media (max-width:760px){.revision.is-lock::before{inset:-5px -8px}.revision-lock{right:-10px}}
+@media print{
+  .revision.is-lock::before,.revision-lock,.revision .rev-del,.revision .rev-ghost{display:none!important}
+  .revision.is-mark .rev-add{background:none;border:0}
+}
+
+.revision.is-lock.has-changes.is-mark .revision-content,.revision.is-lock.has-changes .revision-content{box-shadow:none}
+.revision-lock .is-check{display:none}
+.revision.has-changes .revision-lock:hover .is-closed,.revision.has-changes .revision-lock:hover .is-open{display:none}
+.revision.has-changes .revision-lock:hover .is-check{display:block}
+.revision.has-changes .revision-lock:hover{background:color-mix(in srgb,var(--green) 22%,var(--paper));color:var(--green);border-color:var(--green)}
+
+/* Handbuch: gesamter Inhalt im Korrektur-Modus, aber ohne Rahmen, Hintergrund und Schloss */
+.handbuch-content .revision.is-lock::before,.handbuch-content .revision-lock{display:none}

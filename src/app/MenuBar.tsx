@@ -5,10 +5,12 @@ import type { Editor } from '@tiptap/react';
 import { blockTypes, type BlockCategory, type BlockTypeId } from '@/editor/blockTypes';
 import { OPEN_LINK_EVENT } from '@/editor/Toolbar';
 import { selectAllBlocks } from '@/editor/BlockSelection';
+import { lockSelection } from '@/blocks/revision/lock';
 import { alignEntries, blockEntry, clearFormatEntry, listEntries, markEntries, textStyleEntries } from '@/editor/formatMenu';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
 import { ensureDailyNote } from './dailyNote';
+import { openCapture } from './capture';
 import { toggleFocus, toggleFocusDim, toggleFocusTypewriter, useFocus } from './focusMode';
 import { noteHref } from './noteLinks';
 import { version as APP_VERSION } from '../../package.json';
@@ -41,6 +43,8 @@ import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
 import { resetZoom, useDocZoom, zoomIn, zoomOut } from './docZoom';
+import { MobileMenu } from './MobileMenu';
+import { useIsMobile } from '@/hooks/useMedia';
 import { registerCommandSource, togglePalette, type PaletteCommand } from './paletteStore';
 
 export type MenuEntry =
@@ -186,6 +190,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const docZoom = useDocZoom();
   const navigate = useNavigate();
   const focus = useFocus();
+  const mobile = useIsMobile();
   const { pathname } = useLocation();
   const now = useClock();
   const [open, setOpen] = useState<number | null>(null);
@@ -358,6 +363,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       label: 'Ablage',
       items: [
         { label: 'Neue Notiz', shortcut: '⌥⌘N', bind: true, action: () => void newNote() },
+        { label: 'Schnellerfassung …', shortcut: '⌥⌘J', bind: true, action: openCapture },
+        { label: 'Dateien verwalten …', action: () => navigate('/dateien') },
         { label: 'Tagesnotiz öffnen', shortcut: '⌥⌘T', bind: true, action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
         { label: 'Neue Unterseite', shortcut: '⇧⌥⌘N', bind: true, disabled: !note, action: () => note && void newNote({ parentId: note.id, tags: note.tags }) },
         {
@@ -430,6 +437,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         SEP,
         { label: 'Link hinzufügen …', disabled: !hasSelection, action: () => window.dispatchEvent(new Event(OPEN_LINK_EVENT)) },
+        { label: 'Auswahl sperren', shortcut: '⌥⌘L', bind: true, disabled: !ed, action: () => ed && void lockSelection(ed) },
         { label: 'Als Begriff ins Glossar …', shortcut: '⇧⌘G', bind: true, disabled: !ed, action: () => ed && termFromSelection(ed) },
       ],
     },
@@ -684,13 +692,27 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       <SettingsDialog
         open={settings}
         onClose={() => setSettings(false)}
-        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome }}
+        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome, openRoute: (path) => { setSettings(false); navigate(path); } }}
       />
     </>
   );
 
   // In der App übernimmt die Menüleiste von macOS (s. oben); hier bleiben nur die Dialoge.
   if (isTauri) return dialogs;
+
+  // Handy: statt der scrollenden Leiste ein Knopf mit Menü-Blatt.
+  if (mobile)
+    return (
+      <>
+        <nav className="mb is-mobile" aria-label="Menüleiste">
+          <span className="mb-logo" aria-hidden="true" />
+          <span className="mb-title is-app">Mitschrift</span>
+          <span className="mb-spacer" />
+          <MobileMenu menus={menus} commands={() => paletteCommands(menusRef.current)} onRun={(item) => run(item)} />
+        </nav>
+        {dialogs}
+      </>
+    );
 
   return (
     <>

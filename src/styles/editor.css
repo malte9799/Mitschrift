@@ -2,7 +2,7 @@
 
 .c-editor{position:relative}
 .c-editor-body{position:relative;isolation:isolate}
-.c-editor-body .tiptap{outline:none;font-size:17px;line-height:1.7}
+.c-editor-body .tiptap{outline:none;font-size:var(--doc-size,17px);line-height:var(--doc-lh,1.7);font-family:var(--doc-font,var(--sans))}
 .c-editor-body .tiptap > * + *{margin-top:.6em}
 .c-editor-body .tiptap > *{animation:block-in .28s var(--ease) both}
 @keyframes block-in{from{opacity:0;transform:translateY(4px)}}

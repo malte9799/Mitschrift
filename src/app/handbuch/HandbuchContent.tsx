@@ -4,19 +4,26 @@ import { useNavigate } from 'react-router-dom';
 import { noteExtensions } from '@/editor/extensions';
 import { GlossaryHover } from '@/glossary/GlossaryHover';
 
+/** Gesamten Seiteninhalt als gesperrten Bereich (ohne Rahmen): eigene Änderungen sind darin markiert. */
+function locked(doc: object): object {
+  const content = (doc as { content?: unknown[] }).content ?? [];
+  return { type: 'doc', content: [{ type: 'revision', attrs: { lock: true, base: content }, content }] };
+}
+
 /**
- * Handbuch-Seiten als schreibgeschützter Editor – Karteikarten, Quiz, Plotter & Co. bleiben so
- * bedienbar (wie im Präsentationsmodus, siehe `Presentation.tsx`), ohne dass etwas gespeichert wird.
+ * Handbuch-Seiten im Korrektur-Modus: der Text ist bearbeitbar zum Ausprobieren, jede Änderung ist wie bei
+ * einer Sperre markiert (Rahmen und Schloss sind hier ausgeblendet). Gespeichert wird nichts – beim Verlassen
+ * der Seite ist wieder der Originaltext da.
  */
 export function HandbuchContent({ doc }: { doc: object }) {
   const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
   const editor = useEditor(
     {
-      editable: false,
+      editable: true,
       immediatelyRender: true,
       extensions: noteExtensions,
-      content: doc,
+      content: locked(doc),
     },
     [doc],
   );
@@ -32,7 +39,7 @@ export function HandbuchContent({ doc }: { doc: object }) {
 
   if (!editor) return null;
   return (
-    <div ref={rootRef} className="c-editor is-learning handbuch-content" onClick={onClick}>
+    <div ref={rootRef} className="c-editor handbuch-content" onClick={onClick}>
       <div className="c-editor-body">
         <EditorContent editor={editor} />
       </div>

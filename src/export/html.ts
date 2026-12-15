@@ -195,6 +195,8 @@ function block(n: PMNode, assets: Assets): string {
       const c = resolveCallout(a);
       return `<aside class="callout callout-${c.variant} callout-style-${c.style}" style="--tone:${calloutHex[c.color]}"><p class="callout-label">${esc(c.title)}</p>${blocks(n.content, assets)}</aside>`;
     }
+    case 'revision':
+      return blocks(n.content, assets);
     case 'toggleBlock':
       return `<details open><summary>${esc(a.summary || 'Aufklappen')}</summary>${blocks(n.content, assets)}</details>`;
     case 'flashcards': {

@@ -25,9 +25,7 @@ const page: HandbuchPage = {
       p('In der Navigation links findest du alle Kapitel – vom Organisieren mit Tags und Unterseiten über Glossar, Kalender und Präsentationsmodus bis zu Export, Backup und allen Tastenkürzeln. Unten auf jeder Seite geht es mit ', b('Weiter'), ' zum nächsten Kapitel, falls du das Handbuch lieber von vorne bis hinten liest.'),
 
       tip(
-        'Die Beispiele im Handbuch sind echt: Karteikarten lassen sich umdrehen, Quiz beantworten und Diagramme bewegen. Willst du ein Beispiel verändern oder als Vorlage nutzen? Oben rechts auf jeder Seite legt ',
-        b('Als eigene Notiz öffnen'),
-        ' eine bearbeitbare Kopie in deinen Notizen an.',
+        'Die Beispiele im Handbuch sind echt: Karteikarten lassen sich umdrehen, Quiz beantworten und Diagramme bewegen. Du kannst auch direkt im Text herumprobieren – alles, was du änderst, wird markiert. Gespeichert wird nichts: Beim Verlassen der Seite ist wieder der Originaltext da.',
       ),
       p('Du findest das Handbuch jederzeit wieder in der Seitenleiste unter ', b('Mehr → Handbuch'), ', über die Suche mit ', kbd('⌘K'), ' oder direkt unter ', code('/handbuch'), '.'),
     ],
