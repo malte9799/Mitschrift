@@ -104,6 +104,8 @@ const page: HandbuchPage = {
         head,
         row(['⌫', 'Entf'], 'Markierte Blöcke löschen'),
         row('↵', 'In den ersten markierten Block springen'),
+        row('⇥', 'Nächsten Block markieren (Listenpunkte werden eingerückt)'),
+        row('⇧⇥', 'Vorigen Block markieren (eingerückte Listenpunkte werden ausgerückt)'),
         row('Esc', 'Markierung aufheben'),
       ),
 

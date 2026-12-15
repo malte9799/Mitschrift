@@ -109,6 +109,20 @@ function isTyping(): boolean {
   return !!a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
 }
 
+/**
+ * Tab-Navigation: markiert den nächsten (`dir` 1) bzw. vorigen (-1) sichtbaren Block hinter bzw. vor
+ * der Markierung. Blöcke in zugeklappten Toggles werden übersprungen; am Rand bleibt alles, wie es ist.
+ */
+function stepSelection(editor: Editor, selected: number[], dir: 1 | -1) {
+  const visible = blockUnits(editor.state.doc).filter((u) => unitRect(editor.view, u.pos));
+  const target =
+    dir === 1 ? visible.find((u) => u.pos > Math.max(...selected)) : visible.filter((u) => u.pos < Math.min(...selected)).pop();
+  if (!target) return;
+  setBlockSelection(editor, [target.pos]);
+  const el = editor.view.nodeDOM(target.pos);
+  if (el instanceof HTMLElement) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
 /** Klicks hier lassen Markierung und aktiven Block stehen: Optionsleiste, ihre Menüs, rechte Leiste. */
 const KEEP_SELECTION = '.c-block-bar,.b-pop,.note-panel,.dialog-backdrop';
 
@@ -611,13 +625,19 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
         return;
       }
       if (e.key === 'Tab') {
-        // Markierte Listenpunkte ein-/ausrücken; die Auswahl wandert mit.
-        const first = editor.state.doc.nodeAt(Math.min(...selectedPositions));
-        if (!first || !isListItem(first)) return;
         e.preventDefault();
-        const type = first.type.name;
-        if (e.shiftKey) editor.chain().liftListItem(type).run();
-        else editor.chain().sinkListItem(type).run();
+        // Markierte Listenpunkte ein-/ausrücken; die Auswahl wandert mit.
+        const firstPos = Math.min(...selectedPositions);
+        const first = editor.state.doc.nodeAt(firstPos);
+        // ⇧Tab rückt nur eingerückte Punkte aus – oberste Punkte bleiben in der Liste, die Markierung springt.
+        const $first = editor.state.doc.resolve(firstPos);
+        const nested = $first.depth >= 2 && isListItem($first.node($first.depth - 1));
+        if (first && isListItem(first) && (!e.shiftKey || nested)) {
+          const type = first.type.name;
+          if (e.shiftKey ? editor.chain().liftListItem(type).run() : editor.chain().sinkListItem(type).run()) return;
+        }
+        // Sonst (oder geht es nicht weiter ein/aus): Markierung zum nächsten bzw. vorigen sichtbaren Block.
+        stepSelection(editor, selectedPositions, e.shiftKey ? -1 : 1);
         return;
       }
       if (e.key === 'Enter') {
