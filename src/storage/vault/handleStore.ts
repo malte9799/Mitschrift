@@ -1,9 +1,11 @@
 import { openDB } from 'idb';
 
 /**
- * Merkt sich das Directory-Handle des gewählten Ordners. Handles lassen sich nur in IndexedDB
- * ablegen (nicht in localStorage) – eigene kleine DB, damit die Notiz-DB kein Upgrade braucht.
+ * Merkt sich den gewählten Ordner: im Browser das Directory-Handle (lässt sich nur in IndexedDB
+ * ablegen, nicht in localStorage), in der App den Pfad. Eigene kleine DB, damit die Notiz-DB kein Upgrade braucht.
  */
+export type FolderLocation = FileSystemDirectoryHandle | string;
+
 const dbPromise = openDB('mitschrift-vault', 1, {
   upgrade(db) {
     db.createObjectStore('kv');
@@ -12,18 +14,18 @@ const dbPromise = openDB('mitschrift-vault', 1, {
 
 const KEY = 'folder';
 
-export async function loadFolderHandle(): Promise<FileSystemDirectoryHandle | undefined> {
+export async function loadFolderLocation(): Promise<FolderLocation | undefined> {
   try {
-    return (await (await dbPromise).get('kv', KEY)) as FileSystemDirectoryHandle | undefined;
+    return (await (await dbPromise).get('kv', KEY)) as FolderLocation | undefined;
   } catch {
     return undefined;
   }
 }
 
-export async function saveFolderHandle(handle: FileSystemDirectoryHandle) {
-  await (await dbPromise).put('kv', handle, KEY);
+export async function saveFolderLocation(location: FolderLocation) {
+  await (await dbPromise).put('kv', location, KEY);
 }
 
-export async function clearFolderHandle() {
+export async function clearFolderLocation() {
   await (await dbPromise).delete('kv', KEY);
 }
