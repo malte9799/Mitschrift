@@ -692,7 +692,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       <SettingsDialog
         open={settings}
         onClose={() => setSettings(false)}
-        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome }}
+        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome, openRoute: (path) => { setSettings(false); navigate(path); } }}
       />
     </>
   );

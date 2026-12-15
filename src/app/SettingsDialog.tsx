@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { themeMeta, useTheme, type Theme } from './theme';
 import { codeThemeMeta, useCodeTheme, type CodeTheme } from './codeTheme';
 import { ZOOM_STEPS, setZoom, useDocZoom } from './docZoom';
 import { setHighlight, useHighlight } from '@/glossary/store';
+import { DOC_FONTS, FONT_SIZES, LINE_HEIGHTS, PAGE_WIDTHS, resetPrefs, setPref, usePrefs, type DocFont, type FontSize, type LineHeight, type PageWidth } from './prefs';
+import { getFocus, subscribeFocus, toggleFocusDim, toggleFocusTypewriter } from './focusMode';
+import { loadLearnPrefs, saveLearnPrefs, type LearnPrefs } from '@/learn/store';
+import { TRASH_DAYS } from './actions';
+import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
@@ -20,15 +25,20 @@ export interface SettingsActions {
   backup: () => void;
   restore: () => void;
   openWelcome: () => void;
+  /** Einstellungen schließen und eine Seite der App öffnen (z. B. `/dateien`). */
+  openRoute: (path: string) => void;
 }
 
-type SectionId = 'general' | 'appearance' | 'storage' | 'shortcuts' | 'about';
+type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'storage' | 'shortcuts' | 'about';
+type NavIcon = 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
 
-const NAV: { label: string; items: { id: SectionId; label: string; icon: 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' }[] }[] = [
+const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon }[] }[] = [
   {
     label: 'Präferenzen',
     items: [
       { id: 'general', label: 'Allgemein', icon: 'sliders' },
+      { id: 'writing', label: 'Schreiben', icon: 'pencil' },
+      { id: 'learning', label: 'Lernen', icon: 'cards' },
       { id: 'appearance', label: 'Erscheinungsbild', icon: 'palette' },
     ],
   },
@@ -72,6 +82,8 @@ const SHORTCUTS: { group: string; items: [string, string][] }[] = [
       ['Neue Notiz', '⌥⌘N'],
       ['Neue Unterseite', '⇧⌥⌘N'],
       ['Tagesnotiz öffnen', '⌥⌘T'],
+      ['Schnellerfassung', '⌥⌘J'],
+      ['Auswahl sperren (Änderungen markieren)', '⌥⌘L'],
       ['Karten wiederholen', '⌃⌘R'],
       ['Als Begriff ins Glossar', '⇧⌘G'],
       ['Bearbeitungsmodus', '⌃⌘E'],
@@ -145,6 +157,24 @@ function useEntries(actions: SettingsActions): Entry[] {
     setStatus(await storageStatus());
   }
   const lastBackup = lastBackupAt();
+  const prefs = usePrefs();
+  const focus = useSyncExternalStore(subscribeFocus, getFocus);
+  const [learn, setLearn] = useState<LearnPrefs>(loadLearnPrefs);
+  const updateLearn = (patch: Partial<LearnPrefs>) => {
+    const next = { ...learn, ...patch };
+    setLearn(next);
+    saveLearnPrefs(next);
+  };
+  const seg = <T extends string>(label: string, value: T, options: Record<T, { label: string }>, set: (v: T) => void) => (
+    <div className="mb-seg" role="radiogroup" aria-label={label}>
+      {(Object.keys(options) as T[]).map((k) => (
+        <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => set(k)}>
+          {options[k].label}
+        </button>
+      ))}
+    </div>
+  );
+  const toggle = (checked: boolean, set: (v: boolean) => void) => <input type="checkbox" role="switch" checked={checked} onChange={(e) => set(e.target.checked)} />;
 
   return [
     {
@@ -179,6 +209,121 @@ function useEntries(actions: SettingsActions): Entry[] {
       keywords: 'einführung start hilfe',
       control: (
         <button type="button" className="b-btn" onClick={actions.openWelcome}>
+          Öffnen
+        </button>
+      ),
+    },
+    {
+      section: 'general',
+      group: 'Zurücksetzen',
+      title: 'Darstellung zurücksetzen',
+      hint: 'Setzt Zoom, Seitenbreite, Schrift, Fokus-Optionen und Animationen auf die Standardwerte. Notizen bleiben unberührt.',
+      keywords: 'standard reset',
+      control: (
+        <button
+          type="button"
+          className="b-btn"
+          onClick={() => {
+            resetPrefs();
+            setZoom(1);
+            setHighlight(true);
+            if (!getFocus().dim) toggleFocusDim();
+            if (!getFocus().typewriter) toggleFocusTypewriter();
+          }}
+        >
+          Zurücksetzen
+        </button>
+      ),
+    },
+    // ---- Schreiben ----
+    {
+      section: 'writing',
+      group: 'Seite',
+      title: 'Seitenbreite',
+      hint: 'Wie breit der Text in Notizen und im Handbuch läuft.',
+      keywords: 'breite spalte layout',
+      control: seg<PageWidth>('Seitenbreite', prefs.pageWidth, PAGE_WIDTHS, (v) => setPref('pageWidth', v)),
+    },
+    {
+      section: 'writing',
+      group: 'Schrift',
+      title: 'Schriftart',
+      hint: 'Gilt für den Text in Notizen, nicht für Menüs und Leisten.',
+      keywords: 'font serif sans mono',
+      control: seg<DocFont>('Schriftart', prefs.font, DOC_FONTS, (v) => setPref('font', v)),
+    },
+    {
+      section: 'writing',
+      group: 'Schrift',
+      title: 'Schriftgröße',
+      hint: 'Grundgröße des Fließtexts. Der Dokument-Zoom skaliert zusätzlich alles.',
+      keywords: 'größe text',
+      control: seg<FontSize>('Schriftgröße', prefs.fontSize, FONT_SIZES, (v) => setPref('fontSize', v)),
+    },
+    {
+      section: 'writing',
+      group: 'Schrift',
+      title: 'Zeilenabstand',
+      keywords: 'abstand höhe luftig',
+      control: seg<LineHeight>('Zeilenabstand', prefs.lineHeight, LINE_HEIGHTS, (v) => setPref('lineHeight', v)),
+    },
+    {
+      section: 'writing',
+      group: 'Schreiben',
+      title: 'Rechtschreibprüfung',
+      hint: 'Unterkringelt Tippfehler mit der Prüfung deines Systems.',
+      keywords: 'tippfehler korrektur spellcheck',
+      control: toggle(prefs.spellcheck, (v) => setPref('spellcheck', v)),
+    },
+    {
+      section: 'writing',
+      group: 'Fokus-Modus',
+      title: 'Aktuellen Absatz hervorheben',
+      hint: 'Alles außer dem Absatz mit dem Cursor wird abgedunkelt.',
+      keywords: 'abdunkeln konzentration',
+      control: toggle(focus.dim, toggleFocusDim),
+    },
+    {
+      section: 'writing',
+      group: 'Fokus-Modus',
+      title: 'Schreibmaschinen-Modus',
+      hint: 'Die Zeile mit dem Cursor bleibt in der Mitte des Fensters.',
+      keywords: 'typewriter mitte',
+      control: toggle(focus.typewriter, toggleFocusTypewriter),
+    },
+    // ---- Lernen ----
+    {
+      section: 'learning',
+      group: 'Wiederholen',
+      title: 'Gewünschte Behaltensquote',
+      hint: 'Wie viele Karten du beim Wiederholen noch wissen willst. Höher heißt häufigere Wiederholungen.',
+      keywords: 'fsrs retention abstand karteikarten',
+      control: (
+        <select value={Math.round(learn.retention * 100)} onChange={(e) => updateLearn({ retention: Number(e.target.value) / 100 })}>
+          {[80, 85, 90, 92, 95].map((v) => (
+            <option key={v} value={v}>
+              {v} %
+            </option>
+          ))}
+        </select>
+      ),
+    },
+    {
+      section: 'learning',
+      group: 'Wiederholen',
+      title: 'Neue Karten pro Tag',
+      hint: 'Wie viele noch unbekannte Karten pro Tag dazukommen. 0 stellt neue Karten ab.',
+      keywords: 'limit karteikarten',
+      control: <input className="mb-settings-number" type="number" min={0} max={200} value={learn.newPerDay} onChange={(e) => updateLearn({ newPerDay: Math.max(0, Math.min(200, Math.round(Number(e.target.value) || 0))) })} />,
+    },
+    {
+      section: 'learning',
+      group: 'Lernen',
+      title: 'Karten wiederholen',
+      hint: 'Zur Wiederholung mit dem Lernplan.',
+      keywords: 'lernplan klausur',
+      control: (
+        <button type="button" className="b-btn" onClick={() => actions.openRoute('/lernen')}>
           Öffnen
         </button>
       ),
@@ -231,6 +376,22 @@ function useEntries(actions: SettingsActions): Entry[] {
           ))}
         </select>
       ),
+    },
+    {
+      section: 'appearance',
+      group: 'Bedienung',
+      title: 'Animationen reduzieren',
+      hint: 'Blendet Übergänge und Einblend-Effekte aus – ruhiger und ressourcenschonender.',
+      keywords: 'bewegung motion barrierefreiheit',
+      control: toggle(prefs.reduceMotion, (v) => setPref('reduceMotion', v)),
+    },
+    {
+      section: 'appearance',
+      group: 'Bedienung',
+      title: 'Kompakte Notizliste',
+      hint: 'Zeigt in der Seitenleiste nur Titel und Tags, ohne Textvorschau.',
+      keywords: 'seitenleiste vorschau liste',
+      control: toggle(prefs.compactList, (v) => setPref('compactList', v)),
     },
     {
       section: 'storage',
@@ -298,6 +459,30 @@ function useEntries(actions: SettingsActions): Entry[] {
         </span>
       ),
     },
+    {
+      section: 'storage',
+      group: 'Dateien',
+      title: 'Dateien & Speicherplatz',
+      hint: 'Alle hochgeladenen Dateien ansehen, herunterladen oder aufräumen.',
+      keywords: 'anhänge pdf bilder belegt',
+      control: (
+        <button type="button" className="b-btn" onClick={() => actions.openRoute('/dateien')}>
+          Öffnen
+        </button>
+      ),
+    },
+    {
+      section: 'storage',
+      group: 'Dateien',
+      title: 'Papierkorb',
+      hint: `Gelöschte Notizen bleiben ${TRASH_DAYS} Tage im Papierkorb und lassen sich wiederherstellen.`,
+      keywords: 'gelöscht wiederherstellen',
+      control: (
+        <button type="button" className="b-btn" onClick={() => actions.openRoute('/papierkorb')}>
+          Öffnen
+        </button>
+      ),
+    },
     ...SHORTCUTS.flatMap((g) =>
       g.items.map(([title, keys]) => ({
         section: 'shortcuts' as const,
@@ -314,6 +499,46 @@ function useEntries(actions: SettingsActions): Entry[] {
       hint: 'Notizen mit Lern-Blöcken – Karteikarten, Quiz und Lückentext direkt im Text.',
       control: <span className="mb-settings-value">{APP_VERSION}</span>,
     },
+    {
+      section: 'about',
+      group: 'Mitschrift',
+      title: 'Handbuch',
+      hint: 'Alle Funktionen Schritt für Schritt erklärt.',
+      keywords: 'hilfe anleitung',
+      control: (
+        <button type="button" className="b-btn" onClick={() => actions.openRoute('/handbuch')}>
+          Öffnen
+        </button>
+      ),
+    },
+    {
+      section: 'about',
+      group: 'Mitschrift',
+      title: 'Neuigkeiten dieser Version',
+      hint: `Was in ${APP_VERSION} neu ist.`,
+      keywords: 'changelog release notes',
+      control: (
+        <a className="b-btn" href={releaseNotesUrl(APP_VERSION)} target="_blank" rel="noreferrer">
+          Ansehen
+        </a>
+      ),
+    },
+    ...(isTauri
+      ? [
+          {
+            section: 'about' as const,
+            group: 'Mitschrift',
+            title: 'Auf Updates prüfen',
+            hint: 'Sucht nach einer neueren Version der App.',
+            keywords: 'aktualisieren update',
+            control: (
+              <button type="button" className="b-btn" onClick={() => void checkForUpdates({ manual: true })}>
+                Jetzt prüfen
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 }
 

@@ -3,6 +3,7 @@ import type { Schema } from '@tiptap/pm/model';
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Editor } from '@tiptap/react';
 import { noteExtensions } from './extensions';
+import { getPrefs } from '@/app/prefs';
 import { SlashCommand } from './SlashCommand';
 import { NoteLink } from './NoteLink';
 import { NoteLinkHover } from './noteBlock/NoteLinkHover';
@@ -113,6 +114,7 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady 
     extensions: [...noteExtensions, SideNotes.configure({ initial: parseSideNotes(initial?.sideNotes) }), SlashCommand.configure({}), NoteLink],
     content: initial ?? '',
     enableContentCheck: true,
+    editorProps: { attributes: () => ({ spellcheck: String(getPrefs().spellcheck) }) },
     onContentError: ({ editor, error }) => {
       // Nur der gespeicherte Startinhalt zählt; spätere ungültige Einfügungen lehnt Tiptap selbst ab.
       if (editor.isInitialized) return;
