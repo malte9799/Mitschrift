@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/react';
 import { Icon } from '@/ui/Icon';
+import { pixelScale } from '@/app/docZoom';
 import { moveUnits, unitAt, unitRect } from './blockUnits';
 
 interface DragHandleProps {
@@ -67,7 +68,7 @@ export function DragHandle({ editor }: DragHandleProps) {
       const lineHeight = parseFloat(getComputedStyle(block.el).lineHeight) || 28;
       const centered = CENTERED.has(editor.state.doc.nodeAt(block.pos)?.type.name ?? '');
       const offset = Math.max(0, (centered ? blockRect.height : Math.min(lineHeight, blockRect.height)) / 2 - 14);
-      handle.style.top = `${blockRect.top - c.top + offset}px`;
+      handle.style.top = `${(blockRect.top - c.top) / pixelScale(container!) + offset}px`;
       handle.classList.add('is-visible');
 
       hoverPos.current = block.pos;
@@ -89,9 +90,10 @@ export function DragHandle({ editor }: DragHandleProps) {
       if (!indicator || !target) return;
       const c = container!.getBoundingClientRect();
       indicator.style.display = 'block';
-      indicator.style.left = `${target.rect.left - c.left}px`;
-      indicator.style.width = `${target.rect.width}px`;
-      indicator.style.top = `${(target.before ? target.rect.top - 4 : target.rect.bottom + 4) - c.top}px`;
+      const k = pixelScale(container!);
+      indicator.style.left = `${(target.rect.left - c.left) / k}px`;
+      indicator.style.width = `${target.rect.width / k}px`;
+      indicator.style.top = `${((target.before ? target.rect.top - 4 : target.rect.bottom + 4) - c.top) / k}px`;
     }
 
     function onDrop(e: DragEvent) {

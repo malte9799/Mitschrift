@@ -30,6 +30,17 @@ function apply() {
 }
 if (typeof document !== 'undefined') apply();
 
+/**
+ * Faktor zwischen Viewport-Pixeln (getBoundingClientRect) und CSS-Pixeln innerhalb von `el`.
+ * Der Dokument-Zoom ist ein CSS-`zoom`: Overlays, die aus Viewport-Maßen `left`/`top` berechnen,
+ * müssen durch diesen Faktor teilen. Gemessen statt angenommen, weil WebKit und Chromium da abweichen.
+ */
+export function pixelScale(el: HTMLElement): number {
+  const w = el.offsetWidth;
+  const k = w ? el.getBoundingClientRect().width / w : 1;
+  return k > 0.2 && k < 5 ? k : 1;
+}
+
 export function setZoom(next: number) {
   const z = clamp(next);
   if (z === zoom) return;

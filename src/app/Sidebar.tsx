@@ -17,8 +17,9 @@ import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
 import { noteText } from './noteText';
 import { ensureDailyNote } from './dailyNote';
-import { allCards } from '@/learn/cards';
-import { summarize } from '@/learn/queue';
+import { planFor } from '@/learn/plan';
+import { useEvents } from './eventStore';
+import { openInNewTab, setSplit } from './tabs';
 import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
 import { useSearch } from '@/search/useSearch';
 import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
@@ -54,6 +55,9 @@ function relativeDate(ts: number): string {
 }
 
 /** Linke Leiste: Suche (⌘F), neue Notiz, Favoriten und alle Notizen. */
+/** ID der gerade offenen Notiz aus dem Pfad (`/n/<id>`). */
+const currentNoteIdOf = (path: string) => /^\/n\/([^/]+)/.exec(path)?.[1] ?? null;
+
 export function Sidebar({ open, onClose }: SidebarProps) {
   const notes = useNotes();
   const tags = useTags();
@@ -138,12 +142,12 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   // Fällige Karten (für die Anzeige am Eintrag „Lernen“).
   const reviews = useReviews();
+  const events = useEvents();
   const learnDue = useMemo(() => {
     if (!notes || !reviews) return 0;
-    const left = Math.max(0, loadLearnPrefs().newPerDay - studyStats().freshToday);
-    const sum = summarize(allCards(notes), reviews, Date.now(), left);
-    return sum.due.length + sum.fresh.length;
-  }, [notes, reviews]);
+    const { summary } = planFor(notes, notes, reviews, events ?? [], loadLearnPrefs(), studyStats(), Date.now());
+    return summary.due.length + summary.fresh.length;
+  }, [notes, reviews, events]);
 
   const moreItems = [
     { path: '/', label: 'Übersicht', icon: 'home', active: location.pathname === '/' },
@@ -283,7 +287,23 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               setDragId(null);
               setDropTarget(null);
             }}
-            onClick={() => window.innerWidth <= 860 && onClose()}
+            onClick={(e) => {
+              // ⌘/Strg-Klick: neuer Tab; ⌥-Klick: rechts daneben (geteilte Ansicht).
+              if (e.metaKey || e.ctrlKey) {
+                e.preventDefault();
+                navigate(noteHref(openInNewTab(n.id, currentNoteIdOf(location.pathname))));
+              } else if (e.altKey) {
+                e.preventDefault();
+                setSplit(n.id);
+              }
+              if (window.innerWidth <= 860) onClose();
+            }}
+            onAuxClick={(e) => {
+              if (e.button !== 1) return;
+              e.preventDefault();
+              navigate(noteHref(openInNewTab(n.id, currentNoteIdOf(location.pathname))));
+            }}
+            title="⌘-Klick: neuer Tab · ⌥-Klick: rechts daneben"
           >
             <span className="side-note-title">
               {n.starred && <Icon name="star" className="side-star" />}

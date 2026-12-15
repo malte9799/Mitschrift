@@ -133,11 +133,13 @@ export interface CalendarEvent {
   source: CalendarSource;
   /** Erledigt (z. B. abgehakte Aufgabe/Kanban-Karte mit Fälligkeitsdatum). Fehlt bei älteren Terminen = false. */
   completed: boolean;
+  /** Klausur/Prüfung: Karten der verknüpften Notiz bzw. Tags werden darauf hin geplant (Lernen). */
+  exam?: boolean;
   createdAt: number;
   updatedAt: number;
 }
 
-export type CalendarEventPatch = Partial<Pick<CalendarEvent, 'title' | 'date' | 'time' | 'endTime' | 'notes' | 'noteId' | 'tags' | 'completed'>>;
+export type CalendarEventPatch = Partial<Pick<CalendarEvent, 'title' | 'date' | 'time' | 'endTime' | 'notes' | 'noteId' | 'tags' | 'completed' | 'exam'>>;
 
 /** Gespeicherte Datei; `name`/`mimeType`/`size` fehlen bei älteren Einträgen (z. B. Bildern vor diesem Feld). */
 export interface StoredFile {

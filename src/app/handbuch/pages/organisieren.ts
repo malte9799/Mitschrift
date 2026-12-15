@@ -57,6 +57,23 @@ const page: HandbuchPage = {
         ['Importierte Notizen bringen ihr Frontmatter mit (', noteLink('export', 'Export, Import & Backup'), '); beim Ordner-Speicher stehen die Eigenschaften auch im Markdown-Spiegel, so dass Obsidian sie lesen kann.'],
       ),
 
+      h2('Tabs und geteilte Ansicht'),
+      p('Wenn du beim Mitschreiben aus einem Skript oder einer anderen Notiz abschreibst, willst du beide gleichzeitig sehen.'),
+      h3('Tabs'),
+      ul(
+        [kbd('⌘'), '-Klick (Windows: ', kbd('Strg'), '-Klick) oder Klick mit dem Mausrad auf eine Notiz in der Seitenleiste öffnet sie in einem neuen Tab. Ab dem zweiten Tab erscheint die Tab-Leiste über der Notiz.'],
+        'Ein normaler Klick auf eine andere Notiz ersetzt den aktiven Tab – wie ein Link im Browser. Wer eine Notiz festhalten will, öffnet die nächste in einem neuen Tab.',
+        ['Das ', b('×'), ' am Tab (oder ein Mausrad-Klick darauf) schließt ihn, das ', b('+'), ' legt eine neue Notiz in einem neuen Tab an. Bleibt nur ein Tab übrig, verschwindet die Leiste.'],
+        'Die offenen Tabs bleiben auch nach einem Neustart erhalten (pro Gerät).',
+      ),
+      h3('Geteilte Ansicht'),
+      ul(
+        ['Das Symbol mit den zwei Hälften oben rechts in der Notiz öffnet eine Auswahl: Wähle die Notiz, die ', b('rechts daneben'), ' erscheinen soll. Schneller geht es mit ', kbd('⌥'), '-Klick auf eine Notiz in der Seitenleiste.'],
+        'Beide Notizen lassen sich ganz normal bearbeiten, jede mit eigenem Bearbeiten-/Lernmodus. Menü und Tastenkürzel gelten für die Notiz, in die du zuletzt geklickt hast.',
+        ['Mit dem ', b('×'), ' oben rechts in der rechten Hälfte (oder dem Symbol links davon) schließt du die Teilung wieder.'],
+      ),
+      note('In der geteilten Ansicht ist die Block-Leiste ausgeblendet, damit beide Hälften genug Platz haben. Blöcke fügst du mit ', b('/'), ' ein.'),
+
       h2('Favoriten'),
       p('Notizen, die du ständig brauchst – den Stundenplan, die aktuelle Projektnotiz –, markierst du als Favorit. Sie stehen dann ganz oben in der Seitenleiste. Favorit wirst du über:'),
       ul(

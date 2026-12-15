@@ -30,6 +30,12 @@ const page: HandbuchPage = {
         [b('Fett'), 'Ein ganzer Absatz etwas größer und fett – für kurze Merksätze.', '–'],
         [b('Beschriftung'), 'Klein und gedämpft, etwa unter einem Bild oder für Quellenangaben.', '–'],
       ),
+      h3('Gliederung'),
+      p('Im Reiter ', b('Gliederung'), ' der Block-Leiste siehst du alle Überschriften der Notiz als Baum; die Zeile, in der dein Cursor steht, ist hervorgehoben. Ein Klick springt dorthin. Fährst du mit der Maus über eine Zeile, erscheinen vier Knöpfe:'),
+      ul(
+        [b('Pfeil hoch / runter'), ' verschiebt den ganzen Abschnitt – Überschrift samt allem darunter – vor oder hinter den benachbarten gleichrangigen Abschnitt.'],
+        [b('Ebene'), ' macht aus einer H2 eine H1 oder umgekehrt.'],
+      ),
       p('So sehen die beiden besonderen Absatzarten aus:'),
       lead('Die Zelle ist die kleinste Einheit des Lebens.'),
       caption('Abb. 1: Pflanzenzelle unter dem Lichtmikroskop, 400-fach vergrößert.'),

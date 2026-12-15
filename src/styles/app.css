@@ -151,7 +151,7 @@ svg{flex:none}
   backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);
 }
 .note-bar-left{display:flex;align-items:center;gap:8px}
-.note-bar-right{display:flex;justify-content:flex-end}
+.note-bar-right{display:flex;justify-content:flex-end;align-items:center}
 .save-dot{width:7px;height:7px;border-radius:50%;background:var(--amber);transition:background .3s}
 .save-dot.is-saved{background:var(--green);opacity:.55}
 .save-dot.is-failed{background:var(--red);opacity:1}
@@ -865,3 +865,50 @@ button.tag-main{cursor:pointer}
 .vault-import-bar>div{height:100%;background:var(--accent);transition:width .3s}
 .side-more{display:block;width:calc(100% - 20px);margin:6px 10px;padding:7px 10px;border:1px dashed var(--line);border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--ink-soft);cursor:pointer;text-align:left}
 .side-more:hover{background:var(--hover);color:var(--ink)}
+.learn-exams { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; }
+.learn-exams li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.learn-exam-title { justify-self: start; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 0; text-align: left; }
+.learn-exam-title:hover { text-decoration: underline; }
+.learn-exam-days { font-size: 12.5px; color: var(--accent); font-weight: 600; }
+.learn-exam-info { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-soft); }
+
+/* Tabs und geteilte Ansicht */
+.note-workspace { height: calc(100vh - var(--menubar-h)); display: flex; flex-direction: column; }
+.note-split { flex: 1; min-height: 0; display: flex; }
+.note-workspace .note-screen { height: auto; flex: 1 1 0; min-width: 0; min-height: 0; }
+.note-split .note-screen + .note-screen { border-left: 1px solid var(--line); }
+.tab-bar { display: flex; align-items: stretch; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; scrollbar-width: none; }
+.tab { display: flex; align-items: center; min-width: 0; max-width: 220px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--ink-soft); }
+.tab:hover { background: var(--hover); }
+.tab.is-active { background: var(--paper, var(--card)); border-color: var(--line); color: var(--ink); margin-bottom: -1px; }
+.tab-title { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 4px 7px 12px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.tab-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-split { width: 13px; height: 13px; flex: none; color: var(--accent); }
+.tab-close, .tab-add { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; align-self: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink-soft); cursor: pointer; flex: none; }
+.tab-close { margin-right: 4px; opacity: 0; }
+.tab:hover .tab-close, .tab.is-active .tab-close, .tab-close:focus-visible { opacity: 1; }
+.tab-close:hover, .tab-add:hover { background: var(--hover); color: var(--ink); }
+.tab-close svg, .tab-add svg { width: 13px; height: 13px; }
+.split-pop { width: 280px; }
+.split-search { width: calc(100% - 16px); margin: 0 8px 6px; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
+.zoom-badge{white-space:nowrap}
+
+/* Fokus-Modus */
+.focus-exit { position: fixed; top: 10px; right: 14px; z-index: 60; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--paper) 85%, transparent); backdrop-filter: blur(10px); color: var(--ink-soft); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; transition: opacity .3s; }
+.focus-exit:hover, .focus-exit:focus-visible { opacity: 1; color: var(--ink); }
+.app.is-focus:hover .focus-exit { opacity: .55; }
+.app.is-focus { padding-top: 0; }
+.app.is-focus .side, .app.is-focus .side-backdrop, .app.is-focus .tab-bar, .app.is-focus .note-panel { display: none; }
+.app.is-focus.has-sidebar .app-main { padding-left: 0; }
+.app.is-focus .app-main, .app.is-focus .note-workspace, .app.is-focus .note-screen { height: 100vh; min-height: 100vh; }
+.app.is-focus .note-screen { margin-right: 0; }
+/* Menüleiste und Kopfleiste treten zurück und kommen beim Überfahren wieder. */
+.app.is-focus .mb { opacity: 0; transition: opacity .3s; }
+.app.is-focus .mb:hover, .app.is-focus .mb:focus-within { opacity: 1; }
+.app.is-focus .note-bar { opacity: 0; transition: opacity .3s; }
+.app.is-focus .note-bar:hover, .app.is-focus .note-bar:focus-within { opacity: 1; }
+.app.is-focus .note-tags, .app.is-focus .note-props, .app.is-focus .note-relations, .app.is-focus .note-crumbs { opacity: .35; transition: opacity .3s; }
+.app.is-focus .note-tags:hover, .app.is-focus .note-props:hover { opacity: 1; }
+.app.is-focus .note-page { padding-top: 12vh; padding-bottom: 45vh; }
+/* Kein opacity: das legt Ebenen an und verschiebt in Verbindung mit dem Dokument-Zoom die Auswahl-Hervorhebung. */
+.app.is-focus-dim .ProseMirror > .is-dim { color: color-mix(in srgb, currentColor 28%, transparent); }

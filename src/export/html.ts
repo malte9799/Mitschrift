@@ -215,6 +215,18 @@ function block(n: PMNode, assets: Assets): string {
         )
         .join('')}</ol></section>`;
     }
+    case 'matching': {
+      const pairs = (a.pairs ?? []) as { left: string; right: string }[];
+      return `<section class="quiz"><h4>Zuordnen</h4>${table([['Begriff', 'Zuordnung'], ...pairs.map((q) => [esc(q.left), esc(q.right)])], true)}</section>`;
+    }
+    case 'ordering': {
+      const items = ((a.items ?? []) as string[]).filter((s) => s.trim());
+      return `<section class="quiz"><h4>Reihenfolge</h4>${a.question ? `<p class="question">${esc(a.question)}</p>` : ''}<ol>${items.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>`;
+    }
+    case 'freetext': {
+      const qs = (a.questions ?? []) as { question: string; sample: string }[];
+      return `<section class="quiz"><h4>Freitext</h4><ol>${qs.map((q) => `<li><p class="question">${esc(q.question)}</p><p class="why"><strong>Musterlösung:</strong> ${esc(q.sample)}</p></li>`).join('')}</ol></section>`;
+    }
     case 'diagram':
       return diagram(n);
     case 'mermaid': {

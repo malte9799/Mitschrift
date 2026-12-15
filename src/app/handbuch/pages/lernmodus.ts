@@ -67,6 +67,13 @@ const page: HandbuchPage = {
         [b('Behaltensquote:'), ' höher heißt häufiger wiederholen und weniger vergessen.'],
         [b('Eine Karte behält ihren Lernstand, solange ihre Vorderseite gleich bleibt.'), ' Änderst du die Frage, zählt sie als neue Karte.'],
       ),
+      h3('Lernplan zur Klausur'),
+      p('Legst du im ', noteLink('kalender', 'Kalender'), ' einen Termin an und setzt das Häkchen ', b('Klausur / Prüfung'), ', plant Mitschrift auf den Tag hin. Wähle beim Termin die Notiz mit den Karten oder passende Tags – ohne Auswahl gelten alle Karten.'),
+      ul(
+        ['Auf der Lernen-Seite steht unter ', b('Klausuren'), ', wie viele Karten schon sitzen und wie viele neue du pro Tag brauchst, um rechtzeitig fertig zu werden.'],
+        ['Reicht dein Tageslimit dafür nicht, hebt Mitschrift es an.'],
+        ['Jede Wiederholung liegt höchstens halb so weit weg wie die Klausur, die letzte spätestens am Vortag – so kommt jede Karte vor dem Termin noch mehrmals dran.'],
+      ),
       tip('Der Lernstand liegt wie deine Notizen im Speicher (auch im Ordner unter ', b('.mitschrift/lernstand.json'), ') und steckt im Backup. Einstellungen und Serie gelten nur für dieses Gerät.'),
     ],
   }),

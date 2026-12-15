@@ -20,6 +20,7 @@ import { Footnote, Kbd } from './Footnote';
 import { NoteBlockNode } from './noteBlock/NoteBlockNode';
 import { SmartLinkNode } from './smartLink/SmartLinkNode';
 import { GlossaryHighlight } from '@/glossary/GlossaryHighlight';
+import { FocusMode } from './FocusMode';
 import { CommentMark } from './sideNotes/CommentMark';
 import { Column, Columns } from './columns/Columns';
 
@@ -59,6 +60,7 @@ export const noteExtensions = [
   Column,
   MarkdownClipboard,
   GlossaryHighlight,
+  FocusMode,
   ConfirmDelete,
   ...learnExtensions,
   Placeholder.configure({

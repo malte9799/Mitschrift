@@ -42,7 +42,7 @@ const dayStart = (now: number, days: number) => {
 export const emptyReview = (id: string, noteId: string): CardReview => ({ id, noteId, state: 0, due: 0, stability: 0, difficulty: 0, reps: 0, lapses: 0, last: 0 });
 
 /** Neuer Lernstand nach einer Antwort. Wiederholte Fehler („Nochmal“) kommen nach 10 Minuten wieder, alles andere tageweise. */
-export function schedule(prev: CardReview, grade: Grade, now: number, retention = 0.9): CardReview {
+export function schedule(prev: CardReview, grade: Grade, now: number, retention = 0.9, maxDays?: number): CardReview {
   let { stability, difficulty, lapses } = prev;
   let state: CardReview['state'];
   let due: number;
@@ -71,7 +71,7 @@ export function schedule(prev: CardReview, grade: Grade, now: number, retention 
     due = now + 10 * 60_000;
   } else {
     state = 2;
-    due = dayStart(now, intervalFor(stability, retention));
+    due = dayStart(now, Math.min(intervalFor(stability, retention), maxDays ?? MAX_DAYS));
   }
   return { ...prev, state, due, stability, difficulty, lapses, reps: prev.reps + 1, last: now };
 }
@@ -88,10 +88,10 @@ export function fmtSpan(ms: number): string {
 }
 
 /** Nächster Abstand je Antwort – für die Beschriftung der Knöpfe. */
-export function previewSpans(prev: CardReview, now: number, retention = 0.9): Record<Grade, string> {
+export function previewSpans(prev: CardReview, now: number, retention = 0.9, maxDays?: number): Record<Grade, string> {
   const out = {} as Record<Grade, string>;
   for (const { grade } of GRADES) {
-    const due = schedule(prev, grade, now, retention).due;
+    const due = schedule(prev, grade, now, retention, maxDays).due;
     // Tageweise Termine zählen ab Tagesbeginn („1 T“ = morgen), nur „Nochmal“ in Minuten.
     out[grade] = grade === 1 ? fmtSpan(due - now) : fmtSpan(Math.round((due - startOfDay(now)) / DAY) * DAY);
   }

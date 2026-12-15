@@ -21,6 +21,7 @@ interface Draft {
   tags: string[];
   source: CalendarSource;
   completed: boolean;
+  exam: boolean;
 }
 
 const todayISO = () => new Date().toLocaleDateString('sv-SE'); // sv-SE liefert YYYY-MM-DD
@@ -53,8 +54,9 @@ export function EventDialogHost() {
           tags: existing.tags,
           source: existing.source,
           completed: existing.completed,
+          exam: !!existing.exam,
         };
-      else next = { title: '', date: d.date ?? todayISO(), time: '', endTime: '', notes: '', noteId: null, tags: [], source: 'manual', completed: false };
+      else next = { title: '', date: d.date ?? todayISO(), time: '', endTime: '', notes: '', noteId: null, tags: [], source: 'manual', completed: false, exam: !!d.exam };
       baseRef.current = JSON.stringify(next);
       setDraft(next);
     };
@@ -103,6 +105,7 @@ export function EventDialogHost() {
       noteId: draft.noteId,
       tags: draft.tags,
       completed: draft.completed,
+      exam: draft.exam,
     };
     if (draft.id) await updateEvent(draft.id, patch);
     else await createEvent(patch);
@@ -146,6 +149,12 @@ export function EventDialogHost() {
               <span>Titel</span>
               <input ref={titleRef} value={draft.title} placeholder="z. B. Mathe-Klausur" readOnly={readOnly} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             </label>
+            {!readOnly && (
+              <label className="cal-dialog-completed">
+                <input type="checkbox" checked={draft.exam} onChange={(e) => setDraft({ ...draft, exam: e.target.checked })} />
+                <span>Klausur / Prüfung – Karteikarten darauf hin lernen (Notiz oder Tags unten wählen)</span>
+              </label>
+            )}
             {draft.id && (
               <label className="cal-dialog-completed">
                 <input

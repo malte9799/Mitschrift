@@ -40,6 +40,14 @@ const page: HandbuchPage = {
       ),
       note('Der Zoom gilt für Notizen und dieses Handbuch gleichermaßen. Blöcke mit eigenem Zoom – Funktionsplotter, Zeitstrahl, Graph – zoomen bei ', kbd('⌘'), ' + Mausrad nur sich selbst, wenn die Maus über ihnen steht.'),
 
+      h2('Fokus-Modus'),
+      p('Wenn du nur schreiben willst: ', b('Darstellung → Fokus-Modus'), ' oder ', kbd('⇧⌘F'), ' blendet Seitenleiste, Menüleiste, Tabs und Block-Leiste aus. Zurück kommst du mit ', kbd('Esc'), ' oder dem Knopf oben rechts.'),
+      ul(
+        [b('Absatz hervorheben'), ' – alles außer dem Absatz mit dem Cursor wird abgedunkelt.'],
+        [b('Schreibmaschinen-Scroll'), ' – die Zeile, in der du tippst, bleibt in der Fenstermitte.'],
+        'Menü- und Kopfleiste erscheinen wieder, sobald du mit der Maus an den oberen Rand fährst. Beide Optionen lassen sich im Menü Darstellung einzeln abschalten.',
+      ),
+
       h2('Leisten ein- und ausblenden'),
       table(
         ['Was', 'Wie'],

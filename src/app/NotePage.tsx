@@ -13,6 +13,10 @@ import { NoteProperties } from './NoteProperties';
 import { NoteBreadcrumbs, NoteRelations } from './NoteRelations';
 import type { LayoutContext } from './AppLayout';
 import { setActiveNote } from './activeNote';
+import { TabBar } from './TabBar';
+import { SplitPicker } from './SplitPicker';
+import { pruneTabs, setActivePane, setSplit, useActivePane, useTabs, visitNote } from './tabs';
+import { useNotes } from '@/hooks/useNotes';
 import { leaveNote } from './draftNotes';
 import { markViewed } from './recentViews';
 import { confirmDialog } from '@/ui/Dialog';
@@ -28,13 +32,46 @@ const PANEL_KEY = 'mitschrift-panel-open';
 /** Eine Notiz: Kopfleiste (Modus-Umschalter), großer Titel, Editor, rechte Block-Leiste. */
 export function NotePage() {
   const { id = '' } = useParams<{ id: string }>();
+  const { split, tabs } = useTabs();
+  const notes = useNotes();
+  useEffect(() => visitNote(id), [id]);
+  // Gelöschte Notizen aus Tabs und Teilung nehmen (nur, wenn sie auch im Speicher wirklich fehlen).
+  useEffect(() => {
+    if (!notes) return;
+    const known = new Set(notes.map((n) => n.id));
+    const missing = [...tabs, ...(split ? [split] : [])].filter((t) => !known.has(t));
+    if (!missing.length) return;
+    void Promise.all(missing.map((m) => storage.getNote(m))).then((found) => {
+      const alive = new Set(known);
+      missing.forEach((m, i) => found[i] && alive.add(m));
+      pruneTabs(alive);
+    });
+  }, [notes, tabs, split]);
+  const showSplit = !!split && split !== id;
+  return (
+    <div className="note-workspace">
+      <TabBar currentId={id} />
+      <div className="note-split">
+        <NotePane id={id} split={showSplit} />
+        {showSplit && <NotePane key={split} id={split} split secondary />}
+      </div>
+    </div>
+  );
+}
+
+function NotePane({ id, split, secondary }: { id: string; split: boolean; secondary?: boolean }) {
   // Wurde die offene Notiz im Ordner von außen geändert, Editor mit dem neuen Stand neu aufbauen.
   const [revision, setRevision] = useState(0);
   useEffect(() => onExternalChange((c) => c.notes.includes(id) && setRevision((r) => r + 1)), [id]);
-  return <NoteScreen key={`${id}:${revision}`} id={id} />;
+  return <NoteScreen key={`${id}:${revision}`} id={id} split={split} secondary={secondary} />;
 }
 
-function NoteScreen({ id }: { id: string }) {
+function NoteScreen({ id, split = false, secondary = false }: { id: string; split?: boolean; secondary?: boolean }) {
+  const activePane = useActivePane();
+  const mine = secondary ? activePane === 'split' : activePane === 'main';
+  const mineRef = useRef(mine);
+  mineRef.current = mine;
+  const [pickAnchor, setPickAnchor] = useState<HTMLElement | null>(null);
   const { note, loading, saved, failed, save } = useNote(id);
   const docZoom = useDocZoom();
   // Ansage nur, wenn der Zustand eine Weile stabil ist – sonst plappert der Screenreader bei jedem Tastendruck.
@@ -61,8 +98,8 @@ function NoteScreen({ id }: { id: string }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    document.title = note ? `${note.title || 'Ohne Titel'} – Mitschrift` : 'Mitschrift';
-  }, [note?.title]);
+    if (!secondary) document.title = note ? `${note.title || 'Ohne Titel'} – Mitschrift` : 'Mitschrift';
+  }, [note?.title, secondary]);
 
   // Nur bewusstes Umschalten merken – nicht das automatische Ausblenden auf schmalen Fenstern.
   const togglePanel = () =>
@@ -104,7 +141,7 @@ function NoteScreen({ id }: { id: string }) {
 
   // Menüleiste über die geöffnete Notiz informieren.
   useEffect(() => {
-    if (!note) return;
+    if (!note || !mine) return;
     setActiveNote({
       note,
       editor,
@@ -120,8 +157,15 @@ function NoteScreen({ id }: { id: string }) {
       present,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Funktionen ändern sich nur mit diesen Werten
-  }, [note, editor, saved, learning, panelOpen]);
-  useEffect(() => () => setActiveNote(null), []);
+  }, [note, editor, saved, learning, panelOpen, mine]);
+  useEffect(
+    () => () => {
+      if (mineRef.current) setActiveNote(null);
+      // Rechte Seite geschlossen: Menü und Kürzel gehören wieder dem Hauptbereich.
+      if (secondary) setActivePane('main');
+    },
+    [secondary],
+  );
   useEffect(() => () => leaveNote(id), [id]);
 
   // Für „Zuletzt angesehen“ auf der Startseite.
@@ -131,7 +175,7 @@ function NoteScreen({ id }: { id: string }) {
   }, [id, found]);
 
   if (loading) return null;
-  if (!note) return <Navigate to="/" replace />;
+  if (!note) return secondary ? <SplitGone /> : <Navigate to="/" replace />;
 
   function present(fromCursor = false) {
     if (!note) return;
@@ -149,10 +193,12 @@ function NoteScreen({ id }: { id: string }) {
     const hasChildren = (await storage.listNotes()).some((n) => n.parentId === id);
     if (!(await confirmDialog(trashMessage(note?.title ?? '', hasChildren), { confirmLabel: 'In den Papierkorb' }))) return;
     await deleteNote(id);
-    navigate('/');
+    if (secondary) setSplit(null);
+    else navigate('/');
   }
 
-  const showPanel = panelOpen && !learning && editor;
+  // In der geteilten Ansicht ist kein Platz für die Block-Leiste.
+  const showPanel = panelOpen && !learning && editor && !split;
 
   /**
    * Klick in den Spalt zwischen Titel/Tags und der ersten Zeile fügt ganz oben eine
@@ -196,17 +242,19 @@ function NoteScreen({ id }: { id: string }) {
   }
 
   return (
-    <div className={`note-screen${showPanel ? ' has-panel' : ''}`}>
+    <div className={`note-screen${showPanel ? ' has-panel' : ''}`} onPointerDownCapture={() => setActivePane(secondary ? 'split' : 'main')} onFocusCapture={() => setActivePane(secondary ? 'split' : 'main')}>
       <header className="note-bar">
         <div className="note-bar-left">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={toggleSidebar}
-            aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}
-          >
-            <Icon name="menu" />
-          </button>
+          {!secondary && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={toggleSidebar}
+              aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}
+            >
+              <Icon name="menu" />
+            </button>
+          )}
           <span
             className={`save-dot${saved ? ' is-saved' : ''}${failed ? ' is-failed' : ''}`}
             aria-hidden="true"
@@ -245,7 +293,22 @@ function NoteScreen({ id }: { id: string }) {
           <button type="button" className="icon-btn" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
             <Icon name="present" />
           </button>
-          {!learning && (
+          {secondary ? (
+            <button type="button" className="icon-btn" onClick={() => setSplit(null)} aria-label="Geteilte Ansicht schließen" title="Geteilte Ansicht schließen">
+              <Icon name="x" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`icon-btn${split ? ' active' : ''}`}
+              onClick={(e) => (split ? setSplit(null) : setPickAnchor(pickAnchor ? null : e.currentTarget))}
+              aria-label={split ? 'Geteilte Ansicht schließen' : 'Geteilte Ansicht: zweite Notiz rechts öffnen'}
+              title={split ? 'Geteilte Ansicht schließen' : 'Zweite Notiz rechts öffnen'}
+            >
+              <Icon name="compare" />
+            </button>
+          )}
+          {!learning && !secondary && !split && (
             <button
               type="button"
               className={`icon-btn${panelOpen ? ' active' : ''}`}
@@ -292,6 +355,8 @@ function NoteScreen({ id }: { id: string }) {
         <NoteRelations id={id} readOnly={learning} editor={editor} />
       </motion.main>
 
+      {pickAnchor && <SplitPicker anchor={pickAnchor} currentId={id} onClose={() => setPickAnchor(null)} />}
+
       {historyOpen && <HistoryDialog note={note} onClose={() => setHistoryOpen(false)} />}
 
       {presenting && <Presentation note={note} doc={presenting.doc} startAt={presenting.start} onClose={() => setPresenting(null)} />}
@@ -311,4 +376,10 @@ function NoteScreen({ id }: { id: string }) {
       </AnimatePresence>
     </div>
   );
+}
+
+/** Die Notiz rechts gibt es nicht mehr: Teilung aufheben. */
+function SplitGone() {
+  useEffect(() => setSplit(null), []);
+  return null;
 }

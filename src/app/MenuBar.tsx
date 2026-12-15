@@ -9,6 +9,7 @@ import { alignEntries, blockEntry, clearFormatEntry, listEntries, markEntries, t
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
 import { ensureDailyNote } from './dailyNote';
+import { toggleFocus, toggleFocusDim, toggleFocusTypewriter, useFocus } from './focusMode';
 import { noteHref } from './noteLinks';
 import { version as APP_VERSION } from '../../package.json';
 import { builtinTemplates, userTemplates } from './templates';
@@ -184,6 +185,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const glossaryHighlight = useHighlight();
   const docZoom = useDocZoom();
   const navigate = useNavigate();
+  const focus = useFocus();
   const { pathname } = useLocation();
   const now = useClock();
   const [open, setOpen] = useState<number | null>(null);
@@ -463,6 +465,10 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       items: [
         { label: 'Bearbeitungsmodus', shortcut: '⌃⌘E', bind: true, checked: !!active && !active.learning, disabled: !active, action: () => active?.setLearning(false) },
         { label: 'Lernmodus', shortcut: '⌃⌘L', bind: true, checked: !!active?.learning, disabled: !active, action: () => active?.setLearning(true) },
+        SEP,
+        { label: 'Fokus-Modus', shortcut: '⇧⌘F', bind: true, checked: focus.on, action: toggleFocus },
+        { label: 'Fokus: Absatz hervorheben', checked: focus.dim, action: toggleFocusDim },
+        { label: 'Fokus: Schreibmaschinen-Scroll', checked: focus.typewriter, action: toggleFocusTypewriter },
         SEP,
         // ⌘+/⌘−/⌘0 werden unten von Hand geprüft (Taste statt Code: „+“ liegt je nach Tastatur woanders).
         { label: 'Dokument vergrößern', shortcut: '⌘+', action: zoomIn },

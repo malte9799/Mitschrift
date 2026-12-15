@@ -45,6 +45,7 @@ const page: HandbuchPage = {
         head,
         row('⌃⌘E', 'Bearbeitungsmodus'),
         row('⌃⌘L', 'Lernmodus'),
+        row('⇧⌘F', 'Fokus-Modus ein/aus'),
         row('⌃⌘H', 'Übersicht'),
         row('⌃⌘G', 'Graph-Ansicht'),
         row('⌃⌘B', 'Glossar'),

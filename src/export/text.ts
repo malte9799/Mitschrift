@@ -287,6 +287,23 @@ function block(n: PMNode, ctx: Ctx): string {
         .join('\n\n');
       return `${label('Quiz', ctx)}\n\n${body}`;
     }
+    case 'matching': {
+      const pairs = (a.pairs ?? []) as { left: string; right: string }[];
+      const rows = [['Begriff', 'Zuordnung'], ...pairs.map((q) => [escCell(q.left, ctx), escCell(q.right, ctx)])];
+      return `${label('Zuordnen', ctx)}\n\n${table(rows, ctx)}`;
+    }
+    case 'ordering': {
+      const items = ((a.items ?? []) as string[]).filter((s) => s.trim());
+      const body = items.map((s, i) => `${i + 1}. ${md ? escMd(s) : s}`).join('\n');
+      return `${label('Reihenfolge', ctx)}\n\n${a.question ? `${md ? escMd(a.question) : a.question}\n\n` : ''}${body}`;
+    }
+    case 'freetext': {
+      const qs = (a.questions ?? []) as { question: string; sample: string; keywords: string }[];
+      const body = qs
+        .map((q, i) => hang(`${md ? escMd(q.question) : q.question}\n\n${md ? '*Musterlösung:*' : 'Musterlösung:'} ${md ? escMd(q.sample) : q.sample}`, `${i + 1}. `))
+        .join('\n\n');
+      return `${label('Freitext', ctx)}\n\n${body}`;
+    }
     case 'diagram': {
       const kind = (a.kind ?? 'steps') as DiagramKind;
       const items = (a.items ?? []) as DiagramItem[];

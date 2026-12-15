@@ -408,6 +408,40 @@ export function BlockThumbnail({ id }: { id: BlockTypeId }) {
           <rect x="8" y="26.2" width="18" height="1.6" rx=".8" className="t-fill t-text" />
         </svg>
       );
+    case 'matching':
+      return (
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          {[8, 15.5, 23].map((y, i) => (
+            <g key={y}>
+              <rect x="4" y={y} width="11" height="5.5" rx="2" className="t-card-front" />
+              <rect x="21" y={y} width="11" height="5.5" rx="2" className={i === 1 ? 't-option-ok' : 't-card-front'} />
+              <path d={`M15.5 ${y + 2.75}h5`} className="t-stroke-ok" />
+            </g>
+          ))}
+        </svg>
+      );
+    case 'ordering':
+      return (
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          {[7, 14.5, 22].map((y, i) => (
+            <g key={y}>
+              <circle cx="8" cy={y + 2.75} r="2.4" className="t-accent" />
+              <rect x="13" y={y} width={[19, 15, 17][i]} height="5.5" rx="2" className="t-card-front" />
+            </g>
+          ))}
+          <path d="m30 29 2.5 2.5L35 29" className="t-stroke-ok" />
+        </svg>
+      );
+    case 'freetext':
+      return (
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <rect x="5" y="5" width="17" height="2.6" rx="1.3" className="t-fill t-strong" />
+          <rect x="5" y="11" width="26" height="12" rx="2.5" className="t-card-front" />
+          <rect x="8" y="14.5" width="18" height="1.6" rx=".8" className="t-fill t-text" />
+          <rect x="8" y="18" width="12" height="1.6" rx=".8" className="t-fill t-text" />
+          <rect x="5" y="26" width="26" height="4" rx="2" className="t-option-ok" />
+        </svg>
+      );
     default:
       return null;
   }

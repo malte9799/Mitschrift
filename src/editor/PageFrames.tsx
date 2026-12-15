@@ -1,3 +1,4 @@
+import { pixelScale } from '@/app/docZoom';
 import { useEffect, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 
@@ -30,17 +31,18 @@ export function PageFrames({ editor }: { editor: Editor }) {
       // Seitlicher Überstand der Karten: höchstens 48px, aber nie über den sichtbaren Bereich hinaus.
       const host = (screen ?? document.body).getBoundingClientRect();
       const room = Math.min(box.left - host.left, host.right - box.right) - 12;
-      body?.style.setProperty('--page-pad-x', `${Math.max(12, Math.min(48, room))}px`);
+      body?.style.setProperty('--page-pad-x', `${Math.max(12, Math.min(48, room / pixelScale(body ?? dom)))}px`);
       // Der Umbruch enthält unten und oben je einen Innenabstand der angrenzenden Seiten, dazwischen die Lücke.
-      const pad = parseFloat(getComputedStyle(dom).paddingTop) || 0;
+      const pad = (parseFloat(getComputedStyle(dom).paddingTop) || 0) * pixelScale(body ?? dom);
+      const k = pixelScale(body ?? dom);
       const next: Frame[] = [];
       let top = box.top - origin;
       for (const hr of breaks) {
         const r = hr.getBoundingClientRect();
-        next.push({ top, height: r.top - origin + pad - top });
+        next.push({ top: top / k, height: (r.top - origin + pad - top) / k });
         top = r.bottom - origin - pad;
       }
-      next.push({ top, height: box.bottom - origin - top });
+      next.push({ top: top / k, height: (box.bottom - origin - top) / k });
       setFrames((f) => (JSON.stringify(f) === JSON.stringify(next) ? f : next));
     };
     // Sofort messen (bei 'update' ist das DOM schon aktuell) und im nächsten Frame noch einmal, falls sich das Layout nachzieht.
