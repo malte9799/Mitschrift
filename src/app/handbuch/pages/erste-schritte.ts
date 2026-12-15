@@ -81,7 +81,11 @@ const page: HandbuchPage = {
       tip('Wenn du einen Befehl suchst, aber nicht weißt, in welchem Menü er steckt: einfach ', kbd('⌘K'), ' drücken und ein Stichwort tippen.'),
 
       h2('Mitschrift als App installieren'),
-      p('Mitschrift läuft im Browser, lässt sich aber wie eine richtige App installieren – dann startet sie in einem eigenen Fenster und funktioniert auch ohne Internet. Unten in der Seitenleiste findest du dafür den Knopf ', b('App installieren'), '. In Safari erklärt dir Mitschrift dort, wie es geht: am Mac über „Ablage → Zum Dock hinzufügen“, auf iPhone und iPad über „Teilen → Zum Home-Bildschirm“. Firefox kann Web-Apps am Computer nicht installieren – nutze dafür Chrome, Edge oder Safari.'),
+      p('Unten in der Seitenleiste findest du den Knopf ', b('App installieren'), '. Dort wählst du, wie du Mitschrift haben möchtest – dein System ist schon vorausgewählt:'),
+      ul(
+        [b('Desktop-App'), ' für macOS, Windows oder Linux: ein eigenes Programm, das deine Notizen auf Wunsch als Dateien in einem Ordner speichert.'],
+        [b('Web-App'), ' direkt aus dem Browser, ohne Download – auch auf iPhone, iPad und Android. In Safari geht das über „Ablage → Zum Dock hinzufügen“ bzw. „Teilen → Zum Home-Bildschirm“.'],
+      ),
     ],
   }),
 };

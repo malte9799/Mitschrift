@@ -15,16 +15,52 @@
 .install-btn:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 .install-ico{width:15px;height:15px;flex:none}
 
-/* Stichpunkte nur bei Hover/Fokus – schweben über dem Knopf, nicht im Layout-Fluss. */
-.install-pop{
-  position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:20;
-  padding:10px 12px;border-radius:12px;
-  background:var(--card);border:1px solid color-mix(in srgb,var(--gold) 35%,var(--line));box-shadow:var(--shadow-lg);
-  opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity .15s,transform .15s;
+/* Dialog: Desktop-App oder Web-App, nach System. */
+.install-dialog{
+  --gold:var(--tag-amber,#C9952B);
+  width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;border-radius:16px;
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-lg);
 }
-.install:hover .install-pop,.install:focus-within .install-pop,.install.is-hint .install-pop{opacity:1;transform:none}
-.install-pop p{margin:0;font-size:12.5px;line-height:1.45;color:var(--ink)}
-.install-pop .install-pop-title{font-weight:600;color:var(--gold);margin-bottom:4px}
-.install-pop ul{margin:0;padding:0 0 0 16px;font-size:12.5px;line-height:1.5;color:var(--ink-soft)}
-.install-pop li::marker{color:var(--gold)}
+.install-head{display:flex;align-items:center;justify-content:space-between;padding:16px 14px 6px 22px}
+.install-head h2{margin:0;font-size:17px;font-weight:650;color:var(--ink)}
+.install-close{
+  display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;
+  background:none;color:var(--ink-soft);cursor:pointer;
+}
+.install-close:hover{background:var(--paper-2);color:var(--ink)}
+.install-close svg{width:16px;height:16px}
 
+.install-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 22px 4px}
+.install-tab{
+  position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:14px 6px 12px;border-radius:12px;border:1px solid var(--line);
+  background:var(--paper);color:var(--ink-soft);font:inherit;font-size:13px;font-weight:550;cursor:pointer;
+  transition:border-color .15s,background .15s,color .15s;
+}
+.install-tab svg{width:22px;height:22px}
+.install-tab:hover{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 25%,var(--line))}
+.install-tab[aria-selected="true"]{
+  color:var(--gold);border-color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 10%,var(--paper));
+}
+.install-tab:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.install-tab-you{font-size:10.5px;font-weight:500;color:var(--ink-faint);line-height:1}
+.install-tab[aria-selected="true"] .install-tab-you{color:color-mix(in srgb,var(--gold) 80%,var(--ink-soft))}
+
+.install-body{padding:14px 22px 22px;font-size:14px;line-height:1.5;color:var(--ink)}
+.install-intro{margin:0 0 8px}
+.install-perks{margin:0 0 16px;padding:0 0 0 18px;color:var(--ink-soft);font-size:13.5px}
+.install-perks li::marker{color:var(--gold)}
+.install-note{margin:0 0 12px;padding:8px 10px;border-radius:8px;background:var(--paper-2);font-size:13px;color:var(--ink-soft)}
+.install-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:36px}
+.install-main{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;text-decoration:none;font-weight:600}
+.install-main svg{width:16px;height:16px}
+.install-meta,.install-loading{font-size:12.5px;color:var(--ink-faint)}
+.install-more{margin:12px 0 0;font-size:13px;color:var(--ink-soft)}
+.install-more a,.install-steps a{color:var(--ink)}
+.install-steps{margin:0;padding:10px 12px;border-radius:10px;background:var(--paper-2);font-size:13.5px}
+.install-hint{margin:14px 0 0;font-size:12.5px;color:var(--ink-faint)}
+
+@media (max-width:480px){
+  .install-tabs{grid-template-columns:repeat(2,1fr)}
+}
