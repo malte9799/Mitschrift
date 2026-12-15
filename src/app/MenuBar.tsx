@@ -20,12 +20,15 @@ import { reloadTerms, setHighlight, useHighlight } from '@/glossary/store';
 import { termFromSelection } from '@/editor/Toolbar';
 import { downloadBackup, lastBackupAt, readBackup, restoreBackup } from '@/storage/backup';
 import { storageStatus, type StorageStatus } from '@/storage/persist';
-import { chooseFolder, disconnectFolder, folderSupported, useVaultState } from '@/storage/vault';
+import { chooseFolder, disconnectFolder, folderSupported, openVault, setVaultManagerOpen, useVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
+import { useVaultList } from '@/storage/vault/vaultList';
+import { VaultManager } from './VaultManager';
 import { builtinStorageName, isTauri } from '@/platform';
 import { syncNativeMenu, type NativeEntry, type NativeMenu } from '@/platform/nativeMenu';
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
 import { SettingsDialog } from './SettingsDialog';
+import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
 import { resetZoom, useDocZoom, zoomIn, zoomOut } from './docZoom';
@@ -220,6 +223,22 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const [about, setAbout] = useState(false);
   const [settings, setSettings] = useState(false);
   const vault = useVaultState();
+  const vaults = useVaultList();
+  const managerOpen = useVaultManagerOpen();
+
+  /** App: bekannte Vaults zum Wechseln, wie Obsidians Vault-Menü. */
+  function vaultSubmenu(): MenuEntry[] {
+    const current = vault.kind === 'folder' ? vault.path : undefined;
+    return [
+      ...vaults.map((v) => ({
+        label: vaultName(v.path),
+        checked: v.path === current,
+        action: () => void (v.path !== current && openVault(v.path, askMigration)),
+      })),
+      ...(vaults.length ? [SEP] : []),
+      { label: 'Vaults verwalten …', shortcut: '⇧⌘O', bind: true, action: () => setVaultManagerOpen(true) },
+    ];
+  }
   const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement);
   const barRef = useRef<HTMLElement>(null);
   const titleRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -295,18 +314,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   async function pickFolder() {
     try {
-      await chooseFolder({
-        confirmMigration: ({ folderName, folderHasData, count, fromFolder }) => {
-          const from = fromFolder ? 'dem bisherigen Ordner' : `dem ${builtinStorageName}`;
-          const what = count === 1 ? 'Die Notiz' : `Die ${count} Notizen`;
-          return confirmDialog(
-            folderHasData
-              ? `„${folderName}“ enthält schon Mitschrift-Notizen. ${what} aus ${from} dazunehmen? Bei gleichen Notizen gewinnt die neuere Fassung.`
-              : `${what} aus ${from} nach „${folderName}“ übernehmen? Sie liegen dann als Dateien in diesem Ordner.`,
-            { confirmLabel: 'Übernehmen', cancelLabel: 'Nicht übernehmen' },
-          );
-        },
-      });
+      await chooseFolder({ confirmMigration: askMigration });
     } catch (err) {
       console.error(err);
       const detail = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
@@ -363,8 +371,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         { label: 'Einstellungen …', shortcut: '⌘,', bind: true, action: () => setSettings((v) => !v) },
         SEP,
         {
-          label: 'Speicherort',
-          submenu: [
+          label: isTauri ? 'Vault' : 'Speicherort',
+          submenu: isTauri ? vaultSubmenu() : [
             { label: builtinStorageName, checked: vault.kind === 'browser', action: () => void unlinkFolder() },
             ...(vault.kind === 'folder' ? [{ label: `Ordner „${vault.name}“`, checked: true, action: () => undefined }] : []),
             SEP,
@@ -731,6 +739,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const dialogs = (
     <>
       <AboutDialog open={about} onClose={() => setAbout(false)} />
+      {isTauri && managerOpen && <VaultManager mode="overlay" />}
       <SettingsDialog
         open={settings}
         onClose={() => setSettings(false)}

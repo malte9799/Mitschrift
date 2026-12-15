@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte des Hauptfensters: Ordner w\u00e4hlen und darin lesen/schreiben (Ordner-Speicher).",
+  "description": "Rechte des Hauptfensters: Ordner wählen und darin lesen/schreiben (Ordner-Speicher).",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
+    "core:window:allow-set-title",
     "dialog:allow-open",
     "fs:allow-exists",
     "fs:allow-stat",

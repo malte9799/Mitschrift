@@ -74,7 +74,17 @@ export function tauriFs(root: string): VaultFs {
 }
 
 /** Ordner über den Dialog des Systems wählen; `null` = abgebrochen. */
-export async function pickTauriFolder(): Promise<string | null> {
-  const picked = await open({ directory: true, multiple: false, recursive: true, title: 'Ordner für Mitschrift wählen' });
+export async function pickTauriFolder(title = 'Ordner für Mitschrift wählen'): Promise<string | null> {
+  const picked = await open({ directory: true, multiple: false, recursive: true, title });
   return typeof picked === 'string' ? picked : null;
+}
+
+/**
+ * Neuen Vault-Ordner `parent/name` anlegen. Das übernimmt die Rust-Seite (create_vault_dir): Sie gibt genau
+ * diesen neuen Ordner frei – der Elternordner (z. B. „Dokumente“) muss dafür nicht freigegeben sein.
+ * Ein leerer Ordner gleichen Namens wird übernommen, ein gefüllter nicht (wie in Obsidian).
+ */
+export async function createTauriFolder(parent: string, name: string): Promise<string> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string>('create_vault_dir', { parent, name });
 }

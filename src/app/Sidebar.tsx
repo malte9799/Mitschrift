@@ -17,6 +17,7 @@ import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
 import { noteText } from './noteText';
 import { InstallButton } from './InstallButton';
+import { VaultSwitcher } from './VaultSwitcher';
 
 interface SidebarProps {
   open: boolean;
@@ -526,6 +527,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
         <div className="side-foot">
           <InstallButton />
+          <VaultSwitcher />
         </div>
       </aside>
     </>

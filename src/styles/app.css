@@ -659,6 +659,15 @@ button.tag-main{cursor:pointer}
 /* Fußzeile (Install-Knopf) bleibt unten angeheftet; leer, wenn es nichts anzubieten gibt. */
 .side-foot{position:sticky;bottom:-14px;z-index:3;flex:none;margin:0 -12px -14px;padding:8px 12px 12px;background:var(--paper-2);box-shadow:0 -1px 0 var(--line)}
 .side-foot:empty{display:none}
+/* App: Vault-Wechsler unten in der Seitenleiste (VaultSwitcher) */
+.vault-switch{
+  display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px 0 10px;border:0;border-radius:var(--radius-xs,8px);
+  background:none;color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left;
+}
+.vault-switch:hover,.vault-switch:focus-visible{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.vault-switch-ico{width:15px;height:15px;flex:none;color:var(--ink-soft)}
+.vault-switch-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vault-switch-chev{width:14px;height:14px;flex:none;color:var(--ink-faint);transform:rotate(180deg)}
 
 /* Kopf der Notizliste mit Tag-Filter */
 .side-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 4px 4px 10px;min-height:24px}

@@ -6,7 +6,7 @@ import { ZOOM_STEPS, setZoom, useDocZoom } from './docZoom';
 import { setHighlight, useHighlight } from '@/glossary/store';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
-import { folderSupported, useVaultState } from '@/storage/vault';
+import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
@@ -234,9 +234,13 @@ function useEntries(actions: SettingsActions): Entry[] {
       section: 'storage',
       group: 'Speicherort',
       title: 'Speicherort',
-      hint: vault.kind === 'folder' ? `Ordner „${vault.name}“ – jede Notiz liegt dort als Datei.` : builtinStorageName,
+      hint: vault.kind === 'folder' ? `${isTauri ? 'Vault' : 'Ordner'} „${vault.name}“ – jede Notiz liegt dort als Datei.` : builtinStorageName,
       keywords: 'ordner vault dateien',
-      control: (
+      control: isTauri ? (
+        <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
+          Vaults verwalten …
+        </button>
+      ) : (
         <span className="mb-settings-btns">
           {vault.kind === 'folder' && (
             <button type="button" className="b-btn" onClick={actions.unlinkFolder}>

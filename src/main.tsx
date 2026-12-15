@@ -15,6 +15,7 @@ import { initPwaUpdates } from './app/pwaUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
 import { VaultGate } from './app/VaultGate';
+import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
 import { TrashPage } from './app/TrashPage';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
@@ -82,7 +83,9 @@ const renderApp = () =>
 // Erst klären, wo die Notizen liegen (Browser-Speicher oder gewählter Ordner), dann die App zeigen.
 initStorage()
   .then((state) => {
-    if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={renderApp} />);
+    // App: kein Vault gewählt oder nicht erreichbar → Vault-Verwaltung als Startbildschirm (wie Obsidian).
+    if (state.kind === 'picker' || (isTauri && state.kind === 'error')) root.render(<VaultManager mode="startup" />);
+    else if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={renderApp} />);
     else renderApp();
   })
   .catch((err: unknown) => {
