@@ -5,6 +5,9 @@ import { useNotes } from '@/hooks/useNotes';
 import { useTags } from '@/hooks/useTags';
 import type { CardReview } from '@/storage';
 import { allCards, type LearnCard } from '@/learn/cards';
+import { planFor } from '@/learn/plan';
+import { examCap, type Exam } from '@/learn/exams';
+import { openEventDialog, useEvents } from './eventStore';
 import { GRADES, emptyReview, previewSpans, schedule, type Grade } from '@/learn/fsrs';
 import { summarize } from '@/learn/queue';
 import { loadLearnPrefs, resetReviews, saveLearnPrefs, saveReview, studyStats, useReviews, type LearnPrefs } from '@/learn/store';
@@ -17,6 +20,7 @@ export function LearnPage() {
   const notes = useNotes();
   const tags = useTags();
   const reviews = useReviews();
+  const events = useEvents();
   const [params, setParams] = useSearchParams();
   const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
   const [prefs, setPrefs] = useState<LearnPrefs>(loadLearnPrefs);
@@ -40,11 +44,13 @@ export function LearnPage() {
   const now = Date.now();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- tick: nach einer Sitzung neu lesen
   const stats = useMemo(() => studyStats(), [tick, reviews]);
-  const freshLeft = Math.max(0, prefs.newPerDay - stats.freshToday);
   const everything = useMemo(() => allCards(notes ?? []), [notes]);
-  const cards = useMemo(() => allCards(scoped), [scoped]);
-  const sum = useMemo(() => (reviews ? summarize(cards, reviews, now, freshLeft) : null), [cards, reviews, freshLeft, now]);
-  const total = useMemo(() => (reviews ? summarize(everything, reviews, now, freshLeft) : null), [everything, reviews, freshLeft, now]);
+  const plan = useMemo(() => (notes && reviews ? planFor(notes, scoped, reviews, events ?? [], prefs, stats, now) : null), [notes, scoped, reviews, events, prefs, stats, now]);
+  const sum = plan?.summary ?? null;
+  const cards = plan?.cards ?? [];
+  const exams = plan?.exams ?? [];
+  const freshLeft = plan?.freshLeft ?? 0;
+  const total = useMemo(() => (reviews && plan ? summarize(everything, reviews, now, freshLeft) : null), [everything, reviews, plan, freshLeft, now]);
 
   /** Karten je Notiz: fällig / neu. */
   const decks = useMemo(() => {
@@ -90,6 +96,7 @@ export function LearnPage() {
             cards={session}
             reviews={reviews!}
             retention={prefs.retention}
+            exams={exams}
             onClose={() => {
               setSession(null);
               setTick((t) => t + 1);
@@ -146,6 +153,37 @@ export function LearnPage() {
               <p className="learn-note">
                 {sum.learned} von {cards.length} Karten angelernt, {sum.mature} davon sicher (Abstand ab 3 Wochen).
               </p>
+            </section>
+
+            <section className="learn-block">
+              <h3>Klausuren</h3>
+              {exams.length === 0 ? (
+                <p className="learn-note">Lege im Kalender eine Klausur an (Notiz oder Tags dazu wählen): Mitschrift verteilt dann neue Karten über die Tage und achtet darauf, dass jede Karte vor dem Termin noch ein paar Mal drankommt.</p>
+              ) : (
+                <ul className="learn-exams">
+                  {exams.map((x) => {
+                    const fresh = x.cards.filter((c) => (reviews.get(c.key)?.state ?? 0) === 0).length;
+                    const learned = x.cards.length - fresh;
+                    const perDay = fresh ? Math.ceil(fresh / Math.max(1, x.daysLeft - 3)) : 0;
+                    return (
+                      <li key={x.event.id}>
+                        <button type="button" className="learn-exam-title" onClick={() => openEventDialog({ id: x.event.id })}>
+                          {x.event.title}
+                        </button>
+                        <span className="learn-exam-days">{x.daysLeft === 0 ? 'heute' : x.daysLeft === 1 ? 'morgen' : `in ${x.daysLeft} Tagen`}</span>
+                        <span className="learn-exam-info">
+                          {x.cards.length === 0
+                            ? 'Keine Karteikarten zugeordnet'
+                            : `${learned} von ${x.cards.length} Karten angelernt${fresh ? ` · ca. ${perDay} neue pro Tag nötig` : ' · alles angelernt'}`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <button type="button" className="b-btn" onClick={() => openEventDialog({ date: new Date().toLocaleDateString('sv-SE'), exam: true })}>
+                <Icon name="plus" /> Klausur anlegen
+              </button>
             </section>
 
             <section className="learn-block">
@@ -224,7 +262,7 @@ function Tile({ value, label, accent }: { value: number; label: string; accent?:
 }
 
 /** Eine Lernsitzung: Karte zeigen, umdrehen, bewerten – „Nochmal“ kommt nach ein paar Karten wieder. */
-function Session({ cards, reviews, retention, onClose }: { cards: LearnCard[]; reviews: Map<string, CardReview>; retention: number; onClose: () => void }) {
+function Session({ cards, reviews, retention, exams, onClose }: { cards: LearnCard[]; reviews: Map<string, CardReview>; retention: number; exams: Exam[]; onClose: () => void }) {
   const [queue, setQueue] = useState(cards);
   const [flipped, setFlipped] = useState(false);
   const [done, setDone] = useState(0);
@@ -232,11 +270,11 @@ function Session({ cards, reviews, retention, onClose }: { cards: LearnCard[]; r
   const total = cards.length;
   const card = queue[0];
   const review = card ? local.get(card.key) ?? emptyReview(card.key, card.noteId) : null;
-  const spans = useMemo(() => (review ? previewSpans(review, Date.now(), retention) : null), [review, retention]);
+  const spans = useMemo(() => (review ? previewSpans(review, Date.now(), retention, examCap(card, exams)) : null), [review, retention, card, exams]);
 
   async function answer(grade: Grade) {
     if (!card || !review) return;
-    const next = schedule(review, grade, Date.now(), retention);
+    const next = schedule(review, grade, Date.now(), retention, examCap(card, exams));
     local.set(card.key, next);
     await saveReview(next);
     setFlipped(false);

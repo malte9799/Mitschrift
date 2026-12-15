@@ -4,14 +4,16 @@ import { motion } from 'motion/react';
 import { BlocksAside } from './BlocksAside';
 import { FormatTab } from './FormatTab';
 import { InfoTab } from './InfoTab';
+import { OutlineTab } from './OutlineTab';
 import { useEditorTick } from './useEditable';
 import type { Note } from '@/storage';
 
-type Tab = 'einfuegen' | 'format' | 'info';
+type Tab = 'einfuegen' | 'format' | 'gliederung' | 'info';
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'einfuegen', label: 'Einfügen' },
   { id: 'format', label: 'Format' },
+  { id: 'gliederung', label: 'Gliederung' },
   { id: 'info', label: 'Info' },
 ];
 
@@ -48,6 +50,7 @@ export function EditorSidebar({ editor, note, onToggleStar, onDelete, onOpenHist
       <div className="c-editor-sidebar-body">
         {tab === 'einfuegen' && <BlocksAside editor={editor} />}
         {tab === 'format' && <FormatTab editor={editor} />}
+        {tab === 'gliederung' && <OutlineTab editor={editor} />}
         {tab === 'info' && <InfoTab note={note} onToggleStar={onToggleStar} onDelete={onDelete} onOpenHistory={onOpenHistory} />}
       </div>
     </aside>

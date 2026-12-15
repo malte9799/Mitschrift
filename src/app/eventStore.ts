@@ -86,6 +86,8 @@ export interface OpenEventDetail {
   id?: string;
   /** Vorbelegtes Datum („YYYY-MM-DD“) für einen neuen Termin. */
   date?: string;
+  /** Neuer Termin ist eine Klausur. */
+  exam?: boolean;
 }
 
 export function openEventDialog(detail: OpenEventDetail) {

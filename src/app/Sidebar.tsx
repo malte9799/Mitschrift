@@ -17,8 +17,8 @@ import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
 import { noteText } from './noteText';
 import { ensureDailyNote } from './dailyNote';
-import { allCards } from '@/learn/cards';
-import { summarize } from '@/learn/queue';
+import { planFor } from '@/learn/plan';
+import { useEvents } from './eventStore';
 import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
 import { useSearch } from '@/search/useSearch';
 import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
@@ -138,12 +138,12 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   // Fällige Karten (für die Anzeige am Eintrag „Lernen“).
   const reviews = useReviews();
+  const events = useEvents();
   const learnDue = useMemo(() => {
     if (!notes || !reviews) return 0;
-    const left = Math.max(0, loadLearnPrefs().newPerDay - studyStats().freshToday);
-    const sum = summarize(allCards(notes), reviews, Date.now(), left);
-    return sum.due.length + sum.fresh.length;
-  }, [notes, reviews]);
+    const { summary } = planFor(notes, notes, reviews, events ?? [], loadLearnPrefs(), studyStats(), Date.now());
+    return summary.due.length + summary.fresh.length;
+  }, [notes, reviews, events]);
 
   const moreItems = [
     { path: '/', label: 'Übersicht', icon: 'home', active: location.pathname === '/' },

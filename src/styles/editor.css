@@ -680,3 +680,20 @@ body.is-dragging-blocks,body.is-dragging-blocks *{cursor:grabbing !important}
 .c-conflict-actions{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
 .c-conflict-spacer{flex:1}
 .c-conflict code{font-size:12px}
+
+/* Gliederung */
+.c-outline { padding: 8px 6px 16px; }
+.c-outline ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.c-outline li { display: flex; align-items: center; border-radius: 8px; }
+.c-outline li.is-current { background: var(--accent-bg); }
+.c-outline-item { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; padding: 5px 6px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; border-radius: 8px; }
+.c-outline li:hover { background: var(--hover); }
+.c-outline-level { font-size: 9.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; flex: none; }
+.c-outline-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-outline-actions { display: none; gap: 1px; flex: none; padding-right: 2px; }
+.c-outline li:hover .c-outline-actions, .c-outline li:focus-within .c-outline-actions { display: inline-flex; }
+.c-outline-actions button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.c-outline-actions button:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.c-outline-actions button:disabled { opacity: .25; cursor: default; }
+.c-outline-actions svg { width: 13px; height: 13px; }
+.c-outline-empty { font-size: 13px; color: var(--ink-soft); padding: 8px; margin: 0; }
