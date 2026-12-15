@@ -5,6 +5,7 @@ import { dividerLabels } from './Divider';
 import { startNoteBlockPicker } from './NoteLink';
 import { insertInlineMath } from './math/MathNodes';
 import { insertFootnote } from './Footnote';
+import { lockSelection } from '@/blocks/revision/lock';
 
 export type BlockTypeId =
   | 'heading1'
@@ -18,6 +19,7 @@ export type BlockTypeId =
   | 'taskList'
   | 'toggle'
   | 'revision'
+  | 'lock'
   | 'numberedList'
   | 'calloutNote'
   | 'calloutTip'
@@ -429,8 +431,16 @@ export const blockTypes: BlockTypeDef[] = [
   ),
 
   {
+    id: 'lock',
+    label: 'Festhalten',
+    icon: 'lock',
+    category: 'hervorheben',
+    keywords: ['festhalten', 'sperren', 'schloss', 'lock', 'korrektur', 'änderungen', 'markieren', 'version'],
+    run: (editor) => void lockSelection(editor),
+  },
+  {
     id: 'revision',
-    label: 'Korrektur',
+    label: 'Korrektur-Block',
     icon: 'diff',
     category: 'hervorheben',
     keywords: ['korrektur', 'korrigieren', 'diff', 'änderungen', 'vergleich', 'überarbeiten', 'festhalten', 'version'],

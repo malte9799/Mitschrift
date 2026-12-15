@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/react';
 import { blockTypes, type BlockCategory, type BlockTypeId } from '@/editor/blockTypes';
 import { OPEN_LINK_EVENT } from '@/editor/Toolbar';
 import { selectAllBlocks } from '@/editor/BlockSelection';
+import { lockSelection } from '@/blocks/revision/lock';
 import { alignEntries, blockEntry, clearFormatEntry, listEntries, markEntries, textStyleEntries } from '@/editor/formatMenu';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
@@ -436,6 +437,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         SEP,
         { label: 'Link hinzufügen …', disabled: !hasSelection, action: () => window.dispatchEvent(new Event(OPEN_LINK_EVENT)) },
+        { label: 'Auswahl festhalten', shortcut: '⌥⌘L', bind: true, disabled: !ed, action: () => ed && void lockSelection(ed) },
         { label: 'Als Begriff ins Glossar …', shortcut: '⇧⌘G', bind: true, disabled: !ed, action: () => ed && termFromSelection(ed) },
       ],
     },

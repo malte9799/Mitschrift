@@ -38,6 +38,8 @@ export function blockUnits(doc: PMNode): BlockUnit[] {
   };
   const visitBlock = (node: PMNode, pos: number, depth: number) => {
     if (LIST_TYPES.has(node.type.name)) return visitList(node, pos, depth);
+    // Festgehaltene Blöcke (nur Rahmen mit Schloss): die Blöcke darin bleiben ganz normale Einheiten.
+    if (node.type.name === 'revision' && node.attrs.lock) return node.forEach((child, off) => visitBlock(child, pos + 1 + off, depth));
     out.push({ pos, node, depth, listPos: -1 });
     // Toggle: Titelzeile ist die Einheit, jeder Block im Inhalt eine eigene.
     if (CONTAINER_TYPES.has(node.type.name)) node.forEach((child, off) => visitBlock(child, pos + 1 + off, depth + 1));

@@ -6,6 +6,8 @@ import { getBlockSelection, setBlockSelection } from './BlockSelection';
 import { deleteUnits, outermost, unitAt } from './blockUnits';
 import { alignEntries, clearFormatEntry, listEntries, markEntries, textStyleEntries } from './formatMenu';
 import { OPEN_LINK_EVENT, termFromSelection } from './Toolbar';
+import { revisionEntries } from '@/blocks/revision/RevisionView';
+import { lockSelection } from '@/blocks/revision/lock';
 
 /**
  * Rechtsklick im Editor: Zwischenablage, Format, Link/Glossar und Block-Aktionen.
@@ -45,6 +47,8 @@ export function EditorContextMenu({ editor, learning }: { editor: Editor; learni
         CTX_SEP,
         { label: 'Link hinzufügen …', disabled: !hasText || blocks.length > 0, action: () => window.dispatchEvent(new Event(OPEN_LINK_EVENT)) },
         { label: 'Als Begriff ins Glossar …', shortcut: '⇧⌘G', disabled: !hasText, action: () => termFromSelection(editor) },
+        CTX_SEP,
+        ...lockEntries(editor),
         CTX_SEP,
         { label: n > 1 ? `${n} Blöcke duplizieren` : 'Block duplizieren', disabled: !n, action: () => duplicateUnits(editor, targets) },
         { label: n > 1 ? `${n} Blöcke löschen` : 'Block löschen', danger: true, disabled: !n, action: () => removeUnits(editor, targets) },
@@ -97,4 +101,14 @@ function removeUnits(editor: Editor, positions: number[]) {
   if (getBlockSelection(editor.state).length) setBlockSelection(editor, []);
   editor.view.dispatch(deleteUnits(editor.state.tr, positions).scrollIntoView());
   editor.view.focus();
+}
+
+/** Festhalten: ohne Sperre „Festhalten“, innerhalb einer Sperre deren Aktionen. */
+function lockEntries(editor: Editor): CtxEntry[] {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const n = $from.node(d);
+    if (n.type.name === 'revision' && n.attrs.lock) return [{ label: 'Festgehalten', submenu: revisionEntries(editor, $from.before(d)) }];
+  }
+  return [{ label: 'Festhalten', action: () => void lockSelection(editor) }];
 }
