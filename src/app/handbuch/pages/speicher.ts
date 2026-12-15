@@ -55,6 +55,22 @@ const page: HandbuchPage = {
       ),
       warning('Privates Surfen bzw. Inkognito-Fenster eignen sich nicht für Mitschrift: Beim Schließen des Fensters löscht der Browser alles, was du dort geschrieben hast.'),
 
+      h2('Auf mehreren Geräten (Sync)'),
+      p('Mitschrift hat keinen eigenen Sync-Dienst – aber der ', b('Ordner-Speicher'), ' lässt sich mit jedem Dienst abgleichen, der Ordner synchronisiert: iCloud Drive, Dropbox, OneDrive, Syncthing oder Nextcloud.'),
+      ol(
+        ['Lege einen Ordner innerhalb des synchronisierten Bereichs an, zum Beispiel ', b('iCloud Drive/Mitschrift'), '.'],
+        ['Wähle ihn auf dem ersten Gerät unter ', b('Einstellungen → Speicher'), ' und übernimm deine Notizen.'],
+        'Wähle auf jedem weiteren Gerät denselben Ordner. Änderungen von außen erkennt Mitschrift von selbst und lädt die Notiz neu.',
+      ),
+      p(b('Wenn zwei Geräte dieselbe Notiz gleichzeitig ändern'), ', legt der Sync-Dienst eine zweite Datei an („… conflicted copy“). Mitschrift erkennt das, behält deine Fassung und zeigt unten rechts ', b('„Sync-Konflikt lösen“'), '. Dort siehst du die Unterschiede und wählst:'),
+      ul(
+        [b('Meine behalten'), ' – die andere Fassung wird verworfen.'],
+        [b('Andere Fassung übernehmen'), ' – sie ersetzt deine.'],
+        [b('Beide behalten'), ' – die andere Fassung wird eine eigene Notiz mit „(Konflikt)“ im Titel.'],
+      ),
+      tip('Was du nicht behältst, landet im ', noteLink('export', 'Versionsverlauf'), ' der Notiz – du kannst es dort wiederholen.'),
+      warning('Öffne die Notiz nicht gleichzeitig auf zwei Geräten und tippe parallel: Der Abgleich ist Sache des Sync-Dienstes und braucht ein paar Sekunden. Eine Echtzeit-Zusammenarbeit gibt es nicht.'),
+
       h2('Offline arbeiten'),
       p('Nach dem ersten Öffnen funktioniert Mitschrift auch ohne Internet – im Zug, im Flugzeug oder bei schlechtem WLAN in der Schule. Nur Inhalte aus dem Netz, also Bilder per Link oder eingebettete Videos, brauchen eine Verbindung. Gibt es eine neue Version von Mitschrift, lädt sie im Hintergrund und wird übernommen, sobald du kurz nicht tippst – deine Änderungen sind dann schon gespeichert.'),
     ],

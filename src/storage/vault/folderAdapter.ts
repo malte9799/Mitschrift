@@ -1,5 +1,5 @@
-import type { CalendarEvent, Note, NoteVersion, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
-import { emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
+import type { CalendarEvent, Note, NoteConflict, NoteVersion, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
+import { emitConflictsChanged, emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
 import { buildMirror } from './mirror';
 import type { VaultFs } from './fs';
 
@@ -45,6 +45,14 @@ interface NoteFile extends Omit<Note, 'content'> {
   format: 'mitschrift-note';
   version: 1;
   content: unknown;
+}
+
+/** Eine Notiz-Datei beim Einlesen; `text` fehlt, wenn sie unverändert war und nicht neu gelesen wurde. */
+interface Candidate {
+  stem: string;
+  path: string;
+  note: Note;
+  text: string | undefined;
 }
 
 interface FileEntry {
@@ -131,6 +139,8 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   let terms: Term[] = [];
   let events: CalendarEvent[] = [];
   let files: FileEntry[] = [];
+  /** Abweichende Fassungen derselben Notiz (Sync-Konflikte), nach Dateiname. */
+  let conflicts = new Map<string, NoteConflict>();
   /** Gelöschte Notizen (samt Inhalt) – liegen in `.mitschrift/papierkorb.json`, nicht mehr als eigene Datei im Ordner. */
   let trash: TrashedNote[] = [];
   /** Alle Dateinamen im Wurzelordner (klein geschrieben – macOS unterscheidet nicht). */
@@ -374,6 +384,10 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     for (const name of legacy) await moveLegacyNote(name);
 
     const inNotesDir = new Set<string>();
+    /** Alle Dateien je Notiz-ID – normalerweise eine, bei Sync-Konflikten („… (conflicted copy)“) mehrere. */
+    const candidates = new Map<string, Candidate[]>();
+    const addCandidate = (c: Candidate) => candidates.set(c.note.id, [...(candidates.get(c.note.id) ?? []), c]);
+
     for (const entry of await fs.list(NOTES_DIR)) {
       if (entry.kind !== 'file') continue;
       inNotesDir.add(entry.name.toLowerCase());
@@ -388,8 +402,14 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         continue;
       }
       if (modified === undefined) continue;
-      if (!initial && knownId && stamps.get(path) === modified) {
-        seen.set(knownId, stem);
+      // Unverändert seit dem letzten Lesen: den bekannten Stand übernehmen, ohne die Datei zu öffnen.
+      const unchanged = !initial && stamps.get(path) === modified;
+      if (unchanged && knownId && notes.has(knownId)) {
+        addCandidate({ stem, path, note: notes.get(knownId)!, text: texts.get(path) });
+        continue;
+      }
+      if (unchanged && conflicts.has(stem)) {
+        addCandidate({ stem, path, note: conflicts.get(stem)!.theirs, text: texts.get(path) });
         continue;
       }
       let file: { blob: Blob; lastModified: number } | undefined;
@@ -401,8 +421,8 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if (!file) continue;
       const text = await file.blob.text();
       stamps.set(path, file.lastModified);
-      if (!initial && knownId && texts.get(path) === text) {
-        seen.set(knownId, stem);
+      if (!initial && knownId && texts.get(path) === text && notes.has(knownId)) {
+        addCandidate({ stem, path, note: notes.get(knownId)!, text });
         continue;
       }
       let note: Note | null = null;
@@ -411,23 +431,41 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       } catch {
         // Gerade halb geschrieben oder von Hand kaputt editiert – beim nächsten Durchlauf nochmal.
         stamps.delete(path);
-        if (knownId) seen.set(knownId, stem);
+        if (knownId && notes.has(knownId)) addCandidate({ stem, path, note: notes.get(knownId)!, text: texts.get(path) });
         continue;
       }
       if (!note) continue;
-      const other = seen.get(note.id);
-      // Dieselbe ID zweimal (kopierte Datei): die Datei behalten, unter der die Notiz bisher lag.
-      if (other && stems.get(note.id) !== stem) continue;
-      texts.set(path, text);
-      seen.set(note.id, stem);
-      const prev = notes.get(note.id);
-      if (!prev || JSON.stringify(prev) !== JSON.stringify(note) || stems.get(note.id) !== stem) {
-        notes.set(note.id, note);
-        stems.set(note.id, stem);
-        change.notes.push(note.id);
-        if (!initial) scheduleMirror(note.id);
+      addCandidate({ stem, path, note, text });
+    }
+
+    const nextConflicts = new Map<string, NoteConflict>();
+    for (const [id, list] of candidates) {
+      // Hauptdatei: die bisherige, sonst (erstes Einlesen, Umbenennung von außen) die jüngste Fassung.
+      const known = stems.get(id);
+      const ranked = [...list].sort((x, y) => y.note.updatedAt - x.note.updatedAt || x.stem.length - y.stem.length);
+      const primary = (!initial && list.find((c) => c.stem === known)) || ranked[0];
+      if (primary.text !== undefined) texts.set(primary.path, primary.text);
+      seen.set(id, primary.stem);
+      const prev = notes.get(id);
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(primary.note) || known !== primary.stem) {
+        notes.set(id, primary.note);
+        stems.set(id, primary.stem);
+        change.notes.push(id);
+        if (!initial) scheduleMirror(id);
+      }
+      // Weitere Dateien mit derselben ID: gleiche Fassung ist nur eine Kopie, abweichende ist ein Konflikt.
+      for (const other of list) {
+        if (other === primary) continue;
+        if (other.text !== undefined) texts.set(other.path, other.text);
+        if (JSON.stringify(other.note) === JSON.stringify(primary.note)) continue;
+        nextConflicts.set(other.stem, { key: other.stem, noteId: id, theirs: other.note, file: `${other.stem}${NOTE_EXT}` });
       }
     }
+    const conflictsChanged =
+      nextConflicts.size !== conflicts.size ||
+      [...nextConflicts].some(([k, v]) => JSON.stringify(conflicts.get(k)?.theirs) !== JSON.stringify(v.theirs));
+    conflicts = nextConflicts;
+    if (conflictsChanged && !initial) emitConflictsChanged();
 
     // Von außen gelöscht: aus dem Bestand nehmen (der Spiegel gehört uns und darf mit).
     for (const id of [...notes.keys()]) {
@@ -641,6 +679,30 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     async purgeNote(id) {
       trash = trash.filter((t) => t.id !== id);
       await saveMeta('trash');
+    },
+
+    async listConflicts() {
+      return [...conflicts.values()];
+    },
+
+    async resolveConflict(key, choice) {
+      const c = conflicts.get(key);
+      if (!c) return;
+      const changed: string[] = [];
+      if (choice === 'theirs') {
+        notes.set(c.noteId, c.theirs);
+        changed.push(c.noteId);
+        await persistNote(c.theirs);
+      } else if (choice === 'both') {
+        const copy: Note = { ...c.theirs, id: crypto.randomUUID(), title: `${c.theirs.title.trim() || 'Ohne Titel'} (Konflikt)` };
+        notes.set(copy.id, copy);
+        changed.push(copy.id);
+        await persistNote(copy);
+      }
+      conflicts.delete(key);
+      await remove(notePath(key));
+      emitConflictsChanged();
+      if (changed.length) emitExternalChange({ notes: changed, tags: false, snippets: false, terms: false, events: false });
     },
 
     async listVersions(noteId) {

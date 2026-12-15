@@ -125,6 +125,12 @@ export const idbAdapter: StorageAdapter = {
     await (await dbPromise).delete('trash', id);
   },
 
+  async listConflicts() {
+    return [];
+  },
+
+  async resolveConflict() {},
+
   async listVersions(noteId) {
     const all = await (await dbPromise).getAllFromIndex('versions', 'noteId', noteId);
     return all.sort((a, b) => b.at - a.at);

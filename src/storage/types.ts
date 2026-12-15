@@ -23,6 +23,22 @@ export interface NoteVersion {
   content: string;
 }
 
+/**
+ * Zweite, abweichende Fassung einer Notiz, wie sie Sync-Dienste als „Konfliktkopie“ anlegen
+ * (gleiche Notiz-ID, andere Datei). Nur der Ordner-Speicher kennt so etwas.
+ */
+export interface NoteConflict {
+  /** Stabiler Schlüssel (Dateiname ohne Endung). */
+  key: string;
+  noteId: string;
+  /** Die abweichende Fassung aus der Konfliktdatei. */
+  theirs: Note;
+  /** Dateiname, zur Anzeige. */
+  file: string;
+}
+
+export type ConflictChoice = 'mine' | 'theirs' | 'both';
+
 /** Notiz im Papierkorb – mit Zeitpunkt des Löschens. */
 export type TrashedNote = Note & { trashedAt: number };
 
@@ -118,6 +134,11 @@ export interface StorageAdapter {
   restoreNote(id: string): Promise<Note | undefined>;
   /** Löscht eine Notiz aus dem Papierkorb endgültig. */
   purgeNote(id: string): Promise<void>;
+
+  /** Offene Sync-Konflikte (immer leer im Browser-Speicher). */
+  listConflicts(): Promise<NoteConflict[]>;
+  /** `mine`: Konfliktdatei verwerfen · `theirs`: ihre Fassung übernehmen · `both`: ihre Fassung als eigene Notiz behalten. */
+  resolveConflict(key: string, choice: ConflictChoice): Promise<void>;
 
   /** Frühere Stände einer Notiz, neueste zuerst. */
   listVersions(noteId: string): Promise<NoteVersion[]>;

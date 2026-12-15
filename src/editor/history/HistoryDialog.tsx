@@ -10,11 +10,11 @@ import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
 import { plural } from '@/ui/plural';
 import { diffBlocks, type DiffRow } from './blockDiff';
 
-const fmt = (ts: number) =>
+export const fmtDate = (ts: number) =>
   new Date(ts).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** Unveränderte Blöcke zwischen zwei Änderungen zusammenfassen – nur der Rand von je einem Block bleibt als Kontext. */
-function collapse(rows: DiffRow[]): (DiffRow | { kind: 'gap'; count: number })[] {
+export function collapse(rows: DiffRow[]): (DiffRow | { kind: 'gap'; count: number })[] {
   const out: (DiffRow | { kind: 'gap'; count: number })[] = [];
   let i = 0;
   while (i < rows.length) {
@@ -84,7 +84,7 @@ export function HistoryDialog({ note, onClose }: HistoryDialogProps) {
   async function restore() {
     if (!version) return;
     const ok = await confirmDialog(
-      `Stand vom ${fmt(version.at)} wiederherstellen? Die jetzige Fassung wird vorher im Verlauf gesichert, du kannst also jederzeit zurück.`,
+      `Stand vom ${fmtDate(version.at)} wiederherstellen? Die jetzige Fassung wird vorher im Verlauf gesichert, du kannst also jederzeit zurück.`,
       { confirmLabel: 'Wiederherstellen' },
     );
     if (!ok) return;
@@ -136,7 +136,7 @@ export function HistoryDialog({ note, onClose }: HistoryDialogProps) {
                 {versions.map((v) => (
                   <li key={v.id}>
                     <button type="button" className={v.id === selected ? 'active' : ''} onClick={() => setSelected(v.id)}>
-                      <span>{fmt(v.at)}</span>
+                      <span>{fmtDate(v.at)}</span>
                       {v.title !== note.title && <em>{v.title.trim() || 'Ohne Titel'}</em>}
                     </button>
                   </li>
