@@ -4,6 +4,7 @@ import { useTags } from '@/hooks/useTags';
 import { Icon } from '@/ui/Icon';
 import { TagChip } from '@/ui/TagChip';
 import { TagPicker } from './TagPicker';
+import { TagManager } from './TagManager';
 
 interface NoteTagsProps {
   value: string[];
@@ -15,6 +16,7 @@ interface NoteTagsProps {
 export function NoteTags({ value, onChange, readOnly }: NoteTagsProps) {
   const tags = useTags();
   const [open, setOpen] = useState(false);
+  const [manage, setManage] = useState(false);
   if (!tags) return null;
 
   // Reihenfolge wie in der Tag-Liste; gelöschte Tags fallen automatisch weg.
@@ -34,9 +36,23 @@ export function NoteTags({ value, onChange, readOnly }: NoteTagsProps) {
             <Icon name="plus" />
             {chosen.length === 0 && <span>Tag</span>}
           </button>
-          <AnimatePresence>{open && <TagPicker tags={tags} selected={value} onToggle={toggle} onClose={() => setOpen(false)} />}</AnimatePresence>
+          <AnimatePresence>
+            {open && (
+              <TagPicker
+                tags={tags}
+                selected={value}
+                onToggle={toggle}
+                onClose={() => setOpen(false)}
+                onManage={() => {
+                  setOpen(false);
+                  setManage(true);
+                }}
+              />
+            )}
+          </AnimatePresence>
         </div>
       )}
+      {manage && <TagManager tags={tags} onClose={() => setManage(false)} />}
     </div>
   );
 }
