@@ -60,9 +60,9 @@ function useRevision({ node, editor, getPos }: NodeViewProps) {
     removed,
     changed: added + removed > 0,
     rows,
-    /** Aktuelle Fassung als neue Grundlage festhalten. */
+    /** Aktuelle Fassung als neue Ausgangsfassung übernehmen. */
     rebase: () => act((pos) => editor.chain().rebaseRevision(pos).run()),
-    /** Zurück zur festgehaltenen Fassung. */
+    /** Zurück zur Ausgangsfassung. */
     restore: () => act((pos) => editor.chain().restoreRevision(pos).run()),
     /** Vergleich beenden, Text bleibt. */
     accept: () => act((pos) => editor.chain().focus().unwrapRevision(pos).run()),
@@ -71,7 +71,7 @@ function useRevision({ node, editor, getPos }: NodeViewProps) {
 
 function DiffTable({ rows, changed }: { rows: Row[]; changed: boolean }) {
   return (
-    <div className="revision-diff" contentEditable={false} role="table" aria-label="Änderungen gegenüber der festgehaltenen Fassung">
+    <div className="revision-diff" contentEditable={false} role="table" aria-label="Änderungen gegenüber der Ausgangsfassung">
       {!changed && <p className="revision-empty">Noch nichts geändert – die Unterschiede erscheinen hier, sobald du den Text überarbeitest.</p>}
       {changed &&
         rows.map((r, i) =>
@@ -101,8 +101,8 @@ function DiffTable({ rows, changed }: { rows: Row[]; changed: boolean }) {
 export function revisionEntries(editor: Editor, pos: number, extra?: { diff: boolean; toggleDiff: () => void }): CtxEntry[] {
   return [
     ...(extra ? [{ label: extra.diff ? 'Markiert anzeigen' : 'Als Diff anzeigen', action: extra.toggleDiff } as CtxEntry, CTX_SEP] : []),
-    { label: 'Neu festhalten', action: () => void editor.chain().rebaseRevision(pos).run() },
-    { label: 'Auf festgehaltene Fassung zurücksetzen', danger: true, action: () => void editor.chain().restoreRevision(pos).run() },
+    { label: 'Jetzige Fassung als Ausgang', action: () => void editor.chain().rebaseRevision(pos).run() },
+    { label: 'Auf Ausgangsfassung zurücksetzen', danger: true, action: () => void editor.chain().restoreRevision(pos).run() },
     CTX_SEP,
     { label: 'Entsperren (Änderungen übernehmen)', action: () => void editor.chain().focus().unwrapRevision(pos).run() },
   ];
@@ -161,9 +161,9 @@ function BlockView(props: NodeViewProps) {
       {bar.render(
         <>
           <BarButton icon="check" label="Änderungen übernehmen und Vergleich beenden" text="Übernehmen" onClick={r.accept} />
-          <BarButton icon="sync" label="Aktuelle Fassung als neue Grundlage festhalten" text="Neu festhalten" onClick={r.rebase} disabled={!r.changed} />
+          <BarButton icon="sync" label="Aktuelle Fassung als neue Ausgangsfassung übernehmen" text="Neuer Ausgang" onClick={r.rebase} disabled={!r.changed} />
           <BarSep />
-          <BarButton icon="undo" label="Zur festgehaltenen Fassung zurückkehren" text="Zurücksetzen" onClick={r.restore} disabled={!r.changed} danger />
+          <BarButton icon="undo" label="Zur Ausgangsfassung zurückkehren" text="Zurücksetzen" onClick={r.restore} disabled={!r.changed} danger />
         </>,
       )}
       <div className="revision-head" contentEditable={false}>

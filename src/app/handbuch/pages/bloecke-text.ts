@@ -31,10 +31,10 @@ const page: HandbuchPage = {
       toggle('Was ist die Hauptstadt von Australien?', p('Canberra – nicht Sydney.')),
       p('Im Inneren eines Toggles darf alles stehen, was auch sonst in einer Notiz steht: Listen, Bilder, sogar weitere Toggles. Im ', noteLink('lernmodus', 'Lernmodus'), ' starten alle Toggles zugeklappt – perfekt zum Selbst-Abfragen.'),
 
-      h2('Festhalten (Änderungen sichtbar machen)'),
-      p('Du willst Texte überarbeiten und dabei sehen, was sich geändert hat? Markiere beliebig viele Blöcke – Absätze, Überschriften, Listen, Tabellen, was du willst – und wähle ', b('Bearbeiten → Auswahl festhalten'), ' (', kbd('⌥⌘L'), '), ', b('/festhalten'), ' oder ', b('Festhalten'), ' im Rechtsklick-Menü.'),
-      p('Der Text bleibt exakt, wo er ist; nur ein zarter Rahmen mit einem ', b('Schloss'), ' in der Ecke zeigt, dass diese Blöcke verglichen werden. Alles, was du ab jetzt änderst, ist im Text markiert: neue Wörter grün unterlegt, entfernte rot durchgestrichen, ganz neue Zeilen komplett grün. Schreiben, Formatieren und Verschieben geht wie immer.'),
-      p('Ein Klick auf das Schloss ', b('entsperrt'), ' – die Änderungen bleiben, die Markierungen verschwinden. Ein Rechtsklick auf das Schloss bietet außerdem ', b('Als Diff anzeigen'), ' (wie ein Git-Diff mit −/+ und Zeilennummern), ', b('Neu festhalten'), ' (die jetzige Fassung wird die neue Grundlage) und ', b('Zurücksetzen'), '. Im Lernmodus und beim Drucken sind die Markierungen weg.'),
+      h2('Sperren (Änderungen sichtbar machen)'),
+      p('Du willst Texte überarbeiten und dabei sehen, was sich geändert hat? Markiere beliebig viele Blöcke – Absätze, Überschriften, Listen, Tabellen, was du willst – und wähle ', b('Bearbeiten → Auswahl sperren'), ' (', kbd('⌥⌘L'), '), ', b('/sperren'), ' oder ', b('Sperren'), ' im Rechtsklick-Menü.'),
+      p('Der Text bleibt exakt, wo er ist; nur ein zarter grauer Rahmen mit einem ', b('Schloss'), ' in der Ecke zeigt, dass diese Blöcke verglichen werden. Alles, was du ab jetzt änderst, ist im Text markiert: neue Wörter grün unterlegt, entfernte rot durchgestrichen, ganz neue Zeilen komplett grün. Schreiben, Formatieren und Verschieben geht wie immer.'),
+      p('Ein Klick auf das Schloss ', b('entsperrt'), ' – die Änderungen bleiben, die Markierungen verschwinden. Ein Rechtsklick auf das Schloss bietet außerdem ', b('Als Diff anzeigen'), ' (wie ein Git-Diff mit −/+ und Zeilennummern), ', b('Jetzige Fassung als Ausgang'), ' (ab dann wird gegen diese Fassung verglichen) und ', b('Zurücksetzen'), ' auf die Ausgangsfassung. Im Lernmodus und beim Drucken sind die Markierungen weg.'),
       p('Wer lieber einen eigenen Kasten mit Titel hat: ', b('/korrektur'), ' fügt einen ', b('Korrektur-Block'), ' ein, in dem du zwischen Bearbeiten, Markiert und Diff umschaltest.'),
 
       h2('Hinweis-Kästen (Callouts)'),

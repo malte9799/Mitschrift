@@ -20,7 +20,7 @@ const doc: DebugDoc = {
   doc: {
     type: 'doc',
     content: [
-      p('Unten ist ein Korrektur-Block (eigener Block mit Kopf) mit festgehaltener Fassung. „Markiert“ hebt Änderungen im Text hervor (Neues grün, Entferntes rot durchgestrichen), „Diff“ zeigt sie wie git diff, „Bearbeiten“ ist der reine Text. Neuer Block: Text markieren → „Korrektur“ im Block-Menü.'),
+      p('Unten ist ein Korrektur-Block (eigener Block mit Kopf) mit Ausgangsfassung. „Markiert“ hebt Änderungen im Text hervor (Neues grün, Entferntes rot durchgestrichen), „Diff“ zeigt sie wie git diff, „Bearbeiten“ ist der reine Text. Neuer Block: Text markieren → „Korrektur“ im Block-Menü.'),
       {
         type: 'revision',
         attrs: {
@@ -37,7 +37,7 @@ const doc: DebugDoc = {
           { type: 'bulletList', content: [{ type: 'listItem', content: [p('Zellkern')] }, { type: 'listItem', content: [p('Ribosomen')] }, { type: 'listItem', content: [p('Mitochondrien')] }] },
         ],
       },
-      p('Darüber: festgehaltene Blöcke (Schloss). Der Text sitzt exakt wie ohne Rahmen; Klick auf das Schloss entsperrt, Rechtsklick auf das Schloss bietet Diff, Neu festhalten und Zurücksetzen. Neu: Blöcke markieren → Bearbeiten → „Auswahl festhalten“ (⌥⌘L).'),
+      p('Darüber: gesperrte Blöcke (Schloss). Der Text sitzt exakt wie ohne Rahmen; Klick auf das Schloss entsperrt, Rechtsklick auf das Schloss bietet Diff, neuer Ausgang und Zurücksetzen. Neu: Blöcke markieren → Bearbeiten → „Auswahl sperren“ (⌥⌘L).'),
       {
         type: 'revision',
         attrs: { base },

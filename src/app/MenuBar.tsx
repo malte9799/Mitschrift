@@ -437,7 +437,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         SEP,
         { label: 'Link hinzufügen …', disabled: !hasSelection, action: () => window.dispatchEvent(new Event(OPEN_LINK_EVENT)) },
-        { label: 'Auswahl festhalten', shortcut: '⌥⌘L', bind: true, disabled: !ed, action: () => ed && void lockSelection(ed) },
+        { label: 'Auswahl sperren', shortcut: '⌥⌘L', bind: true, disabled: !ed, action: () => ed && void lockSelection(ed) },
         { label: 'Als Begriff ins Glossar …', shortcut: '⇧⌘G', bind: true, disabled: !ed, action: () => ed && termFromSelection(ed) },
       ],
     },

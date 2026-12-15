@@ -103,12 +103,12 @@ function removeUnits(editor: Editor, positions: number[]) {
   editor.view.focus();
 }
 
-/** Festhalten: ohne Sperre „Festhalten“, innerhalb einer Sperre deren Aktionen. */
+/** Sperren: ohne Sperre „Sperren“, innerhalb einer Sperre deren Aktionen. */
 function lockEntries(editor: Editor): CtxEntry[] {
   const { $from } = editor.state.selection;
   for (let d = $from.depth; d > 0; d--) {
     const n = $from.node(d);
-    if (n.type.name === 'revision' && n.attrs.lock) return [{ label: 'Festgehalten', submenu: revisionEntries(editor, $from.before(d)) }];
+    if (n.type.name === 'revision' && n.attrs.lock) return [{ label: 'Gesperrt', submenu: revisionEntries(editor, $from.before(d)) }];
   }
-  return [{ label: 'Festhalten', action: () => void lockSelection(editor) }];
+  return [{ label: 'Sperren', action: () => void lockSelection(editor) }];
 }

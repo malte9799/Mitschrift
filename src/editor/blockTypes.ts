@@ -432,10 +432,10 @@ export const blockTypes: BlockTypeDef[] = [
 
   {
     id: 'lock',
-    label: 'Festhalten',
+    label: 'Sperren',
     icon: 'lock',
     category: 'hervorheben',
-    keywords: ['festhalten', 'sperren', 'schloss', 'lock', 'korrektur', 'änderungen', 'markieren', 'version'],
+    keywords: ['sperren', 'festhalten', 'schloss', 'lock', 'korrektur', 'änderungen', 'markieren', 'version'],
     run: (editor) => void lockSelection(editor),
   },
   {
