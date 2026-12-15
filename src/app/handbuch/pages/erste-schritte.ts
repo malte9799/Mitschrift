@@ -68,7 +68,7 @@ const page: HandbuchPage = {
       ),
 
       h2('Bearbeiten und Lernen'),
-      p('Jede Notiz hat zwei Modi. Im Modus ', b('Bearbeiten'), ' schreibst und gestaltest du. Im Modus ', b('Lernen'), ' ist die Notiz schreibgeschützt, und die Lernblöcke werden zu Übungen: Lücken werden zu Eingabefeldern, Karteikarten lassen sich umdrehen, Quiz auswerten und Aufklapp-Blöcke starten zugeklappt. Umschalten kannst du oben in der Mitte oder mit ', kbd('⌃⌘E'), ' (Bearbeiten) und ', kbd('⌃⌘L'), ' (Lernen). Alles dazu steht im Kapitel ', noteLink('lernmodus', 'Lernmodus'), '.'),
+      p('Jede Notiz hat zwei Modi. Im Modus ', b('Bearbeiten'), ' schreibst und gestaltest du. Im Modus ', b('Lernen'), ' ist die Notiz schreibgeschützt, und die Lernblöcke werden zu Übungen: Lücken werden zu Eingabefeldern, Karteikarten lassen sich umdrehen, Quiz auswerten und Aufklapp-Blöcke mit Frage starten zugeklappt. Umschalten kannst du oben in der Mitte oder mit ', kbd('⌃⌘E'), ' (Bearbeiten) und ', kbd('⌃⌘L'), ' (Lernen). Alles dazu steht im Kapitel ', noteLink('lernmodus', 'Lernmodus'), '.'),
 
       h2('Alles finden mit ⌘K'),
       p('Die wichtigste Abkürzung überhaupt: ', kbd('⌘K'), ' öffnet in der Mitte des Fensters eine Suche, die fast alles kann. Sie findet:'),

@@ -74,6 +74,8 @@ const inserts: IconItem[] = [
 const blocks: IconItem[] = [
   { label: 'Checkliste', icon: 'checkbox', active: (e) => e.isActive('taskList'), run: (e) => formatChain(e).toggleTaskList().run() },
   { label: 'Aufklappen', icon: 'toggle', active: (e) => e.isActive('toggleBlock'), run: (e) => {
+    // Schon in einem Aufklapp-Block: ausschalten statt einen weiteren hineinzusetzen.
+    if (e.isActive('toggleBlock')) return void e.chain().focus().unwrapToggle().run();
     // Bei Block-Auswahl hinter den markierten Blöcken einfügen statt sie zu ersetzen.
     prepareBlockInsert(e);
     e.chain().focus().insertToggle().run();

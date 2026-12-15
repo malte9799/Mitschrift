@@ -26,6 +26,7 @@ const page: HandbuchPage = {
 
       h2('Toggle-Liste (Aufklappen)'),
       p('Eine Zeile mit Titel, unter der sich weiterer Inhalt versteckt. Ein Klick auf den Pfeil klappt sie auf und zu. Ideal für Fragen mit Lösung, lange Herleitungen oder Zusatzinfos, die nicht immer sichtbar sein müssen. Einfügen über ', b('/toggle'), ' oder ', b('/aufklappen'), '.'),
+      p('In der Optionsleiste des Blocks stellst du ein, wie er sich im Lernmodus verhält: als ', b('Frage mit Antwort'), ' startet er dort immer zugeklappt, die Antwort deckst du selbst auf; ', b('Normal aufklappbar'), ' lässt ihn so offen oder zu wie beim Bearbeiten. Ausschalten geht über ', b('Aufheben'), ' in der Leiste, den Aufklappen-Knopf im Format-Tab oder die Rücktaste in einem leeren Titel – der Inhalt bleibt dabei stehen, der Titel wird ein normaler Absatz.'),
       toggle('Warum ist der Himmel blau?', p('Kurzwelliges blaues Licht wird an den Molekülen der Luft viel stärker gestreut als langwelliges rotes Licht (Rayleigh-Streuung). Deshalb kommt aus allen Richtungen des Himmels vor allem blaues Licht bei uns an.')),
       toggle('Was ist die Hauptstadt von Australien?', p('Canberra – nicht Sydney.')),
       p('Im Inneren eines Toggles darf alles stehen, was auch sonst in einer Notiz steht: Listen, Bilder, sogar weitere Toggles. Im ', noteLink('lernmodus', 'Lernmodus'), ' starten alle Toggles zugeklappt – perfekt zum Selbst-Abfragen.'),
