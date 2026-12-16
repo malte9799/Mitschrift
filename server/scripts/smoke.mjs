@@ -94,8 +94,10 @@ function connectWs(spaceId, ticket) {
   return new Promise((resolve) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/api/spaces/${spaceId}/ws?ticket=${encodeURIComponent(ticket)}`);
     const msgs = [];
+    const state = { closeCode: null };
     ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
-    ws.onopen = () => resolve({ ws, msgs, status: 101 });
+    ws.onclose = (e) => (state.closeCode = e.code);
+    ws.onopen = () => resolve({ ws, msgs, state, status: 101 });
     ws.onerror = () => resolve({ status: 0 });
   });
 }
@@ -280,6 +282,65 @@ try {
     oldWorks = false;
   }
   check('Alter Wiederherstellungsschlüssel ist ungültig, neuer passt', !oldWorks && K.toBase64Url(await K.unwrapAmk(K.fromBase64Url(after.wrappedAmkRecovery), newRecovery, anna.id)) === K.toBase64Url(anna.amk));
+
+  // ---- Mitglied entfernen und Schlüssel rotieren ----
+  check('Entfernen: Bearbeiter darf nicht (403)', (await b.req('DELETE', `/api/spaces/${id}/members/${users.dora.id}`)).status === 403);
+  check('Entfernen: Besitzer nicht sich selbst (400)', (await a.req('DELETE', `/api/spaces/${id}/members/${anna.id}`)).status === 400);
+  check('Ben ist per WebSocket verbunden', wb.ws.readyState === 1);
+  const rem = await a.req('DELETE', `/api/spaces/${id}/members/${users.ben.id}`);
+  check('Besitzer entfernt Ben (Rotation nötig)', rem.status === 200 && (await rem.json()).needsRotation === true);
+  await sleep(500);
+  check('Bens offene Verbindung wird geschlossen (4403)', wb.ws.readyState === 3 && wb.state.closeCode === 4403, String(wb.state.closeCode));
+  check('Ben: Ticket, Schlüssel, Updates, Bereichsliste 403 bzw. leer', (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403 && (await b.req('GET', `/api/spaces/${id}/keys`)).status === 403 && (await b.req('GET', `/api/spaces/${id}/updates?since=0`)).status === 403 && (await (await b.req('GET', '/api/spaces')).json()).spaces.length === 0);
+  const memAfter = await (await a.req('GET', `/api/spaces/${id}/members`)).json();
+  check('Mitgliederliste: Ben weg, Rotation vorgemerkt', !memAfter.members.some((m) => m.userId === users.ben.id) && memAfter.needsRotation === true);
+
+  // Besitzer-Gerät rotiert: Version 2 für alle verbliebenen Mitglieder.
+  const secret2 = K.generateSecret();
+  const dPub = K.fromBase64Url(memAfter.members.find((m) => m.userId === users.dora.id).publicKey);
+  const wrap2 = async (pub) => K.wrapSpaceSecret(pub, secret2, id, 2);
+  const keys2 = [
+    { userId: anna.id, wrapped: await wrap2(anna.kp.publicKey) },
+    { userId: users.dora.id, wrapped: await wrap2(dPub) },
+  ];
+  check('Rotation mit falscher Version: 409', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 3, keys: keys2 })).status === 409);
+  check('Rotation ohne alle Mitglieder: 409', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: keys2.slice(0, 1) })).status === 409);
+  check('Rotation mit dem entfernten Mitglied: 409', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: [...keys2, { userId: users.ben.id, wrapped: await wrap2(users.ben.kp.publicKey) }] })).status === 409);
+  check('Rotation durch Nicht-Besitzer: 403', (await d.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: keys2 })).status === 403);
+  check('Besitzer rotiert auf Version 2', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: keys2 })).status === 200);
+  await sleep(400);
+  check('Alle verbundenen Geräte bekommen den Hinweis auf neue Schlüssel', wa.msgs.some((m) => m.t === 'notice' && m.kind === 'keys') && wd.msgs.some((m) => m.t === 'notice' && m.kind === 'keys'));
+  const dKeys = await (await d.req('GET', `/api/spaces/${id}/keys`)).json();
+  const dSecrets = {};
+  for (const k of dKeys.keys) dSecrets[k.version] = await K.unwrapSpaceSecret(users.dora.kp.privateKey, k.wrapped, id, k.version);
+  check('Dora hat Version 1 und 2 (aktuell 2)', dKeys.current === 2 && Object.keys(dSecrets).join() === '1,2' && dSecrets[2] === secret2);
+  anna.ring = await K.KeyRing.fromSecrets({ 1: secret, 2: secret2 });
+  users.dora.ring = await K.KeyRing.fromSecrets(dSecrets);
+  check('Dokument-IDs bleiben über die Rotation stabil', (await K.docIdFor(anna.ring, 'n:abc')) === docId);
+  wa.ws.send(JSON.stringify({ t: 'update', id: 9, docId, data: b64(await K.encrypt(anna.ring, K.pack('n:abc', enc('Nach der Rotation')))) }));
+  await sleep(500);
+  const newMsg = wd.msgs.find((m) => m.t === 'update' && m.seq > 2);
+  const newBytes = new Uint8Array(Buffer.from(newMsg.data, 'base64'));
+  check('Neue Nachricht trägt Version 2 und Dora liest sie', K.versionOf(newBytes) === 2 && dec(K.unpack(await K.decrypt(users.dora.ring, newBytes)).payload) === 'Nach der Rotation');
+  const oldBytes = new Uint8Array(Buffer.from(got1.data, 'base64'));
+  check('Dora liest auch das Alte (Version 1) mit dem Schlüsselbund aus Version 1 und 2', K.versionOf(oldBytes) === 1 && dec(K.unpack(await K.decrypt(users.dora.ring, oldBytes)).payload) === 'Hallo Ben');
+  let benReads = true;
+  try {
+    await K.decrypt(users.ben.ring, newBytes);
+  } catch {
+    benReads = false;
+  }
+  check('Ben (nur Version 1) kann die neuen Nachrichten nicht lesen', !benReads);
+  // Neue Einladung nach der Rotation: Einladungs-Geheimnis mit Version 2, Freigabe mit allen Versionen.
+  const inviteSecret2 = K.randomBytes(32);
+  const inv2 = await (await a.req('POST', `/api/spaces/${id}/invites`, { role: 'viewer', encSecret: K.toBase64Url(await K.encrypt(anna.ring, inviteSecret2)), keyVersion: 2 })).json();
+  await accept(users.otto, { token: inv2.token, inviteSecret: inviteSecret2 });
+  const memO = (await (await a.req('GET', `/api/spaces/${id}/members`)).json()).members.find((m) => m.userId === users.otto.id);
+  check('Nachweis des Neuen (Einladung unter Version 2) stimmt', !!memO && (await genuine(memO)));
+  check('Freigabe ohne alle Versionen: 409', (await grant(a, users.otto.id, [{ version: 2, wrapped: await wrap2(K.fromBase64Url(memO.publicKey)) }])).status === 409);
+  check('Freigabe mit Version 1 und 2', (await grant(a, users.otto.id, [{ version: 1, wrapped: await K.wrapSpaceSecret(K.fromBase64Url(memO.publicKey), secret, id, 1) }, { version: 2, wrapped: await wrap2(K.fromBase64Url(memO.publicKey)) }])).status === 200);
+  const oKeys = await (await o.req('GET', `/api/spaces/${id}/keys`)).json();
+  check('Der Neue entpackt beide Versionen', oKeys.current === 2 && (await K.unwrapSpaceSecret(users.otto.kp.privateKey, oKeys.keys[1].wrapped, id, 2)) === secret2);
 
   // ---- QR-Kopplung: neues Gerät (nicht angemeldet) bekommt Sitzung und Konto-Schlüssel von Annas Gerät ----
   const anon = (method, path, body, extra = {}) =>

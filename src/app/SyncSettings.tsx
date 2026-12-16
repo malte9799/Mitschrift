@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, openKeyDialog, openLogin, useKeyState, useSession } from '@/account';
 import { useVaultState } from '@/storage/vault';
-import { completePendingJoin, createInviteLink, createSpace, getRing, getSyncConfig, joinSpace, leaveSpace, listMySpaces, ownerDuties, parseLink, setPendingJoin, startSync, useMyRole, useSyncGate, useSyncStatus } from '@/sync';
+import { confirmDialog } from '@/ui/Dialog';
+import { completePendingJoin, createInviteLink, createSpace, getRing, getSyncConfig, joinSpace, leaveSpace, listMySpaces, ownerDuties, parseLink, removeMember, setPendingJoin, startSync, useMyRole, useSyncGate, useSyncStatus } from '@/sync';
 import { fetchMembers, memberKeyIsGenuine, type Member } from '@/sync/spaceKeys';
 
 const ROLE_LABEL = { owner: 'Besitzer', editor: 'Bearbeiten', viewer: 'Nur lesen' } as const;
@@ -53,7 +54,8 @@ export function SyncSettings() {
 
   const spaceId = config?.spaceId;
   const role = myRole;
-  const { members, forged } = useMembers(spaceId, !!user && keyState === 'ready' && gate === 'ok');
+  const [removing, setRemoving] = useState('');
+  const { members, forged, reload } = useMembers(spaceId, !!user && keyState === 'ready' && gate === 'ok');
 
   // Weiteres Gerät: Bereiche des Kontos anbieten, die hier noch nicht verbunden sind.
   useEffect(() => {
@@ -201,6 +203,27 @@ export function SyncSettings() {
                   {m.status === 'pending_key' ? (forged.has(m.userId) ? ' · Nachweis ungültig' : ' · Schlüssel ausstehend') : ''}
                 </span>
               </span>
+              {role === 'owner' && m.role !== 'owner' && (
+                <button
+                  type="button"
+                  className="b-btn"
+                  disabled={!!removing}
+                  onClick={async () => {
+                    if (!(await confirmDialog(`${m.email} aus dem Bereich entfernen? Das Mitglied verliert sofort den Zugriff, und der Schlüssel des Bereichs wird erneuert – neue Änderungen kann es nicht mehr lesen.`, { confirmLabel: 'Entfernen', danger: true }))) return;
+                    setRemoving(m.userId);
+                    setError('');
+                    try {
+                      await removeMember(config.spaceId, m.userId);
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : 'Das Entfernen hat nicht geklappt.');
+                    }
+                    setRemoving('');
+                    void reload();
+                  }}
+                >
+                  {removing === m.userId ? 'Entferne …' : 'Entfernen'}
+                </button>
+              )}
             </div>
           ))}
         </div>

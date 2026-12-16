@@ -155,3 +155,54 @@ export async function approvePending(spaceId: string, ring: KeyRing, list?: Memb
   }
   return result;
 }
+
+// ---- Mitglied entfernen und Schlüssel rotieren ----------------------------------------------------------------------
+
+/**
+ * Besitzer-Gerät: neue Version des Bereichs-Schlüssels (n+1) erzeugen, für alle aktiven Mitglieder verpacken und hochladen.
+ * Öffentliche Schlüssel kommen vom Server – deshalb wird jeder gegen den Einladungs-Nachweis geprüft; ein vom Server untergeschobener
+ * Schlüssel bricht die Rotation ab. Mitglieder aus der Zeit vor Phase 2 haben keinen Nachweis (Vertrauen beim ersten Mal, siehe Konzept).
+ */
+export function rotateKey(spaceId: string, ring: KeyRing): Promise<number> {
+  // Eine Rotation zur Zeit je Bereich (Entfernen und Hinweis „Mitglieder geändert“ lösen sie beide aus).
+  const running = rotations.get(spaceId);
+  if (running) return running;
+  const job = doRotate(spaceId, ring).finally(() => rotations.delete(spaceId));
+  rotations.set(spaceId, job);
+  return job;
+}
+const rotations = new Map<string, Promise<number>>();
+
+async function doRotate(spaceId: string, ring: KeyRing): Promise<number> {
+  let list = await fetchMembers(spaceId);
+  if (list.keyVersion !== ring.current) {
+    await ring.refresh?.(true);
+    list = await fetchMembers(spaceId);
+  }
+  if (list.keyVersion !== ring.current) throw new Error('Dieses Gerät kennt die aktuelle Schlüssel-Version noch nicht.');
+  const { publicKey: mine } = await accountKeyPair();
+  const version = ring.current + 1;
+  const secret = generateSecret();
+  const keys: { userId: string; wrapped: string }[] = [];
+  for (const m of list.members.filter((x) => x.status === 'active')) {
+    let pub: Uint8Array;
+    if (m.role === 'owner') pub = mine;
+    else if (m.publicKey) {
+      if (!(await memberKeyIsGenuine(m, ring))) throw new Error(`Der Schlüssel von ${m.email} lässt sich nicht bestätigen. Rotation abgebrochen.`);
+      pub = fromBase64Url(m.publicKey);
+    } else pub = fromBase64Url((await api<{ publicKey: string }>('GET', `/api/users/${enc(m.userId)}/public-key`)).publicKey);
+    keys.push({ userId: m.userId, wrapped: await wrapSpaceSecret(pub, secret, spaceId, version) });
+  }
+  await api('POST', `${root(spaceId)}/rotate`, { version, keys });
+  await ring.add(version, secret);
+  ring.current = version;
+  const user = keyUserId();
+  if (user) await saveRing(user, spaceId, { current: ring.current, secrets: ring.allSecrets() });
+  return version;
+}
+
+/** Besitzer entfernt ein Mitglied: der Server sperrt es sofort aus, danach wird der Schlüssel rotiert (neue Nachrichten nur noch mit n+1). */
+export async function removeMemberAndRotate(spaceId: string, userId: string, ring: KeyRing): Promise<void> {
+  await api('DELETE', `${root(spaceId)}/members/${enc(userId)}`);
+  await rotateKey(spaceId, ring);
+}

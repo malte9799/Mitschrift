@@ -18,7 +18,9 @@ import {
   listMembers,
   ownedSpaceIds,
   putOwnKey,
+  removeMember,
   requireRole,
+  rotateSpaceKey,
   userSpaces,
   type Db,
 } from './spaces';
@@ -76,7 +78,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     if (req.headers.get('Upgrade') !== 'websocket') return text('WebSocket erwartet', 426);
     const t = await consumeTicket(db, ws[1], url.searchParams.get('ticket') ?? '');
     if (!t) return text('Ticket ungültig oder abgelaufen', 401);
-    return toSpace(env, ws[1], req, t.role);
+    return toSpace(env, ws[1], req, t.role, t.userId);
   }
 
   // Kopplung (ohne Anmeldung): neue Anfrage (je IP begrenzt) und Stand abfragen. Abholen übernimmt das Plugin `/api/auth/pairing/claim`.
@@ -143,12 +145,23 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   }
 
   const mk = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/keys$/.exec(path);
+  const rm = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)$/.exec(path);
+  if (rm && SPACE_ID.test(rm[1]) && req.method === 'DELETE') {
+    const target = decodeURIComponent(rm[2]);
+    const r = await removeMember(db, rm[1], user.id, target);
+    // Offene Verbindungen des Entfernten sofort schließen; die übrigen Geräte erfahren von der Änderung.
+    const stub = env.SPACE.get(env.SPACE.idFromName(rm[1]));
+    await stub.kick(target);
+    ctx.waitUntil(stub.notify('members'));
+    return json(r);
+  }
+
   if (mk && SPACE_ID.test(mk[1]) && req.method === 'POST') {
     await grantMemberKeys(db, mk[1], user.id, decodeURIComponent(mk[2]), (await readJson(req)).keys);
     return json({ ok: true });
   }
 
-  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me)$/.exec(path);
+  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate)$/.exec(path);
   if (!m || !SPACE_ID.test(m[1])) return text('Nicht gefunden', 404);
   const [, spaceId, action] = m;
 
@@ -164,6 +177,13 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json(me);
   }
   if (action === 'members' && req.method === 'GET') return json(await listMembers(db, spaceId, user.id));
+  if (action === 'rotate' && req.method === 'POST') {
+    const body = await readJson(req);
+    const r = await rotateSpaceKey(db, spaceId, user.id, body.version, body.keys);
+    // Alle Geräte holen sich die neue Version.
+    ctx.waitUntil(env.SPACE.get(env.SPACE.idFromName(spaceId)).notify('keys'));
+    return json(r);
+  }
   if (action === 'keys' && req.method === 'GET') return json(await getMemberKeys(db, spaceId, user.id));
   if (action === 'keys/me' && req.method === 'PUT') {
     const body = await readJson(req);
@@ -176,11 +196,12 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
 }
 
 /** Anfrage an das Durable Object des Bereichs; die Rolle setzt allein der Worker. */
-function toSpace(env: Env, spaceId: string, req: Request, role: string): Promise<Response> {
+function toSpace(env: Env, spaceId: string, req: Request, role: string, userId = ''): Promise<Response> {
   const fwd = new Request(req);
   fwd.headers.delete('Cookie');
   fwd.headers.delete('Authorization');
   fwd.headers.set('x-space-role', role);
+  fwd.headers.set('x-space-user', userId);
   return env.SPACE.get(env.SPACE.idFromName(spaceId)).fetch(fwd);
 }
 

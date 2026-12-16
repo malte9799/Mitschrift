@@ -286,6 +286,48 @@ export async function putOwnKey(db: Db, spaceId: string, userId: string, version
   if (!rows.length) throw new HttpError(409, 'Für diese Version gibt es schon einen Schlüssel.');
 }
 
+/**
+ * Der Besitzer entfernt ein Mitglied: Mitgliedschaft, verpackte Schlüssel und offene WebSocket-Tickets verschwinden sofort.
+ * War das Mitglied schon freigegeben, muss danach ein Besitzer-Gerät den Bereichs-Schlüssel rotieren (`needs_rotation`).
+ * Der Aufrufer schließt zusätzlich die offenen Verbindungen (Durable Object `kick`).
+ */
+export async function removeMember(db: Db, spaceId: string, ownerId: string, targetId: string): Promise<{ needsRotation: boolean }> {
+  await requireRole(db, spaceId, ownerId, 'owner');
+  if (targetId === ownerId) throw new HttpError(400, 'Der Besitzer kann sich nicht selbst entfernen.');
+  const target = await getMember(db, spaceId, targetId);
+  if (!target) throw new HttpError(404, 'Dieses Mitglied gibt es nicht.');
+  const hadKeys = target.status === 'active';
+  await db.batch([
+    ['DELETE FROM space_key WHERE space_id = ? AND user_id = ?', spaceId, targetId],
+    ['DELETE FROM ws_ticket WHERE space_id = ? AND user_id = ?', spaceId, targetId],
+    ['DELETE FROM space_member WHERE space_id = ? AND user_id = ?', spaceId, targetId],
+    ...(hadKeys ? [['UPDATE space SET needs_rotation = 1 WHERE id = ?', spaceId] as [string, ...unknown[]]] : []),
+  ]);
+  return { needsRotation: hadKeys };
+}
+
+/**
+ * Ein Besitzer-Gerät hat die Version n+1 des Bereichs-Schlüssels erzeugt und für alle aktiven Mitglieder verpackt.
+ * Der Server prüft nur Form und Vollständigkeit (jedes aktive Mitglied genau einmal) und stellt die aktuelle Version um.
+ */
+export async function rotateSpaceKey(db: Db, spaceId: string, ownerId: string, version: unknown, keys: unknown, now = Date.now()): Promise<{ version: number }> {
+  await requireRole(db, spaceId, ownerId, 'owner');
+  const v = Number(version);
+  const cur = (await db.all<{ key_version: number }>('SELECT key_version FROM space WHERE id = ?', spaceId))[0]?.key_version ?? 1;
+  if (!Number.isInteger(v) || v !== cur + 1) throw new HttpError(409, 'Die Schlüssel-Version stimmt nicht mehr. Bitte neu laden.');
+  if (!Array.isArray(keys) || keys.length === 0 || keys.length > 1000) throw new HttpError(400, 'Ungültig: Schlüssel.');
+  const list = keys.map((k) => ({ userId: checkB64((k as { userId?: unknown })?.userId, 'Mitglied', 64), wrapped: checkB64((k as { wrapped?: unknown })?.wrapped, 'Schlüssel') }));
+  const active = (await db.all<{ user_id: string }>("SELECT user_id FROM space_member WHERE space_id = ? AND status = 'active'", spaceId)).map((r) => r.user_id);
+  if (new Set(list.map((k) => k.userId)).size !== list.length || list.length !== active.length || !active.every((u) => list.some((k) => k.userId === u))) {
+    throw new HttpError(409, 'Die Mitglieder haben sich geändert. Bitte neu laden.');
+  }
+  await db.batch([
+    ...list.map((k) => ['INSERT INTO space_key (space_id, user_id, version, wrapped_key, created_at) VALUES (?, ?, ?, ?, ?)', spaceId, k.userId, v, k.wrapped, now] as [string, ...unknown[]]),
+    ['UPDATE space SET key_version = ?, needs_rotation = 0 WHERE id = ? AND key_version = ?', v, spaceId, cur],
+  ]);
+  return { version: v };
+}
+
 /** Alle Bereiche, in denen das Konto Mitglied ist (auch wartend), damit ein weiteres Gerät sie verbinden kann. */
 export async function userSpaces(db: Db, userId: string): Promise<{ id: string; role: Role; status: MemberStatus }[]> {
   return db.all('SELECT space_id AS id, role, status FROM space_member WHERE user_id = ? ORDER BY created_at', userId);

@@ -75,3 +75,24 @@ export function compactDoc(store: SpaceStore, body: { docId?: string; upToSeq?: 
   }
   return { seq: store.compact(body.docId, Number(body.upToSeq), fromB64(body.data)) };
 }
+
+/** Verbindungen eines Nutzers (für das Entfernen aus dem Bereich); jede trägt `{ role, userId }` als Anhang. */
+export interface Socket {
+  deserializeAttachment(): unknown;
+  close(code?: number, reason?: string): void;
+}
+
+/** Schließt alle Verbindungen des Nutzers (4403 = kein Zugriff mehr) und gibt zurück, wie viele es waren. */
+export function kickUser(sockets: Socket[], userId: string): number {
+  let n = 0;
+  for (const ws of sockets) {
+    if ((ws.deserializeAttachment() as { userId?: string } | null)?.userId !== userId) continue;
+    try {
+      ws.close(4403, 'Aus dem Bereich entfernt');
+    } catch {
+      /* schon zu */
+    }
+    n++;
+  }
+  return n;
+}

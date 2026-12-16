@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { handleClientMessage, toB64 } from '../src/protocol';
+import { handleClientMessage, kickUser, toB64 } from '../src/protocol';
 import { SpaceStore } from '../src/store';
 import {
   HttpError,
@@ -15,6 +15,8 @@ import {
   grantMemberKeys,
   listMembers,
   putOwnKey,
+  removeMember,
+  rotateSpaceKey,
   userSpaces,
   consumeTicket,
   createSpace,
@@ -300,5 +302,73 @@ describe('Schlüssel (Phase 2)', () => {
     await accept('bob', inv.token);
     expect(await userSpaces(t.db, 'bob')).toEqual([{ id: a.id, role: 'viewer', status: 'pending_key' }]);
     expect(await userSpaces(t.db, 'carol')).toEqual([]);
+  });
+});
+
+describe('Mitglied entfernen und Schlüssel rotieren', () => {
+  const wrappedFor = (users: string[]) => users.map((userId) => ({ userId, wrapped: `W2-${userId}` }));
+
+  it('Entfernen löscht Mitgliedschaft, verpackte Schlüssel und Tickets; nur der Besitzer darf, nicht sich selbst', async () => {
+    const { id } = await createSpace(t.db, 'alice', { wrappedKey: 'W1' });
+    await joinAs(id, 'alice', 'bob', 'editor');
+    await joinAs(id, 'alice', 'carol', 'viewer');
+    const { ticket } = await issueTicket(t.db, id, 'bob');
+    expect(await status(removeMember(t.db, id, 'bob', 'carol'))).toBe(403);
+    expect(await status(removeMember(t.db, id, 'alice', 'alice'))).toBe(400);
+    expect(await status(removeMember(t.db, id, 'alice', 'niemand'))).toBe(404);
+    expect(await removeMember(t.db, id, 'alice', 'bob')).toEqual({ needsRotation: true });
+    expect(await getMember(t.db, id, 'bob')).toBeNull();
+    expect(await status(getMemberKeys(t.db, id, 'bob'))).toBe(403);
+    expect(await status(issueTicket(t.db, id, 'bob'))).toBe(403);
+    expect(await consumeTicket(t.db, id, ticket)).toBeNull();
+    const count = (sql: string) => (t.raw.prepare(sql).get() as { n: number }).n;
+    expect(count(`SELECT count(*) n FROM space_key WHERE user_id = 'bob'`)).toBe(0);
+    // Die anderen behalten alles.
+    expect(await getRole(t.db, id, 'carol')).toBe('viewer');
+    expect(count(`SELECT count(*) n FROM space_key WHERE user_id = 'carol'`)).toBe(1);
+    expect((await listMembers(t.db, id, 'alice')).needsRotation).toBe(true);
+  });
+
+  it('Wartende Mitglieder zu entfernen braucht keine Rotation (sie hatten nie einen Schlüssel)', async () => {
+    const { id } = await createSpace(t.db, 'alice', { wrappedKey: 'W1' });
+    await accept('bob', (await invite(id, 'alice', 'editor')).token);
+    expect(await removeMember(t.db, id, 'alice', 'bob')).toEqual({ needsRotation: false });
+    expect((await listMembers(t.db, id, 'alice')).needsRotation).toBe(false);
+  });
+
+  it('Rotation: neue Version für alle aktiven Mitglieder, Besitzer-Pflicht, genau die richtige Version', async () => {
+    const { id } = await createSpace(t.db, 'alice', { wrappedKey: 'W1' });
+    await joinAs(id, 'alice', 'bob', 'editor');
+    await joinAs(id, 'alice', 'carol', 'editor');
+    await removeMember(t.db, id, 'alice', 'carol');
+    expect(await status(rotateSpaceKey(t.db, id, 'bob', 2, wrappedFor(['alice', 'bob'])))).toBe(403);
+    expect(await status(rotateSpaceKey(t.db, id, 'alice', 3, wrappedFor(['alice', 'bob'])))).toBe(409); // falsche Version
+    expect(await status(rotateSpaceKey(t.db, id, 'alice', 2, wrappedFor(['alice'])))).toBe(409); // Bob fehlt
+    expect(await status(rotateSpaceKey(t.db, id, 'alice', 2, wrappedFor(['alice', 'bob', 'carol'])))).toBe(409); // Carol ist raus
+    expect(await status(rotateSpaceKey(t.db, id, 'alice', 2, wrappedFor(['alice', 'alice', 'bob'])))).toBe(409);
+    expect((await getMemberKeys(t.db, id, 'alice')).current).toBe(1);
+    expect(await rotateSpaceKey(t.db, id, 'alice', 2, wrappedFor(['alice', 'bob']))).toEqual({ version: 2 });
+    expect(await getMemberKeys(t.db, id, 'bob')).toEqual({ current: 2, keys: [{ version: 1, wrapped: 'V1'.repeat(10) }, { version: 2, wrapped: 'W2-bob' }] });
+    expect((await listMembers(t.db, id, 'alice')).needsRotation).toBe(false);
+    // Zweimal dieselbe Version: nein.
+    expect(await status(rotateSpaceKey(t.db, id, 'alice', 2, wrappedFor(['alice', 'bob'])))).toBe(409);
+  });
+
+  it('neue Mitglieder nach der Rotation brauchen alle Versionen', async () => {
+    const { id } = await createSpace(t.db, 'alice', { wrappedKey: 'W1' });
+    await rotateSpaceKey(t.db, id, 'alice', 2, wrappedFor(['alice']));
+    await accept('bob', (await invite(id, 'alice', 'viewer')).token);
+    expect(await status(grantMemberKeys(t.db, id, 'alice', 'bob', [{ version: 2, wrapped: 'X' }]))).toBe(409);
+    expect(await status(grantMemberKeys(t.db, id, 'alice', 'bob', [{ version: 1, wrapped: 'X' }, { version: 2, wrapped: 'Y' }]))).toBe(0);
+  });
+
+  it('schließt die Verbindungen des entfernten Nutzers (und nur seine)', () => {
+    const mk = (userId: string) => ({ closed: null as null | [number, string], deserializeAttachment: () => ({ role: 'editor', userId }), close(c?: number, r?: string) { this.closed = [c ?? 0, r ?? '']; } });
+    const [b1, b2, c1] = [mk('bob'), mk('bob'), mk('carol')];
+    expect(kickUser([b1, c1, b2], 'bob')).toBe(2);
+    expect(b1.closed?.[0]).toBe(4403);
+    expect(b2.closed?.[0]).toBe(4403);
+    expect(c1.closed).toBeNull();
+    expect(kickUser([c1], 'niemand')).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { compactDoc, handleClientMessage, listUpdates, MAX_MESSAGE_CHARS, roleCanWrite, type SpaceRole } from './protocol';
+import { compactDoc, handleClientMessage, kickUser, listUpdates, MAX_MESSAGE_CHARS, roleCanWrite, type SpaceRole } from './protocol';
 import { SpaceStore } from './store';
 
 /** Ein Durable Object je Bereich: Änderungs-Log (SQLite) + WebSocket-Relay. Sieht nur verschlüsselte Bytes. */
@@ -28,7 +28,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket erwartet', { status: 426 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ role });
+      pair[1].serializeAttachment({ role, userId: req.headers.get('x-space-user') ?? '' });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (url.pathname.endsWith('/updates') && req.method === 'GET') {
@@ -55,6 +55,11 @@ export class SpaceDO extends DurableObject<Env> {
     if (res.broadcast) {
       for (const other of this.ctx.getWebSockets()) if (other !== ws) other.send(res.broadcast);
     }
+  }
+
+  /** Schließt alle Verbindungen eines entfernten Mitglieds. Nur der Worker ruft das auf. */
+  kick(userId: string): number {
+    return kickUser(this.ctx.getWebSockets(), userId);
   }
 
   /** Eine Benachrichtigung an alle verbundenen Geräte (z. B. „Mitglieder geändert“). Nur der Worker ruft das auf. */

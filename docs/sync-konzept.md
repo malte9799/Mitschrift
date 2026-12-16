@@ -167,12 +167,29 @@ Neue Geräte im Normalfall: QR-Kopplung von einem vorhandenen Gerät.
 > - **Altbestand:** Liegt noch ein Geheimnis aus Phase 1 im localStorage und der Server hat keinen Schlüssel für dieses Konto, wird es als
 >   Version 1 für das Konto verpackt, hochgeladen und aus dem localStorage gelöscht (`migrateLegacySecret`). Alte Einladungslinks
 >   (mit Schlüssel) gibt es nicht mehr.
+>
+> **Mitglied entfernen und Rotation (Phase 2):** `DELETE /api/spaces/:id/members/:userId` (nur Besitzer, nicht sich selbst) löscht Mitgliedschaft,
+> verpackte Schlüssel und offene Tickets, schließt die offenen WebSockets des Entfernten (Code 4403; die Verbindungen tragen dafür die Nutzer-ID im
+> Anhang) und merkt `needs_rotation` vor. Das Besitzer-Gerät erzeugt danach Version n+1, verpackt sie für alle verbleibenden aktiven Mitglieder
+> (`POST …/rotate`; der Server prüft nur Vollständigkeit und die laufende Version) und nutzt sie sofort für neue Nachrichten; die anderen Geräte
+> erhalten `{t:'notice', kind:'keys'}` und holen die Version nach (fehlt sie beim Entschlüsseln, fragt die Engine einmal beim Server nach).
+> Ging das Besitzer-Gerät zwischen Entfernen und Rotation offline, holt das nächste Besitzer-Gerät die Rotation nach (`needs_rotation`).
+> Die Öffentlichen Schlüssel der Mitglieder kommen vom Server und werden vor dem Verpacken gegen den Einladungs-Nachweis geprüft –
+> ein untergeschobener Schlüssel bricht die Rotation ab. Der Entfernte kann nach dem Entfernen nichts Neues mehr lesen (Server sperrt, und es
+> gibt keinen Schlüssel n+1 für ihn); was er vorher schon hatte, bleibt in seiner Hand.
+>
+> **Bekannte Lücken Phase 2:** (1) Mitglieder aus der Zeit vor Phase 2 haben keinen Einladungs-Nachweis; ihren öffentlichen Schlüssel holt das
+> Besitzer-Gerät beim ersten Rotieren vom Server (Vertrauen beim ersten Mal). (2) Nur Besitzer-Geräte geben frei; ist keines online, bleibt
+> der Eingeladene wartend. (3) Notizen, die auf einem gesperrten oder nicht angemeldeten Gerät geändert werden, gehen erst beim nächsten Seeding
+> hoch (Sync ist dann aus). (4) Kein Neuanfang eines Kontos nach Verlust aller Geräte und des Wiederherstellungsschlüssels. (5) Die
+> Anzeige der Mitglieder nennt E-Mail-Adressen allen Mitgliedern. (6) Der Konto-Schlüssel ist als Rohbytes verschlüsselt mit dem
+> Geräteschlüssel abgelegt (nicht selbst ein `CryptoKey`).
 
 **Bereiche (Spaces)**: Jede geteilte Einheit hat einen eigenen symmetrischen Bereichs-Schlüssel. Der persönliche
 Bereich ist einer davon. Teilen = Bereichs-Schlüssel mit dem Public Key des Eingeladenen verpacken.
 Entfernen eines Mitglieds = Schlüssel rotieren (neue Daten nur noch mit neuem Schlüssel).
 
-**Link-Freigabe** (lesen/bearbeiten ohne Account): Schlüssel steckt im URL-Fragment
+**Link-Freigabe** (lesen/bearbeiten ohne Account; noch nicht gebaut): Schlüssel steckt im URL-Fragment
 `notes.maltee.dev/s/<id>#k=<key>`, Server bekommt ihn nie. Widerrufbar über die `id`.
 
 **Krypto-Bausteine**: WebCrypto reicht (AES-256-GCM, X25519, HKDF, PBKDF2/Argon2 per WASM für Passphrasen).
@@ -274,7 +291,7 @@ Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-
 |---|---|---|
 | 0 | Repo-Struktur: `server/` als Worker-Projekt (Wrangler), gemeinsame Typen; lokale Entwicklung mit `wrangler dev` | 1–2 Tage |
 | 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub/Microsoft, Konto-Seite (Geräte, Abmelden, Löschen), Bereiche/Mitglieder/Einladungen in D1 – **gebaut** (Tauri-Deep-Link für OAuth offen) | 1 Woche |
-| 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel – **gebaut**; QR-Kopplung und Rotation folgen im selben Phasenabschnitt (siehe unten) | 1 Woche |
+| 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Passkey/PRF offen, Phase 6) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
@@ -290,12 +307,15 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 |---|---|
 | Zahlungsanbieter | später; Code bleibt anbieter-neutral (`BillingProvider`) |
 | Kostenloser Sync | nein. Teilen braucht Abo, Mitarbeiten nicht. |
-| Wiederherstellung | Passkey (PRF) als Standard + Wiederherstellungsschlüssel für alle; Passphrase optional; Vertrauensperson später |
+| Wiederherstellung | Passkey (PRF) als Standard + Wiederherstellungsschlüssel für alle; Passphrase optional; Vertrauensperson später. Gebaut ist bisher der Wiederherstellungsschlüssel (Pflicht beim Einrichten) und die QR-Kopplung; Passkey/PRF folgt. |
 | Domain | `notes.maltee.dev/api/*` per Worker-Route (DNS-Eintrag muss proxied sein) |
 | Paketmanager | pnpm (umgestellt), `server/` wird ein Paket im pnpm-Workspace |
 | Auth (Phase 1, gebaut) | Better Auth im Worker, D1 (`server/migrations/`), E-Mail-Code + optionale OAuth-Anbieter, Cookie im Web / Bearer in Tauri |
 | Tauri-Login | Vorerst nur E-Mail-Code. OAuth per System-Browser + Deep Link `mitschrift://auth` (Tauri-Plugin `deep-link`, Rust) und Token im Schlüsselbund sind noch offen. |
 | Einladung | Link `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` (ohne Schlüssel); einmalig, 7 Tage, Rolle Bearbeiten/Lesen; Beitritt braucht Anmeldung und eingerichtete Verschlüsselung. Besitzer-Gerät prüft den Nachweis und gibt den Bereichs-Schlüssel frei (Phase 2, gebaut). |
+| Krypto (Phase 2, gebaut) | X25519 aus `@noble/curves` (nicht WebCrypto, wegen WebKitGTK), AES-256-GCM/HKDF per WebCrypto; Sealed Box mit AAD; Nachrichten mit 2 Byte Schlüssel-Version; Dokument-IDs für immer an Version 1 gebunden |
+| Kopplung (Phase 2, gebaut) | QR `…/koppeln#r=…&pk=…`, 2 Min, einmalig, Abgleichscode aus beiden Einmal-Schlüsseln; Sitzung per Better-Auth-Plugin `POST /api/auth/pairing/claim`; Abfragen je IP begrenzt |
+| Freigabe neuer Mitglieder | Nur Besitzer-Geräte (Bearbeiter später), automatisch nach Prüfung des Einladungs-Nachweises |
 | WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
 | Abo-Prüfung | Hook `canCreateSpace` (`server/src/spaces.ts`) liefert noch immer `true` (`TODO Abo`) |
 | Preis | offen |

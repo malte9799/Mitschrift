@@ -10,7 +10,7 @@ import { createApplier, createHooks } from './bridge';
 import { KeyRing } from './crypto';
 import { SyncDb } from './db';
 import { SyncEngine, type SyncStatus } from './engine';
-import { acceptInviteWithProof, approvePending, createInvite, createSpaceWithKey, loadKeyRing, migrateLegacySecret } from './spaceKeys';
+import { acceptInviteWithProof, approvePending, createInvite, createSpaceWithKey, fetchMembers, loadKeyRing, migrateLegacySecret, removeMemberAndRotate, rotateKey } from './spaceKeys';
 import { apiBase, httpTransport } from './transport';
 
 const CONFIG_KEY = 'mitschrift:sync';
@@ -175,7 +175,10 @@ export async function ownerDuties(spaceId: string): Promise<{ approved: number; 
     myRole = me.role;
     listeners.forEach((l) => l());
     if (me.role !== 'owner' || !keyRing) return null;
-    const r = await approvePending(spaceId, keyRing);
+    const list = await fetchMembers(spaceId);
+    // Ein Mitglied wurde entfernt, aber die Rotation fehlt noch (Gerät ging dazwischen offline): jetzt nachholen.
+    if (list.needsRotation) await rotateKey(spaceId, keyRing);
+    const r = await approvePending(spaceId, keyRing, list.needsRotation ? undefined : list);
     return { approved: r.approved.length, rejected: r.rejected.length };
   } catch (e) {
     console.warn('Mitschrift Sync: Mitglieder prüfen', e);
@@ -196,6 +199,12 @@ export async function createInviteLink(c: SyncConfig, role: 'editor' | 'viewer')
   if (!keyRing) throw new Error('Der Sync läuft noch nicht.');
   const { token, inviteSecret } = await createInvite(c.spaceId, keyRing, role);
   return buildInviteLink({ spaceId: c.spaceId, invite: token, inviteSecret });
+}
+
+/** Besitzer: Mitglied entfernen. Der Server sperrt es sofort aus, dieses Gerät rotiert den Schlüssel. */
+export async function removeMember(spaceId: string, userId: string): Promise<void> {
+  if (!keyRing) throw new Error('Der Sync läuft noch nicht.');
+  await removeMemberAndRotate(spaceId, userId, keyRing);
 }
 
 export function joinSpace(spaceId: string) {
