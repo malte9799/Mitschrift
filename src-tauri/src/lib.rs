@@ -3,6 +3,11 @@ use std::path::PathBuf;
 #[cfg(target_os = "macos")]
 mod context_menu;
 
+#[cfg(desktop)]
+mod agents;
+#[cfg(desktop)]
+pub mod connectors;
+
 use tauri::{AppHandle, Manager};
 use tauri_plugin_fs::FsExt;
 
@@ -52,7 +57,7 @@ fn create_vault_dir(app: AppHandle, parent: String, name: String) -> Result<Stri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Reihenfolge wichtig: persisted-scope merkt sich die Ordner-Freigaben des fs-Plugins über Neustarts hinweg.
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_persisted_scope::init())
@@ -62,7 +67,27 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // Links im Standard-Browser öffnen (window.open tut in der WebView nichts).
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![create_vault_dir])
+        // Anfragen an KI-Dienste, Kalender, Anki und GitHub ohne CORS-Schranken des Browsers.
+        .plugin(tauri_plugin_http::init());
+
+    #[cfg(desktop)]
+    let builder = builder
+        .manage(connectors::Mcp::default())
+        .invoke_handler(tauri::generate_handler![
+            create_vault_dir,
+            connectors::secret_get,
+            connectors::secret_set,
+            connectors::mcp_start,
+            connectors::mcp_stop,
+            connectors::mcp_reset_token,
+            connectors::mcp_respond,
+            agents::agent_list,
+            agents::agent_set
+        ]);
+    #[cfg(mobile)]
+    let builder = builder.invoke_handler(tauri::generate_handler![create_vault_dir]);
+
+    builder
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(

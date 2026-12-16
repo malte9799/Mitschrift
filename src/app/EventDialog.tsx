@@ -8,7 +8,7 @@ import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
 import type { CalendarSource } from '@/storage';
 import { OPEN_EVENT_EVENT, createEvent, deleteEvent, getEvents, updateEvent, type OpenEventDetail } from './eventStore';
 
-const SOURCE_LABEL: Record<CalendarSource, string> = { manual: 'Termin', untis: 'Untis', itslearning: 'itslearning' };
+const SOURCE_LABEL: Record<CalendarSource, string> = { manual: 'Termin', untis: 'Untis', itslearning: 'itslearning', ical: 'Kalender-Abo' };
 
 interface Draft {
   id?: string;

@@ -17,6 +17,7 @@ import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
 import { version as APP_VERSION } from '../../package.json';
 import { useFocusTrap } from '@/ui/useFocusTrap';
+import type { ConnectorEntry } from '@/connectors/settings';
 
 /** Aktionen, die im Menü liegen (sie brauchen dessen Dialoge und Router-Zugriff) und hier nur angestoßen werden. */
 export interface SettingsActions {
@@ -29,7 +30,7 @@ export interface SettingsActions {
   openRoute: (path: string) => void;
 }
 
-type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'storage' | 'shortcuts' | 'about';
+type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'shortcuts' | 'about';
 type NavIcon = 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
 
 const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon }[] }[] = [
@@ -42,6 +43,7 @@ const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon
       { id: 'appearance', label: 'Erscheinungsbild', icon: 'palette' },
     ],
   },
+  ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren', icon: 'sparkle' as const }] }] : []),
   { label: 'Daten', items: [{ id: 'storage', label: 'Speicher & Backup', icon: 'folder' }] },
   {
     label: 'Hilfe',
@@ -148,6 +150,10 @@ function useEntries(actions: SettingsActions): Entry[] {
   const vault = useVaultState();
   const [status, setStatus] = useState<StorageStatus | null>(null);
   const [denied, setDenied] = useState(false);
+  const [connectors, setConnectors] = useState<ConnectorEntry[]>([]);
+  useEffect(() => {
+    if (isTauri) void import('@/connectors/settings').then((m) => setConnectors(m.connectorEntries));
+  }, []);
   useEffect(() => {
     void storageStatus().then(setStatus);
   }, []);
@@ -177,6 +183,7 @@ function useEntries(actions: SettingsActions): Entry[] {
   const toggle = (checked: boolean, set: (v: boolean) => void) => <input type="checkbox" role="switch" checked={checked} onChange={(e) => set(e.target.checked)} />;
 
   return [
+    ...connectors.map((c) => ({ ...c, section: 'connectors' as const })),
     {
       section: 'general',
       group: 'Dokument',
