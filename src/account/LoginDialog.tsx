@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { isTauri } from '@/platform';
 import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
 import { api, authClient } from './client';
+import { openKeyDialog } from './keyDialogStore';
 import { closeLogin, loginState, subscribeLogin } from './loginStore';
 
 const PROVIDERS: Record<string, string> = { google: 'Google', apple: 'Apple', github: 'GitHub', microsoft: 'Microsoft' };
@@ -106,6 +107,16 @@ export function LoginDialog() {
                     ))}
                   </>
                 )}
+                <button
+                  type="button"
+                  className="b-btn"
+                  onClick={() => {
+                    closeLogin();
+                    openKeyDialog('pair');
+                  }}
+                >
+                  Mit anderem Gerät anmelden (QR)
+                </button>
               </>
             ) : (
               <>

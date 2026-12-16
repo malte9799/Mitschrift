@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
-import { closeKeyDialog, keyDialogState, subscribeKeyDialog } from './keyDialogStore';
+import { closeKeyDialog, keyDialogState, openKeyDialog, subscribeKeyDialog } from './keyDialogStore';
 import { finishSetup, prepareSetup, regenerateRecoveryKey, unlockWithRecovery, type PendingSetup } from './keyState';
 import { ApiError } from './client';
+import { PairApprove, PairShow } from './PairViews';
 
 /** Dateiname und Inhalt der Sicherung des Wiederherstellungsschlüssels. */
 function downloadRecovery(recovery: string) {
@@ -100,7 +101,16 @@ export function KeyDialog() {
     setBusy(false);
   }
 
-  const title = mode === 'setup' ? 'Verschlüsselung einrichten' : mode === 'regenerate' ? 'Neuer Wiederherstellungsschlüssel' : 'Gerät entsperren';
+  const title =
+    mode === 'setup'
+      ? 'Verschlüsselung einrichten'
+      : mode === 'regenerate'
+      ? 'Neuer Wiederherstellungsschlüssel'
+      : mode === 'pair'
+      ? 'Mit anderem Gerät anmelden'
+      : mode === 'approve'
+      ? 'Neues Gerät koppeln'
+      : 'Gerät entsperren';
 
   return (
     <AnimatePresence>
@@ -145,6 +155,9 @@ export function KeyDialog() {
                 <span className="mb-settings-value">{error || 'Erzeuge Schlüssel …'}</span>
               ))}
 
+            {mode === 'pair' && <PairShow onDone={closeKeyDialog} />}
+            {mode === 'approve' && <PairApprove onDone={closeKeyDialog} />}
+
             {mode === 'unlock' && (
               <form
                 style={{ display: 'grid', gap: 10 }}
@@ -177,6 +190,9 @@ export function KeyDialog() {
                   Entsperren
                 </button>
                 {error && <span role="alert">{error}</span>}
+                <button type="button" className="b-btn" onClick={() => openKeyDialog('pair')}>
+                  Stattdessen mit anderem Gerät koppeln (QR)
+                </button>
               </form>
             )}
 

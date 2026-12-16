@@ -1,5 +1,5 @@
-/** Öffnet den Schlüssel-Dialog von überall (`<AccountHost />` zeigt ihn): Einrichten, Entsperren, neuer Wiederherstellungsschlüssel. */
-export type KeyDialogMode = 'setup' | 'unlock' | 'regenerate';
+/** Öffnet den Schlüssel-Dialog von überall (`<AccountHost />` zeigt ihn): Einrichten, Entsperren, neuer Wiederherstellungsschlüssel, Kopplung (QR zeigen / Gerät freigeben). */
+export type KeyDialogMode = 'setup' | 'unlock' | 'regenerate' | 'pair' | 'approve';
 export interface KeyDialogState {
   mode: KeyDialogMode | null;
   /** Warum der Dialog aufgeht (z. B. „Zum Beitreten …“). */

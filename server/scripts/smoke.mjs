@@ -281,6 +281,47 @@ try {
   }
   check('Alter Wiederherstellungsschlüssel ist ungültig, neuer passt', !oldWorks && K.toBase64Url(await K.unwrapAmk(K.fromBase64Url(after.wrappedAmkRecovery), newRecovery, anna.id)) === K.toBase64Url(anna.amk));
 
+  // ---- QR-Kopplung: neues Gerät (nicht angemeldet) bekommt Sitzung und Konto-Schlüssel von Annas Gerät ----
+  const anon = (method, path, body, extra = {}) =>
+    fetch(BASE + path, { method, headers: { Origin: ORIGIN, 'Content-Type': 'application/json', ...extra }, body: body ? JSON.stringify(body) : undefined });
+  const eph = K.generateKeyPair();
+  const pr = await anon('POST', '/api/pairing', { publicKey: K.toBase64Url(eph.publicKey) });
+  const pair = await pr.json();
+  check('Kopplung anfragen ohne Anmeldung (201)', pr.status === 201 && !!pair.requestId && !!pair.pollSecret && pair.expiresAt > Date.now());
+  const poll = async (secret = pair.pollSecret) => anon('GET', `/api/pairing/${pair.requestId}`, undefined, { 'X-Poll-Secret': secret });
+  check('Kopplung: Stand „pending“', (await (await poll()).json()).status === 'pending');
+  check('Kopplung: falsches pollSecret = unbekannt (404)', (await poll('z'.repeat(43))).status === 404);
+  check('Kopplung ansehen/bestätigen ohne Anmeldung: 401', (await anon('GET', `/api/pairing/${pair.requestId}/info`)).status === 401 && (await anon('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk: 'AAAA' })).status === 401);
+  const info = await (await a.req('GET', `/api/pairing/${pair.requestId}/info`)).json();
+  check('Annas Gerät sieht Einmal-Schlüssel und Geräteangaben', info.publicKey === K.toBase64Url(eph.publicKey) && info.status === 'pending');
+  const aEph = K.generateKeyPair();
+  check('Anna scannt', (await a.req('POST', `/api/pairing/${pair.requestId}/scan`, { approverKey: K.toBase64Url(aEph.publicKey) })).status === 200);
+  const polled = await (await poll()).json();
+  const codeNew = await K.pairingCode(eph.publicKey, K.fromBase64Url(polled.approverKey));
+  const codeApprover = await K.pairingCode(K.fromBase64Url(info.publicKey), aEph.publicKey);
+  check('Abgleichscode ist auf beiden Seiten gleich', polled.status === 'scanned' && codeNew === codeApprover && /^\d{2}$/.test(codeNew));
+  check('Ein anderes Konto kann die Kopplung nicht übernehmen oder bestätigen (409)', (await o.req('POST', `/api/pairing/${pair.requestId}/scan`, { approverKey: K.toBase64Url(aEph.publicKey) })).status === 409 && (await o.req('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk: 'AAAA' })).status === 409);
+  check('Vor der Bestätigung: Abholen nicht möglich (409)', (await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: pair.pollSecret })).status === 409);
+  const sealedAmk = K.toBase64Url(await K.seal(eph.publicKey, anna.amk, `pairing:${pair.requestId}`));
+  check('Anna bestätigt (Konto-Schlüssel für den Einmal-Schlüssel versiegelt)', (await a.req('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk })).status === 200);
+  check('Doppelt bestätigen: 409', (await a.req('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk })).status === 409);
+  check('Neues Gerät sieht „approved“', (await (await poll()).json()).status === 'approved');
+  check('Abholen mit falschem Geheimnis: 404', (await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: 'z'.repeat(43) })).status === 404);
+  const claim = await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: pair.pollSecret });
+  const claimed = await claim.json();
+  const token = claim.headers.get('set-auth-token');
+  const cookie = claim.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  check('Abholen: Sitzung als Cookie und Bearer-Token, Konto-Schlüssel versiegelt', claim.status === 200 && !!token && !!cookie && claimed.userId === anna.id && claimed.sealedAmk === sealedAmk, JSON.stringify(claimed));
+  const opened = await K.openSealed(eph.privateKey, K.fromBase64Url(claimed.sealedAmk), `pairing:${pair.requestId}`);
+  check('Neues Gerät öffnet den Konto-Schlüssel (derselbe wie Annas)', K.toBase64Url(opened) === K.toBase64Url(anna.amk));
+  const viaToken = await (await fetch(`${BASE}/api/auth/get-session`, { headers: { Origin: ORIGIN, Authorization: `Bearer ${token}` } })).json();
+  const viaCookie = await (await fetch(`${BASE}/api/auth/get-session`, { headers: { Origin: ORIGIN, Cookie: cookie } })).json();
+  check('Die neue Sitzung gehört zu Anna (Bearer und Cookie)', viaToken?.user?.id === anna.id && viaCookie?.user?.id === anna.id);
+  check('Abholen ein zweites Mal: abgelehnt', (await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: pair.pollSecret })).status === 409);
+  let limited = 0;
+  for (let i = 0; i < 12; i++) if ((await anon('POST', '/api/pairing', { publicKey: K.toBase64Url(K.generateKeyPair().publicKey) })).status === 429) limited++;
+  check('Kopplungs-Anfragen sind je IP begrenzt (429)', limited > 0);
+
   // Konto löschen: Außenstehende, dann die Besitzerin samt Bereich.
   check('Konto löschen (Außenstehende)', (await o.req('DELETE', '/api/account')).status === 200);
   check('danach: Sitzung ungültig (401)', (await o.req('POST', '/api/spaces')).status === 401);

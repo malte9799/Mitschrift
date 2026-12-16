@@ -120,14 +120,24 @@ export function AccountSettings() {
             </button>
           )}
           {keyState === 'locked' && (
-            <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('unlock')}>
-              Mit Wiederherstellungsschlüssel entsperren
-            </button>
+            <>
+              <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('pair')}>
+                Mit anderem Gerät koppeln
+              </button>
+              <button type="button" className="b-btn" onClick={() => openKeyDialog('unlock')}>
+                Mit Wiederherstellungsschlüssel entsperren
+              </button>
+            </>
           )}
           {keyState === 'ready' && (
-            <button type="button" className="b-btn" onClick={() => openKeyDialog('regenerate')}>
-              Wiederherstellungsschlüssel neu erzeugen
-            </button>
+            <>
+              <button type="button" className="b-btn" onClick={() => openKeyDialog('approve')}>
+                Neues Gerät koppeln
+              </button>
+              <button type="button" className="b-btn" onClick={() => openKeyDialog('regenerate')}>
+                Wiederherstellungsschlüssel neu erzeugen
+              </button>
+            </>
           )}
         </span>
       </div>

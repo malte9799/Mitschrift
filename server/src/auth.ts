@@ -1,7 +1,11 @@
-import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from 'better-auth';
+import { APIError, createAuthEndpoint } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
 import { bearer, emailOTP } from 'better-auth/plugins';
 import type { Env } from './env';
 import { createMailer } from './mail';
+import { claimPairing } from './pairing';
+import { HttpError, d1Db } from './spaces';
 
 export const PROD_ORIGIN = 'https://notes.maltee.dev';
 
@@ -29,6 +33,34 @@ export function enabledProviders(env: Env): string[] {
   if (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) p.push('github');
   if (env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET) p.push('microsoft');
   return p;
+}
+
+/**
+ * Kopplung (QR): Das neue Gerät holt hier – einmal, mit seinem `pollSecret` – die Sitzung des bestätigenden Kontos ab.
+ * Als Plugin, damit Better Auth die Sitzung wie bei jeder Anmeldung ausstellt: Cookie im Web, `set-auth-token` (Bearer) in der App.
+ */
+function devicePairing(env: Env) {
+  return {
+    id: 'device-pairing',
+    endpoints: {
+      claimPairing: createAuthEndpoint('/pairing/claim', { method: 'POST' }, async (ctx) => {
+        const body = (ctx.body ?? {}) as { requestId?: unknown; pollSecret?: unknown };
+        let claim;
+        try {
+          claim = await claimPairing(d1Db(env.DB), String(body.requestId ?? ''), String(body.pollSecret ?? ''));
+        } catch (e) {
+          if (e instanceof HttpError) throw new APIError(e.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST', { message: e.message });
+          throw e;
+        }
+        if (!claim) throw new APIError('CONFLICT', { message: 'Die Kopplung ist noch nicht bestätigt, abgelaufen oder schon abgeholt.' });
+        const user = await ctx.context.internalAdapter.findUserById(claim.userId);
+        if (!user) throw new APIError('NOT_FOUND', { message: 'Das Konto gibt es nicht mehr.' });
+        const session = await ctx.context.internalAdapter.createSession(user.id);
+        await setSessionCookie(ctx, { session, user });
+        return ctx.json({ userId: user.id, sealedAmk: claim.sealedAmk });
+      }),
+    },
+  } satisfies BetterAuthPlugin;
 }
 
 export function authOptions(env: Env, waitUntil?: (p: Promise<unknown>) => void) {
@@ -62,6 +94,7 @@ export function authOptions(env: Env, waitUntil?: (p: Promise<unknown>) => void)
       }),
       // Tauri: Token statt Cookie (`set-auth-token` in der Antwort, danach `Authorization: Bearer`).
       bearer(),
+      devicePairing(env),
     ],
   } satisfies BetterAuthOptions;
 }

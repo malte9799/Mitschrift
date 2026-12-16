@@ -22,6 +22,11 @@ export function getToken(): string | null {
   }
 }
 
+/** Bearer-Token der App ablegen (nach der Kopplung; sonst setzt der Anmelde-Aufruf ihn selbst). */
+export function storeToken(token: string) {
+  if (isTauri) localStorage.setItem(TOKEN_KEY, token);
+}
+
 export function clearToken() {
   try {
     localStorage.removeItem(TOKEN_KEY);

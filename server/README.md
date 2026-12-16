@@ -63,6 +63,7 @@ Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
   `{t:'aware', data}` (Cursor) wird nur weitergereicht. Betrachter dürfen keine `update` senden (`{t:'error'}`).
 - `GET /api/spaces/:id/updates?since=N&limit=…` – Log seitenweise (`{updates, more}`), alle Rollen.
 - `POST /api/spaces/:id/compact` `{docId, upToSeq, data}` (Bearbeiter+) – ersetzt ältere Zeilen eines Dokuments durch einen Schnappschuss.
+- Kopplung (QR): `POST /api/pairing` `{publicKey}` (ohne Anmeldung, je IP begrenzt) → `{requestId, pollSecret, expiresAt}` (2 Min, einmal); `GET /api/pairing/:id` mit Header `X-Poll-Secret` → `{status, approverKey?}`; angemeldet: `GET …/info`, `POST …/scan` `{approverKey}`, `POST …/approve` `{sealedAmk}` (nur das scannende Konto); `POST /api/auth/pairing/claim` `{requestId, pollSecret}` (Better-Auth-Plugin) holt einmalig Sitzung (Cookie bzw. `set-auth-token`) und den versiegelten Konto-Schlüssel ab.
 - `DELETE /api/account` – Konto löschen: Sitzungen, Mitgliedschaften, Einladungen, eigene Bereiche (D1-Zeilen und Daten im Durable Object).
 
 Das Durable Object ist nur über den Worker erreichbar; der Worker setzt die Rolle (`x-space-role`), dem Client wird nie vertraut.

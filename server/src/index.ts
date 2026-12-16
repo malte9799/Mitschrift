@@ -1,5 +1,6 @@
 import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
 import { createAuth, enabledProviders, originAllowed } from './auth';
+import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
 import type { Env } from './env';
 import { SpaceDO } from './space';
 import {
@@ -34,7 +35,7 @@ function corsHeaders(req: Request, env: Env): Record<string, string> {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Poll-Secret',
     'Access-Control-Expose-Headers': 'set-auth-token',
     Vary: 'Origin',
   };
@@ -78,6 +79,17 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return toSpace(env, ws[1], req, t.role);
   }
 
+  // Kopplung (ohne Anmeldung): neue Anfrage (je IP begrenzt) und Stand abfragen. Abholen übernimmt das Plugin `/api/auth/pairing/claim`.
+  if (path === '/api/pairing' && req.method === 'POST') {
+    const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('x-forwarded-for') ?? 'lokal';
+    await rateLimit(db, `pairing:${ip}`, 10, 10 * 60 * 1000);
+    const cf = (req as Request & { cf?: { city?: string; country?: string } }).cf;
+    const place = [cf?.city, cf?.country].filter(Boolean).join(', ');
+    return json(await createPairing(db, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place }), 201);
+  }
+  const pp = /^\/api\/pairing\/([^/]+)$/.exec(path);
+  if (pp && req.method === 'GET') return json(await pollPairing(db, decodeURIComponent(pp[1]), req.headers.get('X-Poll-Secret') ?? ''));
+
   const session = await auth.api.getSession({ headers: req.headers });
   const user = session?.user;
   if (!user) return text('Bitte anmelden.', 401);
@@ -116,6 +128,18 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     // Besitzer-Geräte, die gerade online sind, sehen das neue wartende Mitglied sofort.
     if (r.status === 'pending_key') ctx.waitUntil(env.SPACE.get(env.SPACE.idFromName(r.spaceId)).notify('members'));
     return json(r);
+  }
+
+  // Kopplung (angemeldet): Anfrage ansehen, scannen, bestätigen.
+  const pa = /^\/api\/pairing\/([^/]+)\/(info|scan|approve)$/.exec(path);
+  if (pa) {
+    const pid = decodeURIComponent(pa[1]);
+    if (pa[2] === 'info' && req.method === 'GET') return json(await pairingInfo(db, pid));
+    if (pa[2] === 'scan' && req.method === 'POST') return json(await scanPairing(db, pid, user.id, (await readJson(req)).approverKey));
+    if (pa[2] === 'approve' && req.method === 'POST') {
+      await approvePairing(db, pid, user.id, (await readJson(req)).sealedAmk);
+      return json({ ok: true });
+    }
   }
 
   const mk = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/keys$/.exec(path);

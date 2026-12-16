@@ -84,6 +84,19 @@ neue Geräte brauchen also weder Passwort noch Wiederherstellungsschlüssel.
 4. Der Teil nach `#` geht nie an den Server – der Server sieht `pk` nur, weil das Gerät ihn bei der Anfrage mitschickt;
    der Konto-Schlüssel selbst bleibt für ihn unlesbar.
 
+> **Umsetzung QR-Kopplung (Phase 2):** Code `src/account/pairing.ts`, `PairViews.tsx`, Seite `/koppeln` (`src/app/PairPage.tsx`),
+> Server `server/src/pairing.ts` + Plugin in `auth.ts`, Migration `0004_pairing.sql`.
+> Ablauf wie oben, mit diesen Festlegungen: Das neue Gerät fragt ohne Anmeldung per `POST /api/pairing` an (je IP 10 Anfragen in
+> 10 Minuten) und bekommt `requestId` und `pollSecret` (nur der Hash liegt auf dem Server); gültig 2 Minuten, einmal nutzbar. Das
+> scannende Gerät ruft `info`, vergleicht den Einmal-Schlüssel des Servers mit dem aus dem QR-Code (Abbruch bei Abweichung) und meldet
+> sich mit einem eigenen Einmal-Schlüssel (`scan`). Der **Abgleichscode** (2 Ziffern) ist ein Hash über beide Einmal-Schlüssel und steht auf beiden
+> Bildschirmen. Mit „Bestätigen“ (`approve`, nur das Konto, das gescannt hat) wird der Konto-Schlüssel für den Einmal-Schlüssel des neuen
+> Geräts versiegelt (AAD `pairing:<requestId>`). Das neue Gerät fragt per `GET /api/pairing/:id` (Header `X-Poll-Secret`) den Stand ab und holt
+> bei „approved“ mit `POST /api/auth/pairing/claim` einmalig Sitzung und versiegelten Schlüssel. **Abweichung:** Die Sitzung kommt nicht aus dem
+> GET, sondern aus dem Better-Auth-Plugin `device-pairing` (so setzt Better Auth Cookie bzw. `set-auth-token` wie bei jeder Anmeldung). Funktioniert für
+> „gar nicht angemeldet“ und „angemeldet, aber gesperrt“. Der Scanner nutzt `BarcodeDetector`, sonst bleibt das Einfügen des Links; die Kamera-App
+> kann `/koppeln#r=…&pk=…` direkt öffnen.
+
 ## 2. Verschlüsselung (E2E)
 
 Kernfrage bei E2E + SSO/Magic Link: Es gibt kein Passwort, aus dem sich ein Schlüssel ableiten lässt. Lösung wie
