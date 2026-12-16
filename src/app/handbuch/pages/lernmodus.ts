@@ -36,7 +36,7 @@ const page: HandbuchPage = {
       p('Alle anderen Blöcke – Diagramme, Plotter, Tabellen, Bilder – bleiben bedienbar: Du kannst im Plotter weiter an Reglern ziehen, Galerien durchblättern und Bilder in der Großansicht öffnen.'),
 
       h2('Probier es hier aus'),
-      p('Dieses Handbuch zeigt alles wie im Lernmodus. Fülle die Lücken aus und drücke ', kbd('↵'), ':'),
+      p('Schalte oben auf „Lernen“, fülle die Lücken aus und drücke ', kbd('↵'), ':'),
       p('Das Herz pumpt sauerstoffreiches Blut über die ', cloze('Aorta'), ' in den Körper. Sauerstoffarmes Blut gelangt über die ', cloze('Hohlvene'), ' zurück in den ', cloze('rechten'), ' Vorhof.'),
       toggle('Welche Herzkammer hat die dickere Wand – und warum?', p('Die linke. Sie muss das Blut durch den ganzen Körperkreislauf pumpen und dabei einen viel höheren Druck aufbauen als die rechte Kammer, die nur den Lungenkreislauf versorgt.')),
 

@@ -28,8 +28,9 @@
 
 /* Seite: ein Blatt auf getöntem Grund */
 .handbuch-main{flex:1;min-width:0;height:max-content;min-height:100%;background:linear-gradient(180deg,color-mix(in srgb,var(--tag-blue) 22%,var(--paper-2)),var(--paper-2) 640px)}
-.handbuch-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:52px;padding:0 24px}
-.handbuch-bar .note-crumbs{flex:1;min-width:0;margin:0}
+.handbuch-bar{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;height:52px;padding:0 24px;background:color-mix(in srgb,var(--paper-2) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px)}
+.handbuch-bar .note-crumbs{min-width:0;margin:0;overflow:hidden;white-space:nowrap}
+.handbuch-bar-left{display:flex;align-items:center;gap:8px;min-width:0}
 .handbuch-page{max-width:calc(var(--page-w) + 88px);margin:0 auto;padding:0 20px 20vh}
 .handbuch-sheet{padding:20px 40px 36px;border-radius:18px;background:var(--paper);box-shadow:var(--shadow-lg);border:1px solid var(--line)}
 .handbuch-hero{margin:0 -20px 24px;height:210px;border-radius:12px;background:var(--tone-bg);overflow:hidden}
@@ -44,14 +45,6 @@
   .handbuch-sheet{padding:12px 16px 28px}
   .handbuch-hero{margin:0 -4px 18px;height:160px}
 }
-
-/* Der Text steht in einem gesperrten Korrektur-Bereich – er soll aber wie normaler Text aussehen. */
-.handbuch-content .c-editor-body .tiptap{color:var(--ink);font-size:16px}
-.handbuch-content .revision{margin:0;border:0;background:none;overflow:visible}
-.handbuch-content .revision-content{padding:0}
-.handbuch-content .revision.is-lock::before,.handbuch-content .revision-lock{display:none}
-.handbuch-content .c-editor-body .tiptap .revision-body h2{margin-top:1.7em;margin-bottom:.15em}
-.handbuch-content .c-editor-body .tiptap .revision-body > div > h2:first-child{margin-top:0}
 
 /* Themenkarten */
 .handbuch-content .hb-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:.7em;user-select:none}
@@ -122,6 +115,3 @@
 .handbuch-pager-link.is-next{text-align:right;grid-column:2}
 @media (max-width:640px){.handbuch-pager{grid-template-columns:1fr}.handbuch-pager-link.is-next{grid-column:1}}
 @media print{.handbuch-main{background:none}.handbuch-sheet{box-shadow:none;border:0}}
-
-/* Kein Einblenden: die Seite steht sofort. */
-.handbuch-content .c-editor-body .tiptap > *{animation:none}
