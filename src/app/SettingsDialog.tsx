@@ -12,6 +12,7 @@ import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
 import { AccountSettings } from '@/account';
+import { betaEnabled } from '@/sync/beta';
 import { SyncSettings } from './SyncSettings';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
@@ -424,8 +425,8 @@ function useEntries(actions: SettingsActions): Entry[] {
         </span>
       ),
     },
-    {
-      section: 'account',
+    ...(!betaEnabled() ? [] : [{
+      section: 'account' as const,
       group: 'Konto',
       title: 'Konto',
       hint: 'Anmeldung per E-Mail-Code oder Google, Apple, GitHub, Microsoft. Nötig für Sync und gemeinsame Bereiche; lokal arbeitest du auch ohne Konto.',
@@ -433,13 +434,13 @@ function useEntries(actions: SettingsActions): Entry[] {
       control: <AccountSettings />,
     },
     {
-      section: 'storage',
+      section: 'storage' as const,
       group: 'Sync (Prototyp)',
       title: 'Sync (Prototyp)',
       hint: 'Notizen Ende-zu-Ende-verschlüsselt zwischen Geräten abgleichen. Die Schlüssel liegen nur verpackt auf dem Server, er sieht keine Inhalte. Zum Erstellen und Beitreten brauchst du ein Konto mit eingerichteter Verschlüsselung.',
       keywords: 'sync synchronisieren geräte teilen zusammenarbeiten cloud',
       control: <SyncSettings />,
-    },
+    }]),
     // In der App liegt der eingebaute Speicher im App-Ordner – dort löscht niemand bei Platzmangel.
     ...(status && !isTauri
       ? [
@@ -618,7 +619,7 @@ function SettingsPanel({ panelRef, onClose, actions }: { panelRef: RefObject<HTM
             <Icon name="search" />
             <input ref={searchRef} type="search" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Einstellungen durchsuchen" />
           </label>
-          {NAV.map((g) => (
+          {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
             <div key={g.label} className="mb-settings-navgroup">
               <span className="mb-settings-navlabel">{g.label}</span>
               {g.items.map((s) => (

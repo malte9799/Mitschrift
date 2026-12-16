@@ -6,6 +6,7 @@ import { ApiError, api, authHeaders } from '@/account/client';
 import { getKeyState, refreshKeyState } from '@/account/keyState';
 import { currentUser } from '@/account/useSession';
 import { isTauri } from '@/platform';
+import { betaEnabled } from './beta';
 import { createApplier, createHooks } from './bridge';
 import { KeyRing } from './crypto';
 import { SyncDb } from './db';
@@ -63,7 +64,7 @@ export function getEngine() {
 
 /** Sync ist für dieses Gerät eingerichtet und läuft (nur im Browser-/App-Speicher). */
 export function syncConfigured() {
-  return !!getSyncConfig() && getVaultState().kind === 'browser';
+  return betaEnabled() && !!getSyncConfig() && getVaultState().kind === 'browser';
 }
 
 /**
@@ -86,6 +87,7 @@ export const getMyRole = () => myRole;
 
 /** Beim Start aufrufen, nachdem der Speicherort feststeht. Ohne Anmeldung/Entsperren bleibt der Sync aus; erneut aufrufen, wenn sich das ändert. */
 export function startSync(): Promise<void> {
+  if (!betaEnabled()) return Promise.resolve();
   starting ??= doStart().catch((err) => {
     starting = null;
     console.error('Mitschrift Sync:', err);

@@ -12,6 +12,7 @@ import {
   wrapAmk,
   wrapPrivateKey,
 } from '@/sync/keys';
+import { betaEnabled } from '@/sync/beta';
 import { ApiError, api } from './client';
 import { forgetUser, getLastUser, loadAmk, saveAmk, setLastUser } from './keystore';
 import { currentUser } from './useSession';
@@ -63,6 +64,7 @@ let refreshing: Promise<KeyState> | null = null;
 
 /** Zustand neu bestimmen (nach Anmeldung, Abmeldung, Entsperren). Offline zählt das zuletzt bekannte Konto. */
 export function refreshKeyState(): Promise<KeyState> {
+  if (!betaEnabled()) return Promise.resolve('signed-out');
   refreshing ??= doRefresh().finally(() => (refreshing = null));
   return refreshing;
 }

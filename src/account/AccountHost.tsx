@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { alertDialog } from '@/ui/Dialog';
+import { betaEnabled } from '@/sync/beta';
 import { completePendingJoin, getEngine, getPendingJoin, startSync } from '@/sync';
 import { KeyDialog } from './KeyDialog';
 import { LoginDialog } from './LoginDialog';
@@ -13,6 +14,10 @@ import { useSession } from './useSession';
  * (2) sobald entsperrt: einen wartenden Beitritt fortsetzen, einen abgelehnten Sync neu verbinden, Sync starten.
  */
 export function AccountHost() {
+  return betaEnabled() ? <AccountHostInner /> : null;
+}
+
+function AccountHostInner() {
   const { user } = useSession();
   const userId = user?.id;
   const keyState = useKeyState();

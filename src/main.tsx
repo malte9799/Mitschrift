@@ -22,6 +22,7 @@ import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
 import { TrashPage } from './app/TrashPage';
+import { betaEnabled, initBeta } from './sync/beta';
 import { PairPage } from './app/PairPage';
 import { FilesPage } from './app/FilesPage';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
@@ -41,6 +42,8 @@ import './styles/menubar.css';
 import './styles/tools.css';
 import './styles/images.css';
 
+// Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
+initBeta();
 void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
@@ -70,7 +73,7 @@ const router = createBrowserRouter(
             { path: '/lernen', element: <LearnPage /> },
             { path: '/dateien', element: <FilesPage /> },
             { path: '/papierkorb', element: <TrashPage /> },
-            { path: '/koppeln', element: <PairPage /> },
+            ...(betaEnabled() ? [{ path: '/koppeln', element: <PairPage /> }] : []),
             { path: '*', element: <ErrorPage /> },
           ],
         },
@@ -97,7 +100,7 @@ function offerJoinFromHash(kind: string) {
   const c = location.hash.startsWith('#sync=') ? parseLink(location.hash) : null;
   if (!c) return;
   history.replaceState(null, '', location.pathname + location.search);
-  if (kind !== 'browser' || getSyncConfig()?.spaceId === c.spaceId) return;
+  if (!betaEnabled() || kind !== 'browser' || getSyncConfig()?.spaceId === c.spaceId) return;
   if (confirm('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.')) {
     setPendingJoin(c);
     void currentUser().then((u) => u || openLogin('Melde dich an, um dem Bereich beizutreten.'), () => openLogin('Melde dich an, um dem Bereich beizutreten.'));

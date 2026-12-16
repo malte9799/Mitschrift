@@ -10,14 +10,14 @@ import { HttpError, d1Db } from './spaces';
 export const PROD_ORIGIN = 'https://notes.maltee.dev';
 
 /** Seiten, die die API mit Anmeldung aufrufen dürfen (CSRF-Prüfung von Better Auth und CORS nutzen dieselbe Liste). */
-export function trustedOrigins(env: Pick<Env, 'ALLOW_LOCAL_ORIGINS'>): string[] {
-  const list = [PROD_ORIGIN, 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
+export function trustedOrigins(env: Pick<Env, 'ALLOW_LOCAL_ORIGINS' | 'BETTER_AUTH_URL'>): string[] {
+  const list = [PROD_ORIGIN, ...(env.BETTER_AUTH_URL && /^https:\/\//.test(env.BETTER_AUTH_URL) ? [new URL(env.BETTER_AUTH_URL).origin] : []), 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
   // `*.localhost` (z. B. geraet2.localhost): eigener Ursprung mit eigenem Speicher – so lassen sich lokal zwei Geräte simulieren.
   if (env.ALLOW_LOCAL_ORIGINS === '1') list.push('http://localhost:*', 'http://127.0.0.1:*', 'http://*.localhost:*');
   return list;
 }
 
-export function originAllowed(origin: string, env: Pick<Env, 'ALLOW_LOCAL_ORIGINS'>): boolean {
+export function originAllowed(origin: string, env: Pick<Env, 'ALLOW_LOCAL_ORIGINS' | 'BETTER_AUTH_URL'>): boolean {
   return trustedOrigins(env).some((o) => {
     if (!o.includes('*')) return o === origin;
     const pattern = o.replace(/[.]/g, '\\.').replace(':*', ':\\d+').replace('//*\\.', '//[a-z0-9-]+\\.');

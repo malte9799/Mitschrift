@@ -2,6 +2,7 @@ import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } fro
 import { createAuth, enabledProviders, originAllowed } from './auth';
 import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
 import type { Env } from './env';
+import { isOtpSendRequest, limitOtpRequest } from './otpLimit';
 import { SpaceDO } from './space';
 import {
   HttpError,
@@ -26,6 +27,9 @@ import {
 } from './spaces';
 
 export { SpaceDO };
+
+/** Alle Durable Objects der Bereiche liegen in der EU (Datenresidenz); die Jurisdiktion steckt in der ID. */
+export const spaceStub = (env: Pick<Env, 'SPACE'>, spaceId: string) => env.SPACE.get(env.SPACE.jurisdiction('eu').idFromName(spaceId));
 
 const SPACE_ID = /^[A-Za-z0-9_-]{22,64}$/;
 
@@ -70,7 +74,14 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (path === '/api/auth-config' && req.method === 'GET') return json({ emailOtp: true, providers: enabledProviders(env) });
 
   const auth = createAuth(env, (p) => ctx.waitUntil(p));
-  if (path.startsWith('/api/auth/')) return auth.handler(req);
+  if (path.startsWith('/api/auth/')) {
+    if (isOtpSendRequest(req)) {
+      const body = (await readJson(req.clone())) as { email?: unknown };
+      const ip = req.headers.get('cf-connecting-ip') ?? 'lokal';
+      await limitOtpRequest(db, typeof body.email === 'string' ? body.email : '', ip);
+    }
+    return auth.handler(req);
+  }
 
   // WebSocket: Anmeldung über Einmal-Ticket (Browser können keine Header setzen).
   const ws = /^\/api\/spaces\/([^/]+)\/ws$/.exec(path);
@@ -98,7 +109,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
 
   if (path === '/api/account' && req.method === 'DELETE') {
     // Daten der eigenen Bereiche zuerst aus den Durable Objects entfernen, dann die Zeilen in D1.
-    for (const id of await ownedSpaceIds(db, user.id)) await env.SPACE.get(env.SPACE.idFromName(id)).wipe();
+    for (const id of await ownedSpaceIds(db, user.id)) await spaceStub(env, id).wipe();
     await deleteAccountData(db, user.id, user.email);
     return json({ ok: true });
   }
@@ -128,7 +139,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     const body = await readJson(req);
     const r = await acceptInvite(db, user.id, String(body.token ?? ''), body.proof);
     // Besitzer-Geräte, die gerade online sind, sehen das neue wartende Mitglied sofort.
-    if (r.status === 'pending_key') ctx.waitUntil(env.SPACE.get(env.SPACE.idFromName(r.spaceId)).notify('members'));
+    if (r.status === 'pending_key') ctx.waitUntil(spaceStub(env, r.spaceId).notify('members'));
     return json(r);
   }
 
@@ -150,7 +161,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     const target = decodeURIComponent(rm[2]);
     const r = await removeMember(db, rm[1], user.id, target);
     // Offene Verbindungen des Entfernten sofort schließen; die übrigen Geräte erfahren von der Änderung.
-    const stub = env.SPACE.get(env.SPACE.idFromName(rm[1]));
+    const stub = spaceStub(env, rm[1]);
     await stub.kick(target);
     ctx.waitUntil(stub.notify('members'));
     return json(r);
@@ -181,7 +192,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     const body = await readJson(req);
     const r = await rotateSpaceKey(db, spaceId, user.id, body.version, body.keys);
     // Alle Geräte holen sich die neue Version.
-    ctx.waitUntil(env.SPACE.get(env.SPACE.idFromName(spaceId)).notify('keys'));
+    ctx.waitUntil(spaceStub(env, spaceId).notify('keys'));
     return json(r);
   }
   if (action === 'keys' && req.method === 'GET') return json(await getMemberKeys(db, spaceId, user.id));
@@ -202,7 +213,7 @@ function toSpace(env: Env, spaceId: string, req: Request, role: string, userId =
   fwd.headers.delete('Authorization');
   fwd.headers.set('x-space-role', role);
   fwd.headers.set('x-space-user', userId);
-  return env.SPACE.get(env.SPACE.idFromName(spaceId)).fetch(fwd);
+  return spaceStub(env, spaceId).fetch(fwd);
 }
 
 export default {
@@ -213,7 +224,7 @@ export default {
     try {
       return withCors(await handle(req, env, ctx, cors), cors);
     } catch (e) {
-      if (e instanceof HttpError) return withCors(json({ error: e.message }, e.status), cors);
+      if (e instanceof HttpError) return withCors(json({ error: e.message, message: e.message }, e.status), cors);
       console.error(e);
       return withCors(json({ error: 'Serverfehler' }, 500), cors);
     }
