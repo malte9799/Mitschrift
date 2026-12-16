@@ -1,0 +1,23 @@
+{
+  "name": "mitschrift-sync-server",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "smoke": "node scripts/smoke.mjs",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260101.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.6.3",
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.30"
+  }
+}

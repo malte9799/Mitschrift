@@ -1,0 +1,83 @@
+# Mitschrift Sync – Server (Prototyp)
+
+Cloudflare Worker + Durable Object (SQLite). Der Server speichert nur **verschlüsselte** Updates und reicht sie live
+weiter. Konzept: `docs/sync-konzept.md`.
+
+## Einrichten (lokal)
+
+```sh
+pnpm install
+cp server/.dev.vars.example server/.dev.vars          # BETTER_AUTH_SECRET setzen (mind. 32 zufällige Zeichen)
+pnpm --filter mitschrift-sync-server db:migrate:local   # legt die lokale D1 an (Konten, Bereiche, Mitglieder)
+pnpm --filter mitschrift-sync-server dev                # Worker auf http://localhost:8787
+pnpm dev                                                # App auf http://localhost:5190, /api geht zum Worker
+```
+
+Anmelden: Einstellungen → Konto → „Anmelden“. Ohne `RESEND_API_KEY` steht der 6-stellige Code im Log von
+`wrangler dev` (`Anmeldecode für …`). Soziale Anmeldung erscheint nur für Anbieter, deren `*_CLIENT_ID`/`*_CLIENT_SECRET`
+in `.dev.vars` stehen; in der Entwicklung `BETTER_AUTH_URL=http://localhost:5190` setzen, damit OAuth-Rückläufe über den
+Vite-Proxy laufen.
+
+Zwei Fenster ausprobieren:
+
+1. Fenster 1: anmelden, Verschlüsselung einrichten (Wiederherstellungsschlüssel sichern), Einstellungen → Speicher → „Sync (Prototyp)“ → „Bereich erstellen“, dann „Einladungslink erstellen“.
+2. Fenster 2 (anderes Browserprofil bzw. privates Fenster, damit es eigene Daten hat, und anderes Konto): Link öffnen,
+   anmelden, Verschlüsselung einrichten, Beitritt bestätigen – oder den Link in den Einstellungen einfügen. Fenster 1 gibt den Schlüssel
+   automatisch frei, sobald es online ist („Warte auf Freigabe …“ in Fenster 2).
+3. Eine Notiz öffnen: Text und Cursor erscheinen live im anderen Fenster.
+
+Prototyp-Bereiche ohne Eintrag in D1 (vor den Konten angelegt) funktionieren nicht mehr und müssen neu erstellt werden. Bereiche aus Phase 1 (Geheimnis noch im lokalen Speicher) werden beim ersten Start migriert.
+
+## Einrichten (Produktion)
+
+```sh
+pnpm --filter mitschrift-sync-server exec wrangler d1 create mitschrift-sync   # ID in wrangler.toml (database_id) eintragen
+pnpm --filter mitschrift-sync-server db:migrate:remote
+cd server && pnpm exec wrangler secret put BETTER_AUTH_SECRET   # ebenso RESEND_API_KEY, MAIL_FROM und die Anbieter-Secrets
+pnpm --filter mitschrift-sync-server deploy
+```
+
+In `wrangler.toml` die Route `notes.maltee.dev/api/*` eintragen (Zone `maltee.dev`, DNS-Eintrag proxied). Alles außer
+`/api/*` geht weiter an GitHub Pages. Für Resend die Absender-Domain verifizieren. `ALLOW_LOCAL_ORIGINS` nicht setzen.
+Neue Migrationen: Dateien in `migrations/` ablegen und `db:migrate:remote` erneut ausführen.
+
+## Schnittstelle
+
+Anmeldung: Better Auth unter `/api/auth/*` (E-Mail-Code, Google/Apple/GitHub/Microsoft, Bearer-Token für Tauri),
+`GET /api/auth-config` meldet die aktivierten Anbieter. Web nutzt das Cookie, die App `Authorization: Bearer …`.
+
+Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
+
+- `GET /api/spaces` – eigene Bereiche (`id`, `role`, `status`), damit ein weiteres Gerät sie verbinden kann.
+- `POST /api/spaces` `{id?, wrappedKey?}` – neuen Bereich anlegen (Aufrufer wird Besitzer; `canCreateSpace` später mit Abo-Prüfung). Das Gerät wählt die ID und legt das für sich versiegelte Bereichs-Geheimnis Version 1 gleich mit ab.
+- `GET /api/spaces/:id/me` – eigene Rolle und Status (`active|pending_key`), auch für Mitglieder, die auf ihren Schlüssel warten.
+- `POST /api/spaces/:id/invites` `{role, encSecret, keyVersion}` (Besitzer) – Einladung, einmalig, 7 Tage; gespeichert werden nur der Token-Hash und das mit dem Bereichs-Schlüssel verschlüsselte Einladungs-Geheimnis.
+- `POST /api/invites/accept` `{token, proof}` – Einladung einlösen (`proof` = HMAC(Einladungs-Geheimnis, öffentlicher Schlüssel)). Das Mitglied ist `pending_key` und hat keinen Zugriff, bis ein Besitzer-Gerät freigibt; Besitzer-Geräte bekommen `{t:'notice', kind:'members'}` über den WebSocket. Braucht eingerichtete Konto-Schlüssel (409).
+- `GET /api/spaces/:id/members` – Mitglieder mit Status, öffentlichem Schlüssel, Nachweis und verschlüsseltem Einladungs-Geheimnis (zum Prüfen durch ein Besitzer-Gerät).
+- `POST /api/spaces/:id/members/:userId/keys` `{keys: [{version, wrapped}]}` (Besitzer) – wartendes Mitglied freigeben: alle Versionen des Bereichs-Geheimnisses, versiegelt für dessen öffentlichen Schlüssel.
+- `DELETE /api/spaces/:id/members/:userId` (Besitzer) – Mitglied entfernen: löscht Mitgliedschaft, Schlüssel und Tickets, schließt dessen WebSockets (4403), merkt eine Rotation vor.
+- `POST /api/spaces/:id/rotate` `{version, keys: [{userId, wrapped}]}` (Besitzer) – neue Schlüssel-Version n+1 für alle aktiven Mitglieder; alle Geräte erhalten `{t:'notice', kind:'keys'}`.
+- `GET /api/spaces/:id/keys` – eigene versiegelte Schlüssel (alle Versionen) und aktuelle Version. `PUT /api/spaces/:id/keys/me` `{version, wrapped}` – Altbestand: eigenes Geheimnis einmalig ablegen.
+- `GET|PUT /api/account/keys` – Konto-Schlüssel abrufen/einmalig einrichten (`publicKey`, `encPrivateKey`, `wrappedAmkRecovery`, alles base64url); `PUT /api/account/keys/recovery` `{wrappedAmkRecovery}` – neuen Wiederherstellungsschlüssel (AMK neu verpackt). `GET /api/users/:id/public-key` – öffentlicher Schlüssel eines Mitglieds eines gemeinsamen Bereichs.
+- `POST /api/spaces/:id/ticket` – Einmal-Ticket (60 s) für den WebSocket.
+- `GET /api/spaces/:id/ws?ticket=…` – WebSocket (Hibernation API). Nachrichten sind JSON:
+  `{t:'update', id, docId, data}` → `{t:'ack', id, seq}`; andere Clients bekommen `{t:'update', seq, docId, data}`.
+  `{t:'aware', data}` (Cursor) wird nur weitergereicht. Betrachter dürfen keine `update` senden (`{t:'error'}`).
+- `GET /api/spaces/:id/updates?since=N&limit=…` – Log seitenweise (`{updates, more}`), alle Rollen.
+- `POST /api/spaces/:id/compact` `{docId, upToSeq, data}` (Bearbeiter+) – ersetzt ältere Zeilen eines Dokuments durch einen Schnappschuss.
+- Kopplung (QR): `POST /api/pairing` `{publicKey}` (ohne Anmeldung, je IP begrenzt) → `{requestId, pollSecret, expiresAt}` (2 Min, einmal); `GET /api/pairing/:id` mit Header `X-Poll-Secret` → `{status, approverKey?}`; angemeldet: `GET …/info`, `POST …/scan` `{approverKey}`, `POST …/approve` `{sealedAmk}` (nur das scannende Konto); `POST /api/auth/pairing/claim` `{requestId, pollSecret}` (Better-Auth-Plugin) holt einmalig Sitzung (Cookie bzw. `set-auth-token`) und den versiegelten Konto-Schlüssel ab.
+- `DELETE /api/account` – Konto löschen: Sitzungen, Mitgliedschaften, Einladungen, eigene Bereiche (D1-Zeilen und Daten im Durable Object).
+
+Das Durable Object ist nur über den Worker erreichbar; der Worker setzt die Rolle (`x-space-role`), dem Client wird nie vertraut.
+`data` ist Base64 von AES-GCM-Chiffretext (2 Byte Schlüssel-Version vorn); `docId` ein HMAC, keine Notiz-ID. Der Server sieht Bereichs-Schlüssel, Konto-Schlüssel und Einladungs-Geheimnisse nur verpackt bzw. verschlüsselt (Sealed Box für öffentliche Schlüssel, siehe `docs/sync-konzept.md`); der Einladungslink (`#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>`) enthält keinen Bereichs-Schlüssel. Limits siehe `src/store.ts`.
+
+## Tests
+
+```sh
+pnpm test                                   # im Projektstamm: Krypto/Schlüssel, Speicher/Protokoll, Rollen/Einladungen/Schlüssel/Tickets (SQLite), Sync-Engine
+pnpm --filter mitschrift-sync-server smoke  # Rauchtest gegen echtes `wrangler dev` (Port 8788, eigene lokale D1, räumt auf)
+```
+
+## Deploy
+
+`pnpm --filter mitschrift-sync-server deploy` veröffentlicht den Worker (siehe oben).

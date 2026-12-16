@@ -1,0 +1,399 @@
+// Rauchtest gegen ein echtes `wrangler dev` mit lokaler D1 (Port 8788, eigener Speicherordner):
+//   pnpm --filter mitschrift-sync-server smoke
+// Startet und beendet den Worker selbst (nur die eigenen Prozesse, samt workerd).
+import { spawn, spawnSync } from 'node:child_process';
+import { build } from 'esbuild';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const PORT = 8788;
+const BASE = `http://localhost:${PORT}`;
+const ORIGIN = 'http://localhost:5190';
+const state = mkdtempSync(join(tmpdir(), 'mitschrift-smoke-'));
+const root = new URL('..', import.meta.url).pathname;
+
+// Echten Client-Code (Schlüssel, Verpacken, Nachrichten) in einem Stück bündeln, damit der Rauchtest ihn gegen den Server benutzt.
+const repo = new URL('../..', import.meta.url).pathname;
+await build({
+  stdin: { contents: "export * from './src/sync/keys.ts'; export * from './src/sync/crypto.ts';", resolveDir: repo, loader: 'ts' },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  outfile: join(state, 'client.mjs'),
+  logLevel: 'silent',
+});
+const K = await import(join(state, 'client.mjs'));
+const enc = (s) => new TextEncoder().encode(s);
+const dec = (b) => new TextDecoder().decode(b);
+
+const mig = spawnSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state], { cwd: root, encoding: 'utf8' });
+if (mig.status !== 0) {
+  console.error(mig.stdout, mig.stderr);
+  process.exit(1);
+}
+
+let log = '';
+const wr = spawn(
+  'pnpm',
+  ['exec', 'wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--var', 'BETTER_AUTH_SECRET:smoke-test-secret-smoke-test-secret-123', '--var', 'ALLOW_LOCAL_ORIGINS:1'],
+  { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+);
+wr.stdout.on('data', (d) => (log += d));
+wr.stderr.on('data', (d) => (log += d));
+
+function stop() {
+  // Eigene Prozessgruppe (pnpm → wrangler → workerd) beenden.
+  try {
+    process.kill(-wr.pid, 'SIGTERM');
+  } catch {
+    /* schon beendet */
+  }
+  rmSync(state, { recursive: true, force: true });
+}
+
+let failed = 0;
+function check(name, ok, extra = '') {
+  console.log(`${ok ? 'OK  ' : 'FEHLER'} ${name}${ok ? '' : ` ${extra}`}`);
+  if (!ok) failed++;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Ein „Gerät“: entweder mit Cookie (Web) oder Bearer-Token (Tauri). */
+function client(mode) {
+  const c = { cookie: '', token: '' };
+  c.headers = () => ({ Origin: ORIGIN, 'Content-Type': 'application/json', ...(mode === 'cookie' ? { Cookie: c.cookie } : c.token ? { Authorization: `Bearer ${c.token}` } : {}) });
+  c.req = (method, path, body) => fetch(BASE + path, { method, headers: c.headers(), body: body ? JSON.stringify(body) : undefined });
+  c.login = async (email) => {
+    const before = log.length;
+    let r = await fetch(`${BASE}/api/auth/email-otp/send-verification-otp`, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, type: 'sign-in' }) });
+    if (!r.ok) throw new Error(`send otp ${r.status} ${await r.text()}`);
+    let otp;
+    for (let i = 0; i < 50 && !otp; i++) {
+      otp = new RegExp(`Anmeldecode für ${email.replace('.', '\\.')}: (\\d{6})`).exec(log.slice(before))?.[1];
+      if (!otp) await sleep(100);
+    }
+    if (!otp) throw new Error('Code nicht im Log gefunden');
+    r = await fetch(`${BASE}/api/auth/sign-in/email-otp`, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, otp }) });
+    if (!r.ok) throw new Error(`sign in ${r.status} ${await r.text()}`);
+    c.cookie = r.headers.getSetCookie().map((s) => s.split(';')[0]).join('; ');
+    c.token = r.headers.get('set-auth-token') ?? '';
+    return r;
+  };
+  return c;
+}
+
+/** WebSocket mit Ticket; sammelt Nachrichten. */
+async function openWs(c, spaceId) {
+  const t = await c.req('POST', `/api/spaces/${spaceId}/ticket`);
+  if (!t.ok) return { status: t.status };
+  const { ticket } = await t.json();
+  return { ticket, ...(await connectWs(spaceId, ticket)) };
+}
+function connectWs(spaceId, ticket) {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`ws://localhost:${PORT}/api/spaces/${spaceId}/ws?ticket=${encodeURIComponent(ticket)}`);
+    const msgs = [];
+    const state = { closeCode: null };
+    ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
+    ws.onclose = (e) => (state.closeCode = e.code);
+    ws.onopen = () => resolve({ ws, msgs, state, status: 101 });
+    ws.onerror = () => resolve({ status: 0 });
+  });
+}
+
+try {
+  for (let i = 0; i < 150 && !log.includes('Ready on'); i++) await sleep(200);
+  if (!log.includes('Ready on')) throw new Error('wrangler dev startet nicht:\n' + log);
+
+  const cfg = await (await fetch(`${BASE}/api/auth-config`)).json();
+  check('auth-config: E-Mail-Code an, keine Anbieter ohne Secrets', cfg.emailOtp === true && cfg.providers.length === 0, JSON.stringify(cfg));
+
+  const a = client('cookie'); // Besitzer (Web, Cookie)
+  const b = client('bearer'); // Bearbeiter (Tauri, Token)
+  const d = client('bearer'); // Betrachter
+  const o = client('bearer'); // Außenstehende
+  await a.login('anna@example.com');
+  await b.login('ben@example.com');
+  await d.login('dora@example.com');
+  await o.login('otto@example.com');
+  check('Anmeldung per E-Mail-Code (Cookie und Bearer)', !!a.cookie && !!b.token);
+  const me = await (await a.req('GET', '/api/auth/get-session')).json();
+  check('Sitzung per Cookie lesbar', me?.user?.email === 'anna@example.com');
+  const meB = await (await b.req('GET', '/api/auth/get-session')).json();
+  check('Sitzung per Bearer lesbar', meB?.user?.email === 'ben@example.com');
+  check('ohne Anmeldung: 401', (await fetch(`${BASE}/api/spaces`, { method: 'POST', headers: { Origin: ORIGIN } })).status === 401);
+
+  // ---- Phase 2: Konto-Schlüssel einrichten (Gerät erzeugt alles, der Server speichert nur Verpacktes) ----
+  const users = {};
+  for (const [name, cl] of [['anna', a], ['ben', b], ['dora', d], ['otto', o]]) {
+    const me = await (await cl.req('GET', '/api/auth/get-session')).json();
+    const amk = K.generateAmk();
+    const kp = K.generateKeyPair();
+    const recovery = K.generateRecoveryKey();
+    const body = {
+      publicKey: K.toBase64Url(kp.publicKey),
+      encPrivateKey: K.toBase64Url(await K.wrapPrivateKey(amk, kp.privateKey, me.user.id)),
+      wrappedAmkRecovery: K.toBase64Url(await K.wrapAmk(amk, recovery, me.user.id)),
+    };
+    const r = await cl.req('PUT', '/api/account/keys', body);
+    users[name] = { cl, id: me.user.id, kp, amk, recovery, body, ring: null };
+    if (name === 'anna') check('Konto-Schlüssel einrichten (201)', r.status === 201);
+  }
+  const anna = users.anna;
+  check('Konto-Schlüssel ein zweites Mal einrichten: 409', (await anna.cl.req('PUT', '/api/account/keys', anna.body)).status === 409);
+  const got = await (await anna.cl.req('GET', '/api/account/keys')).json();
+  check('Konto-Schlüssel abrufen: privater Schlüssel nur mit Konto-Schlüssel lesbar, AMK nur mit Wiederherstellungsschlüssel', K.toBase64Url(await K.unwrapPrivateKey(anna.amk, K.fromBase64Url(got.encPrivateKey), anna.id)) === K.toBase64Url(anna.kp.privateKey) && K.toBase64Url(await K.unwrapAmk(K.fromBase64Url(got.wrappedAmkRecovery), anna.recovery, anna.id)) === K.toBase64Url(anna.amk));
+  check('Server speichert den Konto-Schlüssel nie im Klartext', !JSON.stringify(got).includes(K.toBase64Url(anna.amk)));
+
+  // Bereich anlegen: Gerät wählt die ID und verpackt Version 1 für den Besitzer.
+  const secret = K.generateSecret();
+  const id = K.generateSpaceId();
+  const created = await a.req('POST', '/api/spaces', { id, wrappedKey: await K.wrapSpaceSecret(anna.kp.publicKey, secret, id, 1) });
+  check('Bereich anlegen (mit verpacktem Schlüssel)', created.status === 201 && (await created.json()).id === id);
+  anna.ring = await K.KeyRing.fromSecrets({ 1: secret });
+  const myKeys = await (await a.req('GET', `/api/spaces/${id}/keys`)).json();
+  check('Besitzer entpackt Version 1 wieder', myKeys.current === 1 && (await K.unwrapSpaceSecret(anna.kp.privateKey, myKeys.keys[0].wrapped, id, 1)) === secret);
+
+  check('Fremde: Einladung erstellen 403', (await o.req('POST', `/api/spaces/${id}/invites`, { role: 'editor', encSecret: 'AAAA', keyVersion: 1 })).status === 403);
+  check('Fremde: Ticket 403', (await o.req('POST', `/api/spaces/${id}/ticket`)).status === 403);
+  check('Fremde: Updates lesen 403', (await o.req('GET', `/api/spaces/${id}/updates`)).status === 403);
+  check('Fremde: Schlüssel 403', (await o.req('GET', `/api/spaces/${id}/keys`)).status === 403);
+  check('Fremde: Verdichten 403', (await o.req('POST', `/api/spaces/${id}/compact`, { docId: 'x', upToSeq: 0, data: 'AA==' })).status === 403);
+
+  // Einladungen ohne Schlüssel im Link: Token + Einladungs-Geheimnis; der Server bekommt das Geheimnis nur verschlüsselt.
+  async function makeInvite(role) {
+    const inviteSecret = K.randomBytes(32);
+    const encSecret = K.toBase64Url(await K.encrypt(anna.ring, inviteSecret));
+    const r = await a.req('POST', `/api/spaces/${id}/invites`, { role, encSecret, keyVersion: 1 });
+    return { ...(await r.json()), inviteSecret, status: r.status };
+  }
+  const invE = await makeInvite('editor');
+  const invV = await makeInvite('viewer');
+  const invF = await makeInvite('viewer'); // für die Fälschung
+  check('Einladung ohne Geheimnis: 400', (await a.req('POST', `/api/spaces/${id}/invites`, { role: 'editor' })).status === 400);
+
+  const wa = await openWs(a, id);
+  check('Besitzer: WebSocket mit Ticket', wa.status === 101);
+
+  const accept = async (u, inv, proofSecret = inv.inviteSecret) =>
+    u.cl.req('POST', '/api/invites/accept', { token: inv.token, proof: await K.inviteProof(proofSecret, u.kp.publicKey) });
+  const accB = await accept(users.ben, invE);
+  const accBj = await accB.json();
+  check('Einladung (Bearbeiter) annehmen: wartet auf Schlüssel', accB.status === 200 && accBj.status === 'pending_key' && accBj.role === 'editor', JSON.stringify(accBj));
+  await sleep(300);
+  check('Besitzer-Gerät wird per WebSocket über das neue wartende Mitglied informiert', wa.msgs.some((m) => m.t === 'notice' && m.kind === 'members'));
+  check('Einladung ein zweites Mal: 410', (await accept(users.otto, invE)).status === 410);
+  check('Wartend: kein Ticket (403)', (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403);
+  check('Wartend: keine Updates (403)', (await b.req('GET', `/api/spaces/${id}/updates`)).status === 403);
+  check('Wartend: keine Schlüssel (403)', (await b.req('GET', `/api/spaces/${id}/keys`)).status === 403);
+  check('Wartend: eigener Stand abrufbar', (await (await b.req('GET', `/api/spaces/${id}/me`)).json()).status === 'pending_key');
+  check('Wartend: kann nicht selbst freigeben (403)', (await b.req('POST', `/api/spaces/${id}/members/${users.ben.id}/keys`, { keys: [{ version: 1, wrapped: 'AAAA' }] })).status === 403);
+
+  // Eine gefälschte Annahme: der Eingeladene (oder ein Server) kennt das Einladungs-Geheimnis nicht.
+  const accD = await accept(users.dora, invV, K.randomBytes(32));
+  check('Annahme mit falschem Nachweis wird angenommen, aber …', accD.status === 200);
+
+  // Besitzer-Gerät: Mitglieder holen, Nachweise prüfen, Schlüssel verpacken.
+  const list = await (await a.req('GET', `/api/spaces/${id}/members`)).json();
+  check('Mitgliederliste: Besitzer aktiv, Ben und Dora wartend, mit öffentlichem Schlüssel', list.members.length === 3 && list.members.filter((m) => m.status === 'pending_key').length === 2);
+  async function genuine(m) {
+    if (!m.publicKey || !m.proof || !m.invite) return false;
+    return K.verifyInviteProof(await K.decrypt(anna.ring, K.fromBase64Url(m.invite.encSecret)), K.fromBase64Url(m.publicKey), m.proof);
+  }
+  const memBen = list.members.find((m) => m.userId === users.ben.id);
+  const memDora = list.members.find((m) => m.userId === users.dora.id);
+  check('Nachweis von Ben stimmt', await genuine(memBen));
+  check('… der gefälschte Nachweis von Dora fällt durch (Besitzer-Gerät gibt nichts frei)', !(await genuine(memDora)));
+  // Ein Server, der Bens Schlüssel durch einen eigenen ersetzt, scheitert ebenso.
+  const evil = K.generateKeyPair();
+  check('Untergeschobener Schlüssel anstelle von Bens fällt durch', !(await genuine({ ...memBen, publicKey: K.toBase64Url(evil.publicKey) })));
+  check('Der Server sieht das Einladungs-Geheimnis nie im Klartext', !JSON.stringify(list).includes(K.toBase64Url(invE.inviteSecret)));
+
+  const grant = (cl, uid, keys) => cl.req('POST', `/api/spaces/${id}/members/${uid}/keys`, { keys });
+  const forBen = [{ version: 1, wrapped: await K.wrapSpaceSecret(K.fromBase64Url(memBen.publicKey), secret, id, 1) }];
+  check('Nur der Besitzer gibt frei (Bearbeiter-Versuch 403)', (await grant(users.ben.cl, users.ben.id, forBen)).status === 403);
+  check('Besitzer gibt Ben frei', (await grant(a, users.ben.id, forBen)).status === 200);
+  check('Freigabe ein zweites Mal: 409', (await grant(a, users.ben.id, forBen)).status === 409);
+  const benKeys = await (await b.req('GET', `/api/spaces/${id}/keys`)).json();
+  users.ben.ring = await K.KeyRing.fromSecrets({ 1: await K.unwrapSpaceSecret(users.ben.kp.privateKey, benKeys.keys[0].wrapped, id, 1) });
+  check('Ben entpackt dasselbe Bereichs-Geheimnis', users.ben.ring.secret(1) === secret);
+  check('Ben kann jetzt lesen (Rolle Bearbeiter)', (await (await b.req('GET', `/api/spaces/${id}/me`)).json()).status === 'active');
+
+  // Dora (Fälschung) wird vom Besitzer-Gerät nicht freigegeben – für die weiteren Prüfungen gibt der Besitzer ihr nach echter Einladung Zugang.
+  check('Dora bleibt ohne Freigabe ohne Zugriff', (await d.req('GET', `/api/spaces/${id}/keys`)).status === 403);
+  const accD2 = await accept(users.dora, invF); // schon Mitglied (wartend): bleibt wartend, verbraucht nichts
+  check('Wartende Mitglieder behalten ihren Stand', (await accD2.json()).status === 'pending_key');
+  const forDora = [{ version: 1, wrapped: await K.wrapSpaceSecret(K.fromBase64Url(memDora.publicKey), secret, id, 1) }];
+  check('Besitzer gibt Dora (als Betrachterin) manuell frei', (await grant(a, users.dora.id, forDora)).status === 200);
+  const doraKeys = await (await d.req('GET', `/api/spaces/${id}/keys`)).json();
+  users.dora.ring = await K.KeyRing.fromSecrets({ 1: await K.unwrapSpaceSecret(users.dora.kp.privateKey, doraKeys.keys[0].wrapped, id, 1) });
+
+  const wb = await openWs(b, id);
+  const wd = await openWs(d, id);
+  check('WebSocket mit Ticket (Bearbeiter, Betrachter)', wb.status === 101 && wd.status === 101);
+  const reuse = await connectWs(id, wa.ticket);
+  check('Ticket ein zweites Mal: abgelehnt', reuse.status !== 101 || (await sleep(300), false));
+  const noTicket = await connectWs(id, 'x'.repeat(43));
+  check('WebSocket ohne gültiges Ticket abgelehnt', noTicket.status !== 101);
+
+  // Echte verschlüsselte Nachricht vom Besitzer zu Ben.
+  const b64 = (u8) => Buffer.from(u8).toString('base64');
+  const docId = await K.docIdFor(anna.ring, 'n:abc');
+  const packed = await K.encrypt(anna.ring, K.pack('n:abc', enc('Hallo Ben')));
+  wa.ws.send(JSON.stringify({ t: 'update', id: 1, docId, data: b64(packed) }));
+  await sleep(500);
+  check('Besitzer: Update bestätigt', wa.msgs.some((m) => m.t === 'ack' && m.id === 1));
+  const got1 = wb.msgs.find((m) => m.t === 'update' && m.docId === docId);
+  check('Bearbeiter erhält das Update live …', !!got1);
+  const plain = got1 && K.unpack(await K.decrypt(users.ben.ring, new Uint8Array(Buffer.from(got1.data, 'base64'))));
+  check('… und entschlüsselt es mit seinem aus der Verpackung gewonnenen Schlüssel', plain?.docKey === 'n:abc' && dec(plain.payload) === 'Hallo Ben');
+  check('Betrachter erhält Update live', wd.msgs.some((m) => m.t === 'update' && m.docId === docId));
+  check('Der Server speichert nur Chiffretext (kein Klartext im Log)', !JSON.stringify(await (await a.req('GET', `/api/spaces/${id}/updates?since=0`)).json()).includes('Hallo'));
+
+  wb.ws.send(JSON.stringify({ t: 'update', id: 2, docId, data: b64(await K.encrypt(users.ben.ring, K.pack('n:abc', enc('Zweites')))) }));
+  await sleep(400);
+  check('Bearbeiter schreibt, Besitzer erhält es', wa.msgs.some((m) => m.t === 'update' && m.seq === 2));
+
+  const before = wa.msgs.length;
+  wd.ws.send(JSON.stringify({ t: 'update', id: 3, docId, data: 'Bwg=' }));
+  await sleep(500);
+  check('Betrachter: Schreiben abgelehnt', wd.msgs.some((m) => m.t === 'error' && m.id === 3) && !wd.msgs.some((m) => m.t === 'ack'));
+  check('Betrachter-Update erreicht niemanden', wa.msgs.length === before);
+
+  const ups = await (await d.req('GET', `/api/spaces/${id}/updates?since=0`)).json();
+  check('Betrachter darf lesen (2 Updates im Log)', ups.updates?.length === 2, JSON.stringify(ups));
+  check('Betrachter: Verdichten 403', (await d.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 403);
+  check('Bearbeiter: Verdichten ok', (await b.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 200);
+
+  const spaces = await (await b.req('GET', '/api/spaces')).json();
+  check('Bereichsliste für weitere Geräte', spaces.spaces.length === 1 && spaces.spaces[0].id === id);
+  check('Öffentlicher Schlüssel eines Mitglieds (gemeinsamer Bereich)', (await (await b.req('GET', `/api/users/${anna.id}/public-key`)).json()).publicKey === K.toBase64Url(anna.kp.publicKey));
+  check('Öffentlicher Schlüssel eines Fremden: 404', (await o.req('GET', `/api/users/${anna.id}/public-key`)).status === 404);
+
+  // Wiederherstellungsschlüssel neu erzeugen: alter ist danach ungültig.
+  const newRecovery = K.generateRecoveryKey();
+  check('Wiederherstellungsschlüssel neu verpacken', (await a.req('PUT', '/api/account/keys/recovery', { wrappedAmkRecovery: K.toBase64Url(await K.wrapAmk(anna.amk, newRecovery, anna.id)) })).status === 200);
+  const after = await (await a.req('GET', '/api/account/keys')).json();
+  let oldWorks = true;
+  try {
+    await K.unwrapAmk(K.fromBase64Url(after.wrappedAmkRecovery), anna.recovery, anna.id);
+  } catch {
+    oldWorks = false;
+  }
+  check('Alter Wiederherstellungsschlüssel ist ungültig, neuer passt', !oldWorks && K.toBase64Url(await K.unwrapAmk(K.fromBase64Url(after.wrappedAmkRecovery), newRecovery, anna.id)) === K.toBase64Url(anna.amk));
+
+  // ---- Mitglied entfernen und Schlüssel rotieren ----
+  check('Entfernen: Bearbeiter darf nicht (403)', (await b.req('DELETE', `/api/spaces/${id}/members/${users.dora.id}`)).status === 403);
+  check('Entfernen: Besitzer nicht sich selbst (400)', (await a.req('DELETE', `/api/spaces/${id}/members/${anna.id}`)).status === 400);
+  check('Ben ist per WebSocket verbunden', wb.ws.readyState === 1);
+  const rem = await a.req('DELETE', `/api/spaces/${id}/members/${users.ben.id}`);
+  check('Besitzer entfernt Ben (Rotation nötig)', rem.status === 200 && (await rem.json()).needsRotation === true);
+  await sleep(500);
+  check('Bens offene Verbindung wird geschlossen (4403)', wb.ws.readyState === 3 && wb.state.closeCode === 4403, String(wb.state.closeCode));
+  check('Ben: Ticket, Schlüssel, Updates, Bereichsliste 403 bzw. leer', (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403 && (await b.req('GET', `/api/spaces/${id}/keys`)).status === 403 && (await b.req('GET', `/api/spaces/${id}/updates?since=0`)).status === 403 && (await (await b.req('GET', '/api/spaces')).json()).spaces.length === 0);
+  const memAfter = await (await a.req('GET', `/api/spaces/${id}/members`)).json();
+  check('Mitgliederliste: Ben weg, Rotation vorgemerkt', !memAfter.members.some((m) => m.userId === users.ben.id) && memAfter.needsRotation === true);
+
+  // Besitzer-Gerät rotiert: Version 2 für alle verbliebenen Mitglieder.
+  const secret2 = K.generateSecret();
+  const dPub = K.fromBase64Url(memAfter.members.find((m) => m.userId === users.dora.id).publicKey);
+  const wrap2 = async (pub) => K.wrapSpaceSecret(pub, secret2, id, 2);
+  const keys2 = [
+    { userId: anna.id, wrapped: await wrap2(anna.kp.publicKey) },
+    { userId: users.dora.id, wrapped: await wrap2(dPub) },
+  ];
+  check('Rotation mit falscher Version: 409', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 3, keys: keys2 })).status === 409);
+  check('Rotation ohne alle Mitglieder: 409', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: keys2.slice(0, 1) })).status === 409);
+  check('Rotation mit dem entfernten Mitglied: 409', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: [...keys2, { userId: users.ben.id, wrapped: await wrap2(users.ben.kp.publicKey) }] })).status === 409);
+  check('Rotation durch Nicht-Besitzer: 403', (await d.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: keys2 })).status === 403);
+  check('Besitzer rotiert auf Version 2', (await a.req('POST', `/api/spaces/${id}/rotate`, { version: 2, keys: keys2 })).status === 200);
+  await sleep(400);
+  check('Alle verbundenen Geräte bekommen den Hinweis auf neue Schlüssel', wa.msgs.some((m) => m.t === 'notice' && m.kind === 'keys') && wd.msgs.some((m) => m.t === 'notice' && m.kind === 'keys'));
+  const dKeys = await (await d.req('GET', `/api/spaces/${id}/keys`)).json();
+  const dSecrets = {};
+  for (const k of dKeys.keys) dSecrets[k.version] = await K.unwrapSpaceSecret(users.dora.kp.privateKey, k.wrapped, id, k.version);
+  check('Dora hat Version 1 und 2 (aktuell 2)', dKeys.current === 2 && Object.keys(dSecrets).join() === '1,2' && dSecrets[2] === secret2);
+  anna.ring = await K.KeyRing.fromSecrets({ 1: secret, 2: secret2 });
+  users.dora.ring = await K.KeyRing.fromSecrets(dSecrets);
+  check('Dokument-IDs bleiben über die Rotation stabil', (await K.docIdFor(anna.ring, 'n:abc')) === docId);
+  wa.ws.send(JSON.stringify({ t: 'update', id: 9, docId, data: b64(await K.encrypt(anna.ring, K.pack('n:abc', enc('Nach der Rotation')))) }));
+  await sleep(500);
+  const newMsg = wd.msgs.find((m) => m.t === 'update' && m.seq > 2);
+  const newBytes = new Uint8Array(Buffer.from(newMsg.data, 'base64'));
+  check('Neue Nachricht trägt Version 2 und Dora liest sie', K.versionOf(newBytes) === 2 && dec(K.unpack(await K.decrypt(users.dora.ring, newBytes)).payload) === 'Nach der Rotation');
+  const oldBytes = new Uint8Array(Buffer.from(got1.data, 'base64'));
+  check('Dora liest auch das Alte (Version 1) mit dem Schlüsselbund aus Version 1 und 2', K.versionOf(oldBytes) === 1 && dec(K.unpack(await K.decrypt(users.dora.ring, oldBytes)).payload) === 'Hallo Ben');
+  let benReads = true;
+  try {
+    await K.decrypt(users.ben.ring, newBytes);
+  } catch {
+    benReads = false;
+  }
+  check('Ben (nur Version 1) kann die neuen Nachrichten nicht lesen', !benReads);
+  // Neue Einladung nach der Rotation: Einladungs-Geheimnis mit Version 2, Freigabe mit allen Versionen.
+  const inviteSecret2 = K.randomBytes(32);
+  const inv2 = await (await a.req('POST', `/api/spaces/${id}/invites`, { role: 'viewer', encSecret: K.toBase64Url(await K.encrypt(anna.ring, inviteSecret2)), keyVersion: 2 })).json();
+  await accept(users.otto, { token: inv2.token, inviteSecret: inviteSecret2 });
+  const memO = (await (await a.req('GET', `/api/spaces/${id}/members`)).json()).members.find((m) => m.userId === users.otto.id);
+  check('Nachweis des Neuen (Einladung unter Version 2) stimmt', !!memO && (await genuine(memO)));
+  check('Freigabe ohne alle Versionen: 409', (await grant(a, users.otto.id, [{ version: 2, wrapped: await wrap2(K.fromBase64Url(memO.publicKey)) }])).status === 409);
+  check('Freigabe mit Version 1 und 2', (await grant(a, users.otto.id, [{ version: 1, wrapped: await K.wrapSpaceSecret(K.fromBase64Url(memO.publicKey), secret, id, 1) }, { version: 2, wrapped: await wrap2(K.fromBase64Url(memO.publicKey)) }])).status === 200);
+  const oKeys = await (await o.req('GET', `/api/spaces/${id}/keys`)).json();
+  check('Der Neue entpackt beide Versionen', oKeys.current === 2 && (await K.unwrapSpaceSecret(users.otto.kp.privateKey, oKeys.keys[1].wrapped, id, 2)) === secret2);
+
+  // ---- QR-Kopplung: neues Gerät (nicht angemeldet) bekommt Sitzung und Konto-Schlüssel von Annas Gerät ----
+  const anon = (method, path, body, extra = {}) =>
+    fetch(BASE + path, { method, headers: { Origin: ORIGIN, 'Content-Type': 'application/json', ...extra }, body: body ? JSON.stringify(body) : undefined });
+  const eph = K.generateKeyPair();
+  const pr = await anon('POST', '/api/pairing', { publicKey: K.toBase64Url(eph.publicKey) });
+  const pair = await pr.json();
+  check('Kopplung anfragen ohne Anmeldung (201)', pr.status === 201 && !!pair.requestId && !!pair.pollSecret && pair.expiresAt > Date.now());
+  const poll = async (secret = pair.pollSecret) => anon('GET', `/api/pairing/${pair.requestId}`, undefined, { 'X-Poll-Secret': secret });
+  check('Kopplung: Stand „pending“', (await (await poll()).json()).status === 'pending');
+  check('Kopplung: falsches pollSecret = unbekannt (404)', (await poll('z'.repeat(43))).status === 404);
+  check('Kopplung ansehen/bestätigen ohne Anmeldung: 401', (await anon('GET', `/api/pairing/${pair.requestId}/info`)).status === 401 && (await anon('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk: 'AAAA' })).status === 401);
+  const info = await (await a.req('GET', `/api/pairing/${pair.requestId}/info`)).json();
+  check('Annas Gerät sieht Einmal-Schlüssel und Geräteangaben', info.publicKey === K.toBase64Url(eph.publicKey) && info.status === 'pending');
+  const aEph = K.generateKeyPair();
+  check('Anna scannt', (await a.req('POST', `/api/pairing/${pair.requestId}/scan`, { approverKey: K.toBase64Url(aEph.publicKey) })).status === 200);
+  const polled = await (await poll()).json();
+  const codeNew = await K.pairingCode(eph.publicKey, K.fromBase64Url(polled.approverKey));
+  const codeApprover = await K.pairingCode(K.fromBase64Url(info.publicKey), aEph.publicKey);
+  check('Abgleichscode ist auf beiden Seiten gleich', polled.status === 'scanned' && codeNew === codeApprover && /^\d{2}$/.test(codeNew));
+  check('Ein anderes Konto kann die Kopplung nicht übernehmen oder bestätigen (409)', (await o.req('POST', `/api/pairing/${pair.requestId}/scan`, { approverKey: K.toBase64Url(aEph.publicKey) })).status === 409 && (await o.req('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk: 'AAAA' })).status === 409);
+  check('Vor der Bestätigung: Abholen nicht möglich (409)', (await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: pair.pollSecret })).status === 409);
+  const sealedAmk = K.toBase64Url(await K.seal(eph.publicKey, anna.amk, `pairing:${pair.requestId}`));
+  check('Anna bestätigt (Konto-Schlüssel für den Einmal-Schlüssel versiegelt)', (await a.req('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk })).status === 200);
+  check('Doppelt bestätigen: 409', (await a.req('POST', `/api/pairing/${pair.requestId}/approve`, { sealedAmk })).status === 409);
+  check('Neues Gerät sieht „approved“', (await (await poll()).json()).status === 'approved');
+  check('Abholen mit falschem Geheimnis: 404', (await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: 'z'.repeat(43) })).status === 404);
+  const claim = await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: pair.pollSecret });
+  const claimed = await claim.json();
+  const token = claim.headers.get('set-auth-token');
+  const cookie = claim.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  check('Abholen: Sitzung als Cookie und Bearer-Token, Konto-Schlüssel versiegelt', claim.status === 200 && !!token && !!cookie && claimed.userId === anna.id && claimed.sealedAmk === sealedAmk, JSON.stringify(claimed));
+  const opened = await K.openSealed(eph.privateKey, K.fromBase64Url(claimed.sealedAmk), `pairing:${pair.requestId}`);
+  check('Neues Gerät öffnet den Konto-Schlüssel (derselbe wie Annas)', K.toBase64Url(opened) === K.toBase64Url(anna.amk));
+  const viaToken = await (await fetch(`${BASE}/api/auth/get-session`, { headers: { Origin: ORIGIN, Authorization: `Bearer ${token}` } })).json();
+  const viaCookie = await (await fetch(`${BASE}/api/auth/get-session`, { headers: { Origin: ORIGIN, Cookie: cookie } })).json();
+  check('Die neue Sitzung gehört zu Anna (Bearer und Cookie)', viaToken?.user?.id === anna.id && viaCookie?.user?.id === anna.id);
+  check('Abholen ein zweites Mal: abgelehnt', (await anon('POST', '/api/auth/pairing/claim', { requestId: pair.requestId, pollSecret: pair.pollSecret })).status === 409);
+  let limited = 0;
+  for (let i = 0; i < 12; i++) if ((await anon('POST', '/api/pairing', { publicKey: K.toBase64Url(K.generateKeyPair().publicKey) })).status === 429) limited++;
+  check('Kopplungs-Anfragen sind je IP begrenzt (429)', limited > 0);
+
+  // Konto löschen: Außenstehende, dann die Besitzerin samt Bereich.
+  check('Konto löschen (Außenstehende)', (await o.req('DELETE', '/api/account')).status === 200);
+  check('danach: Sitzung ungültig (401)', (await o.req('POST', '/api/spaces')).status === 401);
+  check('Konto löschen (Besitzerin)', (await a.req('DELETE', '/api/account')).status === 200);
+  check('Bereich der Besitzerin ist weg (Ticket 403)', (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403);
+  for (const w of [wa, wb, wd]) w.ws?.close();
+} catch (e) {
+  console.error(e);
+  failed++;
+} finally {
+  stop();
+}
+console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlles bestanden');
+process.exit(failed ? 1 : 0);

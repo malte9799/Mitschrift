@@ -28,9 +28,12 @@ import { Caret } from './Caret';
 import { HighlightMark, TextColors } from './highlight';
 import { isTauri } from '@/platform';
 
-export const noteExtensions = [
+/** `collab`: Undo/Redo übernimmt die Collaboration-Erweiterung (Yjs), StarterKit darf keine eigene mitbringen. */
+function buildExtensions(collab: boolean) {
+  return [
   ...(isTauri ? [AiAnswer] : []),
   StarterKit.configure({
+    ...(collab ? { undoRedo: false as const } : {}),
     heading: { levels: [1, 2, 3] },
     link: {
       openOnClick: false,
@@ -77,3 +80,8 @@ export const noteExtensions = [
     includeChildren: false,
   }),
 ];
+}
+
+export const noteExtensions = buildExtensions(false);
+/** Für Notizen, die über den Sync mit Yjs bearbeitet werden. */
+export const collabNoteExtensions = buildExtensions(true);

@@ -16,10 +16,14 @@ import { initPwaUpdates } from './app/pwaUpdate';
 import { initAppUpdates } from './app/appUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
+import { currentUser, openLogin } from './account';
+import { startSync, getSyncConfig, parseLink, setPendingJoin } from './sync';
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
 import { TrashPage } from './app/TrashPage';
+import { betaEnabled, initBeta } from './sync/beta';
+import { PairPage } from './app/PairPage';
 import { FilesPage } from './app/FilesPage';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
 import '@fontsource/instrument-sans/latin-400.css';
@@ -39,6 +43,8 @@ import './styles/tools.css';
 import './styles/images.css';
 import './styles/connectors.css';
 
+// Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
+initBeta();
 void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
@@ -68,6 +74,7 @@ const router = createBrowserRouter(
             { path: '/lernen', element: <LearnPage /> },
             { path: '/dateien', element: <FilesPage /> },
             { path: '/papierkorb', element: <TrashPage /> },
+            ...(betaEnabled() ? [{ path: '/koppeln', element: <PairPage /> }] : []),
             { path: '*', element: <ErrorPage /> },
           ],
         },
@@ -89,8 +96,22 @@ const renderApp = () =>
   );
 
 // Erst klären, wo die Notizen liegen (Browser-Speicher oder gewählter Ordner), dann die App zeigen.
+/** `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` im Link (ohne Bereichs-Schlüssel): Beitritt anbieten, nach der Anmeldung geht es weiter (AccountHost). */
+function offerJoinFromHash(kind: string) {
+  const c = location.hash.startsWith('#sync=') ? parseLink(location.hash) : null;
+  if (!c) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!betaEnabled() || kind !== 'browser' || getSyncConfig()?.spaceId === c.spaceId) return;
+  if (confirm('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.')) {
+    setPendingJoin(c);
+    void currentUser().then((u) => u || openLogin('Melde dich an, um dem Bereich beizutreten.'), () => openLogin('Melde dich an, um dem Bereich beizutreten.'));
+  }
+}
+
 initStorage()
   .then((state) => {
+    offerJoinFromHash(state.kind);
+    void startSync();
     // App: kein Vault gewählt oder nicht erreichbar → Vault-Verwaltung als Startbildschirm (wie Obsidian).
     if (state.kind === 'picker' || (isTauri && state.kind === 'error')) root.render(<VaultManager mode="startup" />);
     else if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={renderApp} />);

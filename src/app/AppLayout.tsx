@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { MenuBar } from './MenuBar';
 import { dedupeTags, purgeOldTrash } from './actions';
 import { seedDebugDocs } from '@/debug/debugDocs';
+import { AccountHost } from '@/account';
 import { DialogHost, alertDialog } from '@/ui/Dialog';
 import { isTauri } from '@/platform';
 import { TermDialogHost } from '@/glossary/TermDialog';
@@ -148,6 +149,7 @@ export function AppLayout() {
         </Suspense>
       )}
       <ConflictHost />
+      <AccountHost />
       <DialogHost />
       <VaultImportBanner />
     </div>

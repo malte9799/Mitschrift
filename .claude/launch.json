@@ -3,21 +3,28 @@
   "configurations": [
     {
       "name": "mitschrift",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "run",
         "dev"
       ],
       "port": 5190,
       "autoPort": true
     },
     {
-      "name": "mitschrift-preview",
-      "runtimeExecutable": "npm",
+      "name": "sync-server",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "run",
+        "--filter",
+        "mitschrift-sync-server",
+        "dev"
+      ],
+      "port": 8787
+    },
+    {
+      "name": "mitschrift-preview",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
         "preview",
-        "--",
         "--port",
         "4173",
         "--strictPort"

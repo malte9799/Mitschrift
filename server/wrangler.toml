@@ -1,0 +1,29 @@
+name = "mitschrift-sync"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+# Better Auth braucht Node-APIs (AsyncLocalStorage).
+compatibility_flags = ["nodejs_compat"]
+
+# Nur /api/* geht an den Worker, alles andere weiter an GitHub Pages (DNS-Eintrag muss proxied sein).
+routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]
+
+# Öffentliche Einstellungen der Produktion. Lokal überschreibt server/.dev.vars diese Werte.
+# Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth) nur per `wrangler secret put`.
+vars = { BETTER_AUTH_URL = "https://notes.maltee.dev", MAIL_FROM = "Mitschrift <anmelden@notes.maltee.dev>" }
+
+[[durable_objects.bindings]]
+name = "SPACE"
+class_name = "SpaceDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SpaceDO"]
+
+# Konten, Bereiche, Mitglieder (D1). Datenbank einmal anlegen und die ausgegebene ID unten eintragen:
+#   pnpm --filter mitschrift-sync-server exec wrangler d1 create mitschrift-sync
+# Danach das Schema einspielen (lokal bzw. produktiv): siehe server/README.md.
+[[d1_databases]]
+binding = "DB"
+database_name = "mitschrift-sync"
+database_id = "4db29b8e-de36-423b-a6c1-d4391de1d060" # Produktion (Region WEUR); lokal legt wrangler eine eigene Kopie an
+migrations_dir = "migrations"

@@ -28,7 +28,7 @@ function csp(): Plugin {
           "media-src 'self' data: blob: https:",
           "font-src 'self' data: blob:",
           // ipc: / ipc.localhost: Aufrufe an die App (Tauri) – im Browser ungenutzt.
-          "connect-src 'self' data: blob: https: ipc: http://ipc.localhost",
+          "connect-src 'self' data: blob: https: wss: ipc: http://ipc.localhost",
           `frame-src ${frames.join(' ')}`,
           "worker-src 'self' blob: data:",
           "manifest-src 'self'",
@@ -148,5 +148,9 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  server: { port: Number(process.env.PORT) || 5190 },
+  server: {
+    port: Number(process.env.PORT) || 5190,
+    // Sync-Server (Cloudflare Worker, `pnpm --filter mitschrift-sync-server dev`), inkl. WebSocket.
+    proxy: { '/api': { target: 'http://localhost:8787', ws: true } },
+  },
 });

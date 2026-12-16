@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { NoteEditor } from '@/editor/NoteEditor';
 import { EditorSidebar } from '@/editor/EditorSidebar';
 import { useNote } from '@/hooks/useNote';
+import { useNoteCollab } from '@/sync/useNoteCollab';
 import { Icon } from '@/ui/Icon';
 import { deleteNote, trashMessage } from './actions';
 import { storage } from '@/storage';
@@ -75,6 +76,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   mineRef.current = mine;
   const [pickAnchor, setPickAnchor] = useState<HTMLElement | null>(null);
   const { note, loading, saved, failed, save } = useNote(id);
+  const collab = useNoteCollab(id);
   const docZoom = useDocZoom();
   // Ansage nur, wenn der Zustand eine Weile stabil ist – sonst plappert der Screenreader bei jedem Tastendruck.
   const [announce, setAnnounce] = useState('');
@@ -367,7 +369,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
             </motion.p>
           )}
         </AnimatePresence>
-        <NoteEditor noteId={id} content={note.content} learning={learning} onChange={(json) => save({ content: json })} onEditorReady={setEditor} />
+        {collab !== null && <NoteEditor noteId={id} content={note.content} learning={learning} onChange={(json) => save({ content: json })} onEditorReady={setEditor} collab={collab} />}
         <NoteRelations id={id} readOnly={learning} editor={editor} />
       </motion.main>
 

@@ -12,6 +12,9 @@ import { TRASH_DAYS } from './actions';
 import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
+import { AccountSettings } from '@/account';
+import { betaEnabled } from '@/sync/beta';
+import { SyncSettings } from './SyncSettings';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
@@ -31,8 +34,8 @@ export interface SettingsActions {
   openRoute: (path: string) => void;
 }
 
-type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'shortcuts' | 'about';
-type NavIcon = 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
+type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
+type NavIcon = 'lock' | 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
 
 const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon }[] }[] = [
   {
@@ -45,7 +48,13 @@ const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon
     ],
   },
   ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren', icon: 'sparkle' as const }] }] : []),
-  { label: 'Daten', items: [{ id: 'storage', label: 'Speicher & Backup', icon: 'folder' }] },
+  {
+    label: 'Daten',
+    items: [
+      { id: 'storage', label: 'Speicher & Backup', icon: 'folder' },
+      { id: 'account', label: 'Konto', icon: 'lock' },
+    ],
+  },
   {
     label: 'Hilfe',
     items: [
@@ -501,6 +510,22 @@ function useEntries(actions: SettingsActions): Entry[] {
         </span>
       ),
     },
+    ...(!betaEnabled() ? [] : [{
+      section: 'account' as const,
+      group: 'Konto',
+      title: 'Konto',
+      hint: 'Anmeldung per E-Mail-Code oder Google, Apple, GitHub, Microsoft. Nötig für Sync und gemeinsame Bereiche; lokal arbeitest du auch ohne Konto.',
+      keywords: 'konto anmelden login abmelden geräte sitzungen löschen account verschlüsselung wiederherstellungsschlüssel entsperren koppeln',
+      control: <AccountSettings />,
+    },
+    {
+      section: 'storage' as const,
+      group: 'Sync (Prototyp)',
+      title: 'Sync (Prototyp)',
+      hint: 'Notizen Ende-zu-Ende-verschlüsselt zwischen Geräten abgleichen. Die Schlüssel liegen nur verpackt auf dem Server, er sieht keine Inhalte. Zum Erstellen und Beitreten brauchst du ein Konto mit eingerichteter Verschlüsselung.',
+      keywords: 'sync synchronisieren geräte teilen zusammenarbeiten cloud',
+      control: <SyncSettings />,
+    }]),
     // In der App liegt der eingebaute Speicher im App-Ordner – dort löscht niemand bei Platzmangel.
     ...(status && !isTauri
       ? [
@@ -679,7 +704,7 @@ function SettingsPanel({ panelRef, onClose, actions }: { panelRef: RefObject<HTM
             <Icon name="search" />
             <input ref={searchRef} type="search" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Einstellungen durchsuchen" />
           </label>
-          {NAV.map((g) => (
+          {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
             <div key={g.label} className="mb-settings-navgroup">
               <span className="mb-settings-navlabel">{g.label}</span>
               {g.items.map((s) => (
