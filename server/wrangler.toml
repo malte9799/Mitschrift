@@ -4,6 +4,13 @@ compatibility_date = "2026-01-01"
 # Better Auth braucht Node-APIs (AsyncLocalStorage).
 compatibility_flags = ["nodejs_compat"]
 
+# Nur /api/* geht an den Worker, alles andere weiter an GitHub Pages (DNS-Eintrag muss proxied sein).
+routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]
+
+# Öffentliche Einstellungen der Produktion. Lokal überschreibt server/.dev.vars diese Werte.
+# Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth) nur per `wrangler secret put`.
+vars = { BETTER_AUTH_URL = "https://notes.maltee.dev", MAIL_FROM = "Mitschrift <anmelden@notes.maltee.dev>" }
+
 [[durable_objects.bindings]]
 name = "SPACE"
 class_name = "SpaceDO"
@@ -18,16 +25,5 @@ new_sqlite_classes = ["SpaceDO"]
 [[d1_databases]]
 binding = "DB"
 database_name = "mitschrift-sync"
-database_id = "4db29b8e-de36-423b-a6c1-d4391de1d060" # Produktion (Region WEUR)
-# Lokal (`wrangler dev`, `db:migrate:local`) weiter die bisherige lokale Datenbank.
-preview_database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "4db29b8e-de36-423b-a6c1-d4391de1d060" # Produktion (Region WEUR); lokal legt wrangler eine eigene Kopie an
 migrations_dir = "migrations"
-
-# Nur /api/* geht an den Worker, alles andere weiter an GitHub Pages (DNS-Eintrag muss proxied sein).
-routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]
-
-# Öffentliche Einstellungen der Produktion. Lokal überschreibt server/.dev.vars diese Werte.
-# Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth) nur per `wrangler secret put`.
-[vars]
-BETTER_AUTH_URL = "https://notes.maltee.dev"
-MAIL_FROM = "Mitschrift <anmelden@notes.maltee.dev>"
