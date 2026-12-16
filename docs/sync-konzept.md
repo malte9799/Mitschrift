@@ -316,7 +316,17 @@ Kundenportal des Anbieters.
 Speicher und Kosten eines geteilten Bereichs zählen beim Besitzer (der zahlt). Mitarbeiter ohne Abo
 brauchen trotzdem ein Konto (für Schlüsselpaar und Rolle) – Anmeldung per E-Mail-Code oder SSO reicht.
 
-Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-Daten noch 90 Tage abrufbar.
+Abo endet → nichts wird gelöscht: Die Bereiche des Besitzers sind **nur noch lesbar (pausiert)**: Der Server nimmt von
+niemandem mehr Änderungen an, Mitglieder lesen weiter, auf den Geräten bleiben Änderungen in der Warteschlange
+(„Sync pausiert – Abo des Besitzers abgelaufen“). Cloud-Daten bleiben 90 Tage abrufbar (`subscription.ended_at` ist
+vermerkt, ein Löschauftrag gibt es noch nicht). Wer wieder abonniert, macht dort weiter, wo er war.
+
+**Umgesetzt (Phase 4, anbieter-neutral):** Tabellen `subscription` und `billing_event` (Migration `0007_billing.sql`),
+`server/src/billing/` mit `BillingProvider`, Normalisierer (idempotent über die Ereignis-ID, ältere Ereignisse nach
+neueren werden ignoriert) und `entitlement()`. Als einziger Anbieter gibt es `beta` (kein Geld): Zugang wird von Hand
+vergeben (`server/scripts/grant.mjs`). Geprüft wird beim Anlegen von Bereichen, beim Erstellen von Einladungen und im
+Durable Object beim Schreiben (Abo des Besitzers, 60 s zwischengespeichert); Lesen, Aufholen und Beitreten per
+Einladung gehen immer.
 
 **Lizenz-Hinweis:** Das Repo ist CC-BY-NC-4.0. Als Rechteinhaber darfst du selbst verkaufen; Fremd-Beiträge
 (falls es welche gibt) prüfen, und für den Server-Code eine eigene Lizenz überlegen.
@@ -349,7 +359,7 @@ Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-
 | 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub/Microsoft, Konto-Seite (Geräte, Abmelden, Löschen), Bereiche/Mitglieder/Einladungen in D1 – **gebaut** (Tauri-Deep-Link für OAuth offen) | 1 Woche |
 | 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Freigabe auf anderem Gerät und Passkey/PRF zum Entsperren: Phase 2b, gebaut) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
-| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte | 1 Woche |
+| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); echter Anbieter, Checkout, Portal und Rechtstexte offen | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
 | 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
 
@@ -373,5 +383,5 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Kopplung (Phase 2, gebaut) | QR `…/koppeln#r=…&pk=…` (neues Gerät zeigt) oder `#o=…&pk=…` (entsperrtes Gerät zeigt, neues braucht keine Anmeldung), 2 Min, einmalig, sechsstelliger Abgleichscode aus beiden Einmal-Schlüsseln; Sitzung per Better-Auth-Plugin `POST /api/auth/pairing/claim`; Abfragen je IP begrenzt |
 | Freigabe neuer Mitglieder | Nur Besitzer-Geräte (Bearbeiter später), automatisch nach Prüfung des Einladungs-Nachweises |
 | WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
-| Abo-Prüfung | Hook `canCreateSpace` (`server/src/spaces.ts`) liefert noch immer `true` (`TODO Abo`) |
+| Abo-Prüfung (Phase 4, gebaut) | `entitlement(db, userId)`: aktiv bei Status `active`/`trialing` oder `canceled` vor `current_period_end`; Beta-Zugang zählt als aktiv. Erzwungen in `canCreateSpace` (403 `subscription_required`), beim Erstellen von Einladungen und im `SpaceDO` beim Schreiben (`update` und `compact` werden abgelehnt, `{t:'error', code:'paused'}` bzw. 402; beim Verbinden `{t:'notice', kind:'paused'}`). Lesen, Aufholen und Beitreten bleiben frei. Besitzer ohne Abo → Bereich pausiert, nichts wird gelöscht. |
 | Preis | offen |

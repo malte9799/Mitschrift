@@ -3,6 +3,8 @@
  * Reine Funktionen über `Db`, damit sie sich gegen node:sqlite testen lassen.
  */
 
+import { entitlement } from './billing/entitlement';
+
 export type Role = 'owner' | 'editor' | 'viewer';
 export type InviteRole = 'editor' | 'viewer';
 /** `pending_key`: Einladung angenommen, aber noch kein Bereichs-Schlüssel für dieses Mitglied hinterlegt. */
@@ -35,6 +37,8 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Maschinenlesbarer Grund für den Client (z. B. `subscription_required`). */
+    public code?: string,
   ) {
     super(message);
   }
@@ -55,12 +59,11 @@ export async function hashToken(token: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Darf der Nutzer einen eigenen Bereich anlegen?
- * TODO Abo: später nur mit Abo (Sync der eigenen Notizen und Teilen). Mitarbeiten in eingeladenen Bereichen bleibt frei.
- */
-export function canCreateSpace(_userId: string): boolean {
-  return true;
+export const SUBSCRIPTION_REQUIRED = 'Zum Teilen und Syncen eigener Notizen brauchst du ein Abo. In Bereiche, zu denen du eingeladen bist, kannst du ohne Abo mitarbeiten.';
+
+/** Darf der Nutzer einen eigenen Bereich anlegen oder andere einladen? Nur mit Abo; Mitarbeiten in eingeladenen Bereichen bleibt frei. */
+export async function canCreateSpace(db: Db, userId: string, now = Date.now()): Promise<boolean> {
+  return entitlement(db, userId, now);
 }
 
 /** Base64url-Wert von der Gegenseite prüfen (Zeichen und Länge); der Server kann ohnehin nicht prüfen, was darin steckt. */
@@ -74,7 +77,7 @@ export function checkB64(value: unknown, what: string, max = 4096, min = 1): str
  * Die Bereichs-ID wählt das Gerät (steckt im Verpacken), der Server prüft nur die Form; eine vergebene ID wird abgelehnt.
  */
 export async function createSpace(db: Db, userId: string, opts: { id?: unknown; wrappedKey?: unknown } = {}, now = Date.now()): Promise<{ id: string }> {
-  if (!canCreateSpace(userId)) throw new HttpError(402, 'Dafür ist ein Abo nötig.');
+  if (!(await canCreateSpace(db, userId, now))) throw new HttpError(403, SUBSCRIPTION_REQUIRED, 'subscription_required');
   const wrapped = opts.wrappedKey === undefined ? undefined : checkB64(opts.wrappedKey, 'Schlüssel');
   const id = opts.id === undefined ? randomToken(16) : checkB64(opts.id, 'Bereichs-ID', 22, 22);
   if ((await db.all('SELECT 1 FROM space WHERE id = ?', id)).length) throw new HttpError(409, 'Diese Bereichs-ID gibt es schon.');
@@ -123,6 +126,7 @@ export async function createInvite(
   const keyVersion = Number(secret.keyVersion);
   if (!Number.isInteger(keyVersion) || keyVersion < 1) throw new HttpError(400, 'Ungültig: Schlüssel-Version.');
   await requireRole(db, spaceId, userId, 'owner');
+  if (!(await canCreateSpace(db, userId, now))) throw new HttpError(403, SUBSCRIPTION_REQUIRED, 'subscription_required');
   const token = randomToken(32);
   const expiresAt = now + INVITE_TTL_MS;
   await db.all(
@@ -368,6 +372,7 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     [`DELETE FROM space_key WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     [`DELETE FROM space_member WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     ['DELETE FROM account_keys WHERE user_id = ?', userId],
+    ['DELETE FROM subscription WHERE user_id = ?', userId],
     ['DELETE FROM pairing WHERE approver_id = ?', userId],
     ['DELETE FROM device_grant WHERE user_id = ?', userId],
     ['DELETE FROM passkey_wrap WHERE user_id = ?', userId],

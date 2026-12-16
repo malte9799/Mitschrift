@@ -15,6 +15,10 @@ export interface Env {
   MAIL_FROM?: string;
   /** `1`: Anfragen von localhost-Seiten (Vite-Entwicklung) zulassen. Nie in Produktion setzen. */
   ALLOW_LOCAL_ORIGINS?: string;
+  /** Zahlungsanbieter für neue Abos (siehe `src/billing/provider.ts`); Standard `beta` (kein Geld, Zugang von Hand). */
+  BILLING_PROVIDER?: string;
+  /** Wie lange ein Bereich seine Abo-Prüfung zwischenspeichert (ms, Standard 60 000); nur für den Rauchtest kürzer. */
+  BILLING_CACHE_MS?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APPLE_CLIENT_ID?: string;

@@ -57,6 +57,8 @@ const addUser = (raw: DatabaseSync, id: string, email = `${id}@example.com`) => 
   raw.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, 0, 0)').run(id, id, email);
   raw.prepare('INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId) VALUES (?, 0, ?, 0, 0, ?)').run(`s-${id}`, `t-${id}`, id);
   raw.prepare('INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) VALUES (?, ?, ?, ?, 0, 0)').run(`a-${id}`, id, 'github', id);
+  // Eigene Bereiche brauchen ein Abo: Beta-Zugang für alle Testnutzer (die Regeln selbst: billing.test.ts).
+  raw.prepare("INSERT INTO subscription (user_id, provider, plan, status, cancel_at_period_end, updated_at) VALUES (?, 'beta', 'beta', 'active', 0, 0)").run(id);
 };
 const PUB = 'P'.repeat(43);
 const INV = { encSecret: 'ZW5jcnlwdGVk'.repeat(5), keyVersion: 1 };

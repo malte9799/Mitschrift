@@ -1,3 +1,4 @@
+import { billingCheckout, billingInfo, billingPortal, billingWebhook } from './billing/routes';
 import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
 import { createAuth, enabledProviders, originAllowed } from './auth';
 import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
@@ -132,6 +133,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return toSpace(env, ws[1], req, t.role, t.userId);
   }
 
+  // Webhook eines Zahlungsanbieters: ohne Anmeldung, geprüft wird die Signatur des Anbieters.
+  const bw = /^\/api\/billing\/webhook\/([a-z0-9_-]{1,32})$/.exec(path);
+  if (bw && req.method === 'POST') return json(await billingWebhook(db, bw[1], req));
+
   // Kopplung (ohne Anmeldung): neue Anfrage (je IP begrenzt) und Stand abfragen. Abholen übernimmt das Plugin `/api/auth/pairing/claim`.
   if (path === '/api/pairing' && req.method === 'POST') {
     await rateLimit(db, `pairing:${clientIp(req)}`, 10, 10 * 60 * 1000);
@@ -185,6 +190,11 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     ctx.waitUntil(Promise.resolve(userStub(env, user.id).closeAll()).catch(() => undefined));
     return json({ ok: true });
   }
+
+  // Abo: eigener Stand, Checkout und Kundenportal (solange es nur den Beta-Zugang gibt: 501).
+  if (path === '/api/billing' && req.method === 'GET') return json(await billingInfo(db, env, user.id));
+  if (path === '/api/billing/checkout' && req.method === 'POST') return json(await billingCheckout(env, user, await readJson(req), url.origin));
+  if (path === '/api/billing/portal' && req.method === 'POST') return json(await billingPortal(db, env, user));
 
   // Nutzer-Kanal: Ticket holen.
   if (path === '/api/user/ticket' && req.method === 'POST') return json(await issueUserTicket(db, user.id));
@@ -357,6 +367,7 @@ function toSpace(env: Env, spaceId: string, req: Request, role: string, userId =
   fwd.headers.delete('Authorization');
   fwd.headers.set('x-space-role', role);
   fwd.headers.set('x-space-user', userId);
+  fwd.headers.set('x-space-id', spaceId);
   return spaceStub(env, spaceId).fetch(fwd);
 }
 
@@ -368,7 +379,7 @@ export default {
     try {
       return withCors(await handle(req, env, ctx, cors), cors);
     } catch (e) {
-      if (e instanceof HttpError) return withCors(json({ error: e.message, message: e.message }, e.status), cors);
+      if (e instanceof HttpError) return withCors(json({ error: e.message, message: e.message, code: e.code }, e.status), cors);
       console.error(e);
       return withCors(json({ error: 'Serverfehler' }, 500), cors);
     }

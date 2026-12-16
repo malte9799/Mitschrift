@@ -36,7 +36,7 @@ if (mig.status !== 0) {
 let log = '';
 const wr = spawn(
   'pnpm',
-  ['exec', 'wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--var', 'BETTER_AUTH_SECRET:smoke-test-secret-smoke-test-secret-123', '--var', 'ALLOW_LOCAL_ORIGINS:1'],
+  ['exec', 'wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--var', 'BETTER_AUTH_SECRET:smoke-test-secret-smoke-test-secret-123', '--var', 'ALLOW_LOCAL_ORIGINS:1', '--var', 'BILLING_CACHE_MS:200'],
   { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
 );
 wr.stdout.on('data', (d) => (log += d));
@@ -102,6 +102,8 @@ function connectWs(spaceId, ticket) {
   });
 }
 
+const anon0 = (method, path, body) => fetch(BASE + path, { method, headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+
 try {
   for (let i = 0; i < 150 && !log.includes('Ready on'); i++) await sleep(200);
   if (!log.includes('Ready on')) throw new Error('wrangler dev startet nicht:\n' + log);
@@ -145,6 +147,20 @@ try {
   const got = await (await anna.cl.req('GET', '/api/account/keys')).json();
   check('Konto-Schlüssel abrufen: privater Schlüssel nur mit Konto-Schlüssel lesbar, AMK nur mit Wiederherstellungsschlüssel', K.toBase64Url(await K.unwrapPrivateKey(anna.amk, K.fromBase64Url(got.encPrivateKey), anna.id)) === K.toBase64Url(anna.kp.privateKey) && K.toBase64Url(await K.unwrapAmk(K.fromBase64Url(got.wrappedAmkRecovery), anna.recovery, anna.id)) === K.toBase64Url(anna.amk));
   check('Server speichert den Konto-Schlüssel nie im Klartext', !JSON.stringify(got).includes(K.toBase64Url(anna.amk)));
+
+  // ---- Phase 4: Abo. Ohne Abo kein eigener Bereich; Beta-Zugang vergibt das Skript `grant.mjs` ----
+  const grantCli = (...a) => spawnSync('node', ['scripts/grant.mjs', ...a, '--persist-to', state], { cwd: root, encoding: 'utf8' });
+  const billing0 = await (await a.req('GET', '/api/billing')).json();
+  check('Abo: ohne Zugang „kein Abo“, Checkout nicht verfügbar', billing0.active === false && billing0.status === 'none' && billing0.checkoutAvailable === false, JSON.stringify(billing0));
+  const noSub = await a.req('POST', '/api/spaces', { id: K.generateSpaceId() });
+  const noSubBody = await noSub.json();
+  check('Abo: ohne Abo kann niemand einen Bereich anlegen (403, subscription_required)', noSub.status === 403 && noSubBody.code === 'subscription_required', JSON.stringify(noSubBody));
+  check('Abo: Checkout und Portal 501, Webhook für Beta 404', (await a.req('POST', '/api/billing/checkout', { plan: 'monthly' })).status === 501 && (await a.req('POST', '/api/billing/portal', {})).status === 501 && (await anon0('POST', '/api/billing/webhook/beta')).status === 404);
+  const g = grantCli('anna@example.com');
+  check('Abo: grant.mjs vergibt Beta-Zugang', g.status === 0, g.stdout + g.stderr);
+  check('Abo: Zugang für unbekannte E-Mail wird gemeldet', grantCli('niemand@example.com').status !== 0);
+  const billing1 = await (await a.req('GET', '/api/billing')).json();
+  check('Abo: danach „Beta-Zugang“ aktiv', billing1.active === true && billing1.provider === 'beta' && billing1.status === 'active', JSON.stringify(billing1));
 
   // Bereich anlegen: Gerät wählt die ID und verpackt Version 1 für den Besitzer.
   const secret = K.generateSecret();
@@ -265,6 +281,35 @@ try {
   check('Betrachter darf lesen (2 Updates im Log)', ups.updates?.length === 2, JSON.stringify(ups));
   check('Betrachter: Verdichten 403', (await d.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 403);
   check('Bearbeiter: Verdichten ok', (await b.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 200);
+
+  // ---- Abo des Besitzers endet: pausiert (nichts wird gelöscht), Mitglied ohne Abo liest weiter; mit neuem Abo geht es weiter ----
+  check('Abo: Bearbeiter Ben hat selbst kein Abo und darf trotzdem mitarbeiten', (await (await b.req('GET', '/api/billing')).json()).active === false);
+  check('Abo: Ben kann keinen eigenen Bereich anlegen (403)', (await b.req('POST', '/api/spaces', { id: K.generateSpaceId() })).status === 403);
+  check('Abo: Besitzer-Zugang entziehen', grantCli('anna@example.com', '--revoke').status === 0);
+  await sleep(500); // Zwischenspeicher im Bereich (200 ms im Rauchtest)
+  const nb = wb.msgs.length;
+  wb.ws.send(JSON.stringify({ t: 'update', id: 20, docId, data: b64(await K.encrypt(users.ben.ring, K.pack('n:abc', enc('Pause')))) }));
+  await sleep(500);
+  const pausedErr = wb.msgs.slice(nb).find((m) => m.t === 'error' && m.id === 20);
+  check('Abo abgelaufen: Schreiben des Mitglieds abgelehnt (code paused, klare Meldung), kein Ack', pausedErr?.code === 'paused' && /Abo des Besitzers abgelaufen/.test(pausedErr.message) && !wb.msgs.slice(nb).some((m) => m.t === 'ack'), JSON.stringify(wb.msgs.slice(nb)));
+  const na = wa.msgs.length;
+  wa.ws.send(JSON.stringify({ t: 'update', id: 21, docId, data: b64(await K.encrypt(anna.ring, K.pack('n:abc', enc('Pause')))) }));
+  await sleep(300);
+  check('Abo abgelaufen: auch der Besitzer schreibt nicht', wa.msgs.slice(na).some((m) => m.t === 'error' && m.id === 21 && m.code === 'paused'));
+  check('Abo abgelaufen: Lesen und Aufholen gehen weiter, nichts wurde gelöscht', (await (await b.req('GET', `/api/spaces/${id}/updates?since=0`)).json()).updates?.length >= 1);
+  const wb2 = await openWs(b, id);
+  await sleep(300);
+  check('Abo abgelaufen: neue Verbindung bekommt gleich den Hinweis „paused“', wb2.status === 101 && wb2.msgs.some((m) => m.t === 'notice' && m.kind === 'paused'));
+  wb2.ws?.close();
+  check('Abo abgelaufen: Verdichten abgelehnt (402), Einladen gesperrt (403)', (await b.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 402 && (await a.req('POST', `/api/spaces/${id}/invites`, { role: 'viewer', encSecret: 'AAAA', keyVersion: 1 })).status === 403);
+  check('Abo abgelaufen: GET /api/billing meldet „beendet“', (await (await a.req('GET', '/api/billing')).json()).status === 'ended');
+  check('Abo: erneut vergeben, danach geht es weiter', grantCli('anna@example.com').status === 0);
+  await sleep(500);
+  const wb3 = await openWs(b, id);
+  await sleep(300);
+  check('Wieder aktiv: kein Hinweis „paused“, Verdichten (Schreibweg) geht', !wb3.msgs.some((m) => m.t === 'notice' && m.kind === 'paused') && (await b.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 200);
+  wb3.ws?.close();
+
 
   const spaces = await (await b.req('GET', '/api/spaces')).json();
   check('Bereichsliste für weitere Geräte', spaces.spaces.length === 1 && spaces.spaces[0].id === id);
