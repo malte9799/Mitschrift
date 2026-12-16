@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import type { Editor } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
@@ -8,6 +8,11 @@ import { guessTerm } from '@/glossary/match';
 import { commentSelection } from './sideNotes/CommentMark';
 import { normalizeHrefInput } from '@/lib/url';
 import { formatShortcut } from '@/ui/shortcut';
+import { isTauri } from '@/platform';
+import { insertInlineMath } from './math/MathNodes';
+import { highlightOf, toggleHighlight } from './highlight';
+import { MorePanel, NoteLinkPanel } from './ToolbarPanels';
+import { ColorBar } from './ColorBar';
 
 interface ToolbarProps {
   editor: Editor;
@@ -35,24 +40,28 @@ export function termFromSelection(editor: Editor) {
   openTermDialog(text ? guessTerm(text) : {});
 }
 
-const marks: { name: string; icon: IconName; label: string; toggle: (e: Editor) => void }[] = [
-  { name: 'bold', icon: 'bold', label: 'Fett', toggle: (e) => e.chain().focus().toggleBold().run() },
-  { name: 'italic', icon: 'italic', label: 'Kursiv', toggle: (e) => e.chain().focus().toggleItalic().run() },
-  { name: 'strike', icon: 'strike', label: 'Durchgestrichen', toggle: (e) => e.chain().focus().toggleStrike().run() },
-  { name: 'code', icon: 'code', label: 'Inline-Code', toggle: (e) => e.chain().focus().toggleCode().run() },
-  { name: 'cloze', icon: 'cloze', label: 'Als Lücke markieren', toggle: (e) => e.chain().focus().toggleCloze().run() },
-  { name: 'kbd', icon: 'kbd', label: 'Taste', toggle: (e) => e.chain().focus().toggleKbd().run() },
-  { name: 'subscript', icon: 'subscript', label: 'Tiefgestellt', toggle: (e) => e.chain().focus().toggleSubscript().run() },
-  { name: 'superscript', icon: 'superscript', label: 'Hochgestellt', toggle: (e) => e.chain().focus().toggleSuperscript().run() },
+const marks: { name: string; icon: IconName; label: string; shortcut: string; toggle: (e: Editor) => void }[] = [
+  { name: 'bold', icon: 'bold', label: 'Fett', shortcut: '⌘B', toggle: (e) => e.chain().focus().toggleBold().run() },
+  { name: 'italic', icon: 'italic', label: 'Kursiv', shortcut: '⌘I', toggle: (e) => e.chain().focus().toggleItalic().run() },
+  { name: 'underline', icon: 'underline', label: 'Unterstrichen', shortcut: '⌘U', toggle: (e) => e.chain().focus().toggleUnderline().run() },
+  { name: 'strike', icon: 'strike', label: 'Durchgestrichen', shortcut: '⇧⌘S', toggle: (e) => e.chain().focus().toggleStrike().run() },
+  { name: 'code', icon: 'code', label: 'Inline-Code', shortcut: '⌘E', toggle: (e) => e.chain().focus().toggleCode().run() },
 ];
 
-/** Format-Popover bei Textauswahl, inkl. Inline-Link-Eingabe statt window.prompt. */
+const TOOLBAR_KEY = 'textToolbar';
+
+type Panel = 'noteLink' | 'more' | null;
+
+/** Format-Popover bei Textauswahl: Markieren | Auszeichnungen | Link, Notiz, Formel | Kommentar | Mehr. */
 export function Toolbar({ editor }: ToolbarProps) {
   const [linkMode, setLinkMode] = useState(false);
   const [linkValue, setLinkValue] = useState('');
+  const [panel, setPanel] = useState<Panel>(null);
+  const [colorMode, setColorMode] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   function openLink() {
+    setPanel(null);
     setLinkValue((editor.getAttributes('link').href as string | undefined) ?? '');
     setLinkMode(true);
   }
@@ -67,19 +76,49 @@ export function Toolbar({ editor }: ToolbarProps) {
   }, [linkMode]);
 
   useEffect(() => {
-    const close = () => setLinkMode(false);
+    const close = () => {
+      setLinkMode(false);
+      setColorMode(false);
+      setPanel(null);
+    };
     editor.on('selectionUpdate', close);
     return () => {
       editor.off('selectionUpdate', close);
     };
   }, [editor]);
 
+  // Die Leiste wechselt ihren Inhalt und damit ihre Breite – neu ausrichten, sonst springt sie erst beim nächsten Klick.
+  useLayoutEffect(() => {
+    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(TOOLBAR_KEY, 'updatePosition'));
+  }, [editor, linkMode, colorMode]);
+
   const preventFocusLoss = (e: React.MouseEvent) => e.preventDefault();
+  // Auch Klicks neben die Knöpfe (Lücken, Trenner, Rand) dürfen dem Editor den Fokus nicht nehmen – sonst verschwindet die Leiste.
+  const keepEditorFocus = (e: React.MouseEvent) => {
+    if (!(e.target as HTMLElement).closest('input, label')) e.preventDefault();
+  };
+  const done = () => setPanel(null);
+
+  const button = (label: string, icon: IconName, onClick: () => void, active = false, shortcut?: string, className = '') => (
+    <button
+      type="button"
+      className={`${className}${active ? ' active' : ''}`}
+      onMouseDown={preventFocusLoss}
+      onClick={onClick}
+      aria-label={label}
+      title={shortcut ? `${label} (${formatShortcut(shortcut)})` : label}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+  const toggle = (p: Panel) => () => setPanel(panel === p ? null : p);
 
   return (
     <BubbleMenu
       editor={editor}
+      pluginKey={TOOLBAR_KEY}
       className="c-editor-toolbar"
+      onMouseDown={keepEditorFocus}
       options={{ placement: 'top', offset: 8 }}
       // Nur bei Textauswahl – nicht, wenn ein ganzer Block (Diagramm, Quiz, Bild …) markiert ist.
       shouldShow={({ state, from, to, view }) =>
@@ -115,38 +154,26 @@ export function Toolbar({ editor }: ToolbarProps) {
             <Icon name="check" />
           </button>
         </form>
+      ) : colorMode ? (
+        <ColorBar editor={editor} back={() => setColorMode(false)} />
       ) : (
         <>
+          {button('Markieren', 'marker', () => toggleHighlight(editor), !!highlightOf(editor), '⇧⌘H')}
+          {button('Farben wählen', 'chevron', () => { setPanel(null); setColorMode(true); }, false, undefined, 'is-chevron')}
           {marks.map((m) => (
-            <button
-              key={m.name}
-              type="button"
-              className={editor.isActive(m.name) ? 'active' : ''}
-              onMouseDown={preventFocusLoss}
-              onClick={() => m.toggle(editor)}
-              aria-label={m.label}
-              title={m.label}
-            >
-              <Icon name={m.icon} />
-            </button>
+            <Fragment key={m.name}>{button(m.label, m.icon, () => m.toggle(editor), editor.isActive(m.name), m.shortcut)}</Fragment>
           ))}
-          <button
-            type="button"
-            className={editor.isActive('link') ? 'active' : ''}
-            onMouseDown={preventFocusLoss}
-            onClick={openLink}
-            aria-label="Link"
-            title="Link"
-          >
-            <Icon name="link" />
-          </button>
           <span className="c-editor-toolbar-sep" />
-          <button type="button" onMouseDown={preventFocusLoss} onClick={() => commentSelection(editor)} aria-label="Kommentieren" title={`Kommentieren (${formatShortcut('⌥⌘M')})`}>
-            <Icon name="sticky" />
-          </button>
-          <button type="button" onMouseDown={preventFocusLoss} onClick={() => termFromSelection(editor)} aria-label="Als Begriff ins Glossar" title={`Als Begriff ins Glossar (${formatShortcut('⇧⌘G')})`}>
-            <Icon name="book" />
-          </button>
+          {button('Link', 'link', openLink, editor.isActive('link'))}
+          {button('Notiz verlinken', 'at', toggle('noteLink'), panel === 'noteLink')}
+          {button('Als Formel', 'sqrt', () => insertInlineMath(editor), false, '⇧⌘M')}
+          <span className="c-editor-toolbar-sep" />
+          {button('Kommentieren', 'commentPlus', () => commentSelection(editor), false, '⌥⌘M')}
+          {isTauri && button('Frage beantworten (KI)', 'sparkle', () => void import('@/connectors/answer').then((m) => m.answerAtCursor(editor)), false, '⌥⌘↩')}
+          <span className="c-editor-toolbar-sep" />
+          {button('Mehr', 'sliders', toggle('more'), panel === 'more')}
+          {panel === 'noteLink' && <NoteLinkPanel editor={editor} done={done} />}
+          {panel === 'more' && <MorePanel editor={editor} done={done} onGlossary={() => termFromSelection(editor)} />}
         </>
       )}
     </BubbleMenu>

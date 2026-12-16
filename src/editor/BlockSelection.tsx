@@ -1,19 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Editor } from '@tiptap/react';
 import { ownsKeys } from '@/ui/ownKeys';
 import { pixelScale } from '@/app/docZoom';
-import { blockUnits, caretAtUnitEnd, deleteUnits, isListItem, moveUnits, outermostCount, unitAt, unitRect, withDescendants } from './blockUnits';
+import { blockUnits, caretAtUnitEnd, deleteUnits, isListItem, moveUnits, outermostCount, unitAt, unitRect, withDescendants, getBlockSelection, selectionKey } from './blockUnits';
 import { barSticky, setBarSticky } from './BlockBar';
 
-const selectionKey = new PluginKey<number[]>('blockSelection');
-
-/** Positionen der markierten Block-Einheiten (aufsteigend), leer wenn keine Block-Auswahl. */
-export function getBlockSelection(state: EditorState): number[] {
-  return selectionKey.getState(state) ?? [];
-}
+export { getBlockSelection };
 
 /**
  * Markiert die Blöcke an `positions` und legt die Textauswahl darüber, damit Format-Befehle greifen.

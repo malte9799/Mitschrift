@@ -37,6 +37,20 @@ veröffentlicht das Release.
 | `src/blocks/` | Interaktive Lern-Blöcke, je Ordner Node + React-View |
 | `src/storage/` | `StorageAdapter`-Schnittstelle + IndexedDB-Umsetzung (local-first) |
 
+## Konnektoren (nur Desktop-App)
+
+Unter Einstellungen → Konnektoren:
+
+- **KI-Agenten** – Claude Desktop, Claude Code, Codex und Cursor per Klick verbinden (`src-tauri/src/agents.rs`). Dahinter ein lokaler MCP-Server (`src/connectors/mcp.ts`, `src-tauri/src/connectors.rs`). Claude, Codex, Cursor u. a.
+  suchen und lesen Notizen, auf Wunsch legen sie auch an und ergänzen. Nur auf `127.0.0.1`, mit Schlüssel, nur solange die App läuft.
+- **KI-Assistent** (⌥⌘A) – Claude, OpenAI oder Ollama: Zusammenfassung, eigene Fragen und Lern-Blöcke (Karteikarten, Quiz,
+  Lückentext, Zuordnen, Reihenfolge, offene Fragen) aus der Notiz oder zu einem Thema.
+- **Fragen in der Notiz** (⌥⌘↩ oder `/Frage beantworten`) – die Antwort erscheint unter der Frage. Grundlage sind Text und
+  Anhänge (PDF, Bilder, Word, PowerPoint, Excel, Text). Ollama liest keine PDFs.
+- **Programme** – Kalender-Abos (iCal), Anki (AnkiConnect), GitHub (Link-Status, eigene Issues).
+
+API-Schlüssel, Token und Kalender-Adressen liegen im Schlüsselbund des Systems.
+
 ## Kalender-Integrationen
 
 Der Kalender (`/kalender`) kann Termine aus externen Quellen einblenden, je mit eigenem

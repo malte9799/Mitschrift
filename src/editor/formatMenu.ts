@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react';
 import { blockTypes, type BlockTypeId } from './blockTypes';
 import { formatChain } from './BlockSelection';
+import { highlightOf, toggleHighlight } from './highlight';
 import { CTX_SEP, type CtxEntry, type CtxItem } from '@/ui/contextMenu';
 
 /**
@@ -54,6 +55,7 @@ export function markEntries(ed: Editor | null): CtxItem[] {
     mark(ed, 'Unterstrichen', 'underline', '⌘U', (e) => formatChain(e).toggleUnderline().run()),
     mark(ed, 'Durchgestrichen', 'strike', '⇧⌘S', (e) => formatChain(e).toggleStrike().run()),
     mark(ed, 'Inline-Code', 'code', '⌘E', (e) => formatChain(e).toggleCode().run()),
+    { label: 'Markieren', shortcut: '⇧⌘H', checked: !!ed && !!highlightOf(ed), disabled: !ed, action: () => ed && toggleHighlight(ed) },
     mark(ed, 'Als Lücke markieren', 'cloze', '⇧⌘L', (e) => formatChain(e).toggleCloze().run()),
   ];
 }

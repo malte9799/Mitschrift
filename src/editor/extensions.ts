@@ -23,8 +23,13 @@ import { GlossaryHighlight } from '@/glossary/GlossaryHighlight';
 import { FocusMode } from './FocusMode';
 import { CommentMark } from './sideNotes/CommentMark';
 import { Column, Columns } from './columns/Columns';
+import { AiAnswer } from './AiAnswer';
+import { Caret } from './Caret';
+import { HighlightMark, TextColors } from './highlight';
+import { isTauri } from '@/platform';
 
 export const noteExtensions = [
+  ...(isTauri ? [AiAnswer] : []),
   StarterKit.configure({
     heading: { levels: [1, 2, 3] },
     link: {
@@ -43,6 +48,9 @@ export const noteExtensions = [
   TaskDueItem.configure({ nested: true }),
   TextStyle,
   Color,
+  HighlightMark,
+  TextColors,
+  Caret,
   TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
   TextVariantExtension,
   StoredImage,

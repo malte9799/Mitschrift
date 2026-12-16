@@ -24,6 +24,15 @@
     "process:allow-restart",
     "opener:default",
     {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://*" },
+        { "url": "https://*:*" },
+        { "url": "http://localhost:*" },
+        { "url": "http://127.0.0.1:*" }
+      ]
+    },
+    {
       "identifier": "fs:allow-write-file",
       "allow": [
         {

@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import { Icon } from '@/ui/Icon';
+import { isTauri } from '@/platform';
 import { noteIdFromHref } from '@/app/noteLinks';
 import { useEditable } from '../useEditable';
 import { externalLinkToBlock } from './SmartLinkNode';
 import { analyzeUrl } from './urlPatterns';
 import { Favicon } from './Favicon';
+import { GithubStatus } from './GithubStatus';
 
 const OPEN_DELAY = 380;
 const CLOSE_DELAY = 220;
@@ -96,6 +98,7 @@ export function SmartLinkHover({ editor }: { editor: Editor }) {
         </span>
         <Icon name="external" />
       </a>
+      {isTauri && <GithubStatus href={target.href} />}
       {editable && (
         <div className="sl-hover-options">
           <button type="button" className="sl-hover-embed" onClick={() => embed('row')}>

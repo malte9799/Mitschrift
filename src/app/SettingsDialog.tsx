@@ -4,7 +4,8 @@ import { themeMeta, useTheme, type Theme } from './theme';
 import { codeThemeMeta, useCodeTheme, type CodeTheme } from './codeTheme';
 import { ZOOM_STEPS, setZoom, useDocZoom } from './docZoom';
 import { setHighlight, useHighlight } from '@/glossary/store';
-import { DOC_FONTS, FONT_SIZES, LINE_HEIGHTS, PAGE_WIDTHS, resetPrefs, setPref, usePrefs, type DocFont, type FontSize, type LineHeight, type PageWidth } from './prefs';
+import { blinkCaret } from '@/editor/caretBlink';
+import { CARET_STYLES, type CaretStyle, DOC_FONTS, FONT_SIZES, LINE_HEIGHTS, PAGE_WIDTHS, resetPrefs, setPref, usePrefs, type DocFont, type FontSize, type LineHeight, type PageWidth } from './prefs';
 import { getFocus, subscribeFocus, toggleFocusDim, toggleFocusTypewriter } from './focusMode';
 import { loadLearnPrefs, saveLearnPrefs, type LearnPrefs } from '@/learn/store';
 import { TRASH_DAYS } from './actions';
@@ -17,6 +18,7 @@ import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
 import { version as APP_VERSION } from '../../package.json';
 import { useFocusTrap } from '@/ui/useFocusTrap';
+import type { ConnectorEntry } from '@/connectors/settings';
 
 /** Aktionen, die im Menü liegen (sie brauchen dessen Dialoge und Router-Zugriff) und hier nur angestoßen werden. */
 export interface SettingsActions {
@@ -29,7 +31,7 @@ export interface SettingsActions {
   openRoute: (path: string) => void;
 }
 
-type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'storage' | 'shortcuts' | 'about';
+type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'shortcuts' | 'about';
 type NavIcon = 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
 
 const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon }[] }[] = [
@@ -42,6 +44,7 @@ const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon
       { id: 'appearance', label: 'Erscheinungsbild', icon: 'palette' },
     ],
   },
+  ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren', icon: 'sparkle' as const }] }] : []),
   { label: 'Daten', items: [{ id: 'storage', label: 'Speicher & Backup', icon: 'folder' }] },
   {
     label: 'Hilfe',
@@ -140,6 +143,22 @@ export function SettingsDialog({ open, onClose, actions }: { open: boolean; onCl
   );
 }
 
+/** So blinkt der Cursor mit den aktuellen Werten. */
+function CaretPreview() {
+  const prefs = usePrefs();
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const blink = blinkCaret(ref.current!, prefs);
+    return blink.stop;
+  }, [prefs]);
+  return (
+    <span className="c-caret-preview" aria-hidden="true">
+      Text
+      <span ref={ref} />
+    </span>
+  );
+}
+
 function useEntries(actions: SettingsActions): Entry[] {
   const zoom = useDocZoom();
   const highlight = useHighlight();
@@ -148,6 +167,10 @@ function useEntries(actions: SettingsActions): Entry[] {
   const vault = useVaultState();
   const [status, setStatus] = useState<StorageStatus | null>(null);
   const [denied, setDenied] = useState(false);
+  const [connectors, setConnectors] = useState<ConnectorEntry[]>([]);
+  useEffect(() => {
+    if (isTauri) void import('@/connectors/settings').then((m) => setConnectors(m.connectorEntries));
+  }, []);
   useEffect(() => {
     void storageStatus().then(setStatus);
   }, []);
@@ -176,7 +199,17 @@ function useEntries(actions: SettingsActions): Entry[] {
   );
   const toggle = (checked: boolean, set: (v: boolean) => void) => <input type="checkbox" role="switch" checked={checked} onChange={(e) => set(e.target.checked)} />;
 
+  const range = (label: string, value: number, min: number, max: number, step: number, unit: string, set: (v: number) => void) => (
+    <span className="mb-range">
+      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} />
+      <output>
+        {value} {unit}
+      </output>
+    </span>
+  );
+
   return [
+    ...connectors.map((c) => ({ ...c, section: 'connectors' as const })),
     {
       section: 'general',
       group: 'Dokument',
@@ -217,7 +250,7 @@ function useEntries(actions: SettingsActions): Entry[] {
       section: 'general',
       group: 'Zurücksetzen',
       title: 'Darstellung zurücksetzen',
-      hint: 'Setzt Zoom, Seitenbreite, Schrift, Fokus-Optionen und Animationen auf die Standardwerte. Notizen bleiben unberührt.',
+      hint: 'Setzt Zoom, Seitenbreite, Schrift, Cursor, Fokus-Optionen und Animationen auf die Standardwerte. Notizen bleiben unberührt.',
       keywords: 'standard reset',
       control: (
         <button
@@ -392,6 +425,58 @@ function useEntries(actions: SettingsActions): Entry[] {
       hint: 'Zeigt in der Seitenleiste nur Titel und Tags, ohne Textvorschau.',
       keywords: 'seitenleiste vorschau liste',
       control: toggle(prefs.compactList, (v) => setPref('compactList', v)),
+    },
+    {
+      section: 'appearance',
+      group: 'Cursor',
+      title: 'Vorschau',
+      hint: 'Gilt für den Text in Notizen, mit Maus oder Trackpad.',
+      keywords: 'cursor caret schreibmarke',
+      control: <CaretPreview />,
+    },
+    {
+      section: 'appearance',
+      group: 'Cursor',
+      title: 'Sichtbar',
+      hint: 'Wie lange der Cursor beim Blinken zu sehen ist.',
+      keywords: 'cursor caret tempo blinken an geschwindigkeit',
+      control: range('Cursor sichtbar', prefs.caretOn, 100, 1500, 10, 'ms', (v) => setPref('caretOn', v)),
+    },
+    {
+      section: 'appearance',
+      group: 'Cursor',
+      title: 'Unsichtbar',
+      hint: 'Wie lange er verschwindet. Bei 0 blinkt er nicht.',
+      keywords: 'cursor caret tempo blinken aus geschwindigkeit',
+      control: range('Cursor unsichtbar', prefs.caretOff, 0, 1500, 10, 'ms', (v) => setPref('caretOff', v)),
+    },
+    {
+      section: 'appearance',
+      group: 'Cursor',
+      title: 'Übergang',
+      keywords: 'cursor caret fade blink überblenden',
+      control: seg<CaretStyle>('Cursor-Übergang', prefs.caretStyle, CARET_STYLES, (v) => setPref('caretStyle', v)),
+    },
+    {
+      section: 'appearance',
+      group: 'Cursor',
+      title: 'Farbe',
+      keywords: 'cursor caret farbe',
+      control: (
+        <span className="mb-range">
+          <input type="color" aria-label="Cursor-Farbe" value={prefs.caretColor || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()} onChange={(e) => setPref('caretColor', e.target.value)} />
+          <button type="button" className="b-btn" disabled={!prefs.caretColor} onClick={() => setPref('caretColor', '')}>
+            Akzentfarbe
+          </button>
+        </span>
+      ),
+    },
+    {
+      section: 'appearance',
+      group: 'Cursor',
+      title: 'Dicke',
+      keywords: 'cursor caret breite stärke',
+      control: range('Cursor-Dicke', prefs.caretWidth, 1, 6, 0.5, 'px', (v) => setPref('caretWidth', v)),
     },
     {
       section: 'storage',

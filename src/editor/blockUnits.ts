@@ -1,5 +1,5 @@
 import { Fragment, type Node as PMNode, type NodeType } from '@tiptap/pm/model';
-import { Selection, type Transaction } from '@tiptap/pm/state';
+import { PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { canJoin } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 
@@ -20,6 +20,14 @@ export interface BlockUnit {
   depth: number;
   /** Position der umgebenden Liste bzw. -1 auf oberster Ebene. */
   listPos: number;
+}
+
+/** Plugin-State der Block-Auswahl (gefüllt von BlockSelection.tsx). */
+export const selectionKey = new PluginKey<number[]>('blockSelection');
+
+/** Positionen der markierten Block-Einheiten (aufsteigend), leer wenn keine Block-Auswahl. */
+export function getBlockSelection(state: EditorState): number[] {
+  return selectionKey.getState(state) ?? [];
 }
 
 export const isListItem = (node: PMNode) => ITEM_TYPES.has(node.type.name);
@@ -97,6 +105,41 @@ export function unitRect(view: EditorView, pos: number): DOMRect | null {
   const nested = el.querySelector(':scope > ul, :scope > ol, :scope > div > ul, :scope > div > ol');
   if (!nested) return r;
   return new DOMRect(r.left, r.top, r.width, nested.getBoundingClientRect().top - r.top);
+}
+
+/**
+ * Was ein Layout übernehmen soll: die markierten Blöcke, sonst alles, was die Textauswahl berührt.
+ * `null`, wenn nichts ausgewählt ist oder die Auswahl in einem anderen Block steckt (Spalte, Toggle …).
+ */
+export function selectedUnits(state: EditorState): BlockUnit[] | null {
+  const { doc, selection } = state;
+  let positions = getBlockSelection(state);
+  if (!positions.length) {
+    if (selection.empty) return null;
+    positions = blockUnits(doc)
+      .filter((u) => u.pos < selection.to && u.pos + u.node.nodeSize > selection.from)
+      .map((u) => u.pos);
+  }
+  const units = outermost(doc, positions).sort((a, b) => a.pos - b.pos);
+  const movable = (u: BlockUnit) => {
+    const $pos = doc.resolve(u.pos);
+    for (let d = $pos.depth; d > 0; d--) if (!LIST_TYPES.has($pos.node(d).type.name) && !isListItem($pos.node(d))) return false;
+    return true;
+  };
+  return units.length && units.every(movable) ? units : null;
+}
+
+/** Die Blöcke als eigenständiger Inhalt – aufeinanderfolgende Listenpunkte wieder in einer Liste. */
+export function unitContent(doc: PMNode, units: BlockUnit[]): PMNode[] {
+  const out: PMNode[] = [];
+  for (const u of units) {
+    const list = u.listPos >= 0 ? doc.nodeAt(u.listPos) : null;
+    const last = out[out.length - 1];
+    if (!list) out.push(u.node);
+    else if (last?.type === list.type) out[out.length - 1] = last.copy(last.content.addToEnd(u.node));
+    else out.push(list.type.create(list.attrs, u.node));
+  }
+  return out;
 }
 
 /** Löscht die Einheiten; leer gewordene Listen verschwinden mit (deleteRange). */

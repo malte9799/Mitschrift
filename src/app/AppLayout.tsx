@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { MenuBar } from './MenuBar';
 import { dedupeTags, purgeOldTrash } from './actions';
 import { seedDebugDocs } from '@/debug/debugDocs';
 import { DialogHost, alertDialog } from '@/ui/Dialog';
+import { isTauri } from '@/platform';
 import { TermDialogHost } from '@/glossary/TermDialog';
 import { EventDialogHost } from './EventDialog';
 import { CaptureDialogHost } from './CaptureDialog';
@@ -21,6 +22,9 @@ import { reloadEvents } from './eventStore';
 import { getVaultState } from '@/storage/vault';
 import { VaultImportBanner } from './VaultImportBanner';
 import { setFocusOn, useFocus } from './focusMode';
+
+// Konnektoren gibt es nur in der App – im Browser wird ihr Code nie geladen.
+const AiDialogHost = lazy(() => import('@/connectors/AiDialog').then((m) => ({ default: m.AiDialogHost })));
 
 const COLLAPSED_KEY = 'mitschrift-sidebar-collapsed';
 
@@ -60,6 +64,7 @@ export function AppLayout() {
     // Einmalige Pflege: Tags mit gleichem Namen zusammenführen (sonst doppelt in der Gruppierung).
     void dedupeTags();
     void purgeOldTrash();
+    if (isTauri) void import('@/connectors/init').then((m) => m.initConnectors());
   }, []);
 
   // Notiz-Ordner von außen geändert (anderes Programm, anderer Tab, Sync-Dienst): Ansichten neu laden.
@@ -137,6 +142,11 @@ export function AppLayout() {
       <EventDialogHost />
       <CaptureDialogHost />
       <CommandPalette />
+      {isTauri && (
+        <Suspense fallback={null}>
+          <AiDialogHost />
+        </Suspense>
+      )}
       <ConflictHost />
       <DialogHost />
       <VaultImportBanner />

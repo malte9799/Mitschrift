@@ -37,6 +37,7 @@ import './styles/codeThemes.css';
 import './styles/menubar.css';
 import './styles/tools.css';
 import './styles/images.css';
+import './styles/connectors.css';
 
 void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');

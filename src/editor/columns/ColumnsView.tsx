@@ -12,6 +12,7 @@ const layouts: { id: ColumnsLayout; label: string }[] = [
 export function ColumnsView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   const bar = useBlockBar(editor, getPos);
   const count = node.childCount;
+  const isEmpty = (col: typeof node) => col.childCount === 1 && col.firstChild!.isTextblock && col.firstChild!.content.size === 0;
   const layout = (count === 2 ? node.attrs.layout : 'equal') as ColumnsLayout;
 
   function addColumn() {
@@ -21,16 +22,16 @@ export function ColumnsView({ node, editor, getPos, updateAttributes }: NodeView
     editor.chain().focus().insertContentAt(end, { type: 'column', content: [{ type: 'paragraph' }] }).setTextSelection(end + 2).run();
   }
 
-  /** Letzte Spalte entfernen; ihr Inhalt wandert ans Ende der Spalte davor. */
+  /** Letzte Spalte entfernen; ihr Inhalt wandert ans Ende der Spalte davor. Bei zwei Spalten: zurück zu normalem Text. */
   function removeColumn() {
     const pos = getPos();
-    if (typeof pos !== 'number' || count <= 2) return;
+    if (count <= 2) return unwrap();
+    if (typeof pos !== 'number') return;
     const last = node.lastChild!;
     const lastStart = pos + node.nodeSize - 1 - last.nodeSize;
-    const empty = last.childCount === 1 && last.firstChild!.isTextblock && last.firstChild!.content.size === 0;
     const tr = editor.state.tr.delete(lastStart, lastStart + last.nodeSize);
     // lastStart - 1: Position am Ende der vorherigen Spalte (vor deren schließendem Token).
-    if (!empty) tr.insert(lastStart - 1, last.content);
+    if (!isEmpty(last)) tr.insert(lastStart - 1, last.content);
     editor.view.dispatch(tr);
   }
 
@@ -39,7 +40,11 @@ export function ColumnsView({ node, editor, getPos, updateAttributes }: NodeView
     const pos = getPos();
     if (typeof pos !== 'number') return;
     let content = Fragment.empty;
-    node.forEach((col) => (content = content.append(col.content)));
+    // Leere Spalten hinterlassen keine Leerzeilen.
+    node.forEach((col) => {
+      if (!isEmpty(col)) content = content.append(col.content);
+    });
+    if (!content.size) content = Fragment.from(editor.schema.nodes.paragraph.create());
     editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + node.nodeSize, content));
     editor.commands.focus();
   }
@@ -49,7 +54,7 @@ export function ColumnsView({ node, editor, getPos, updateAttributes }: NodeView
       {bar.render(
         <>
           <BarButton icon="colAdd" label="Spalte hinzufügen" text="Spalte" disabled={count >= MAX_COLUMNS} onClick={addColumn} />
-          <BarButton icon="colDel" label="Letzte Spalte entfernen" text="Entfernen" disabled={count <= 2} onClick={removeColumn} />
+          <BarButton icon="colDel" label={count > 2 ? 'Letzte Spalte entfernen' : 'Spalte entfernen (zurück zu normalem Text)'} text="Entfernen" onClick={removeColumn} />
           {count === 2 && (
             <>
               <BarSep />

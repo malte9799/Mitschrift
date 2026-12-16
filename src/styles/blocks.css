@@ -260,8 +260,14 @@ button.b-toggle-summary{cursor:pointer}
 @media (max-width:560px){.d-steps-detail{flex-direction:column;align-items:stretch}.d-step-label{font-size:11.5px}}
 
 /* ---------- Zeitstrahl ---------- */
-.d-timeline{position:relative;list-style:none;margin:6px 0 0;padding:0 0 0 30px;display:flex;flex-direction:column;gap:16px}
-.d-timeline-line{position:absolute;left:9px;top:6px;bottom:6px;width:2px;border-radius:1px;background:linear-gradient(var(--accent),#E267C8);transform-origin:top}
+/* Drei Klassen: sonst gewinnen die Listen-Abstände des Editors und die Punkte rutschen neben die Linie. */
+.b-diagram ol.d-timeline.d-timeline{position:relative;list-style:none;margin:6px 0 0;padding:0 0 0 30px;display:flex;flex-direction:column;gap:16px}
+.b-diagram ol.d-timeline.d-timeline li{margin:0}
+/* Von der Mitte des eigenen Punkts bis zur Mitte des nächsten (16px = Abstand der Einträge). */
+.d-timeline li:not(:last-child)::before{
+  content:'';position:absolute;left:-21px;top:12px;width:2px;height:calc(100% + 16px);
+  background:linear-gradient(color-mix(in srgb,#E267C8 var(--from),var(--accent)),color-mix(in srgb,#E267C8 var(--to),var(--accent)));
+}
 .d-timeline li{position:relative;display:flex;flex-direction:column}
 .d-timeline-dot{
   position:absolute;left:-27px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--card);
@@ -274,7 +280,8 @@ button.b-toggle-summary{cursor:pointer}
 .d-bars{display:flex;flex-direction:column;gap:10px;margin-top:4px}
 .d-bar-row{display:grid;grid-template-columns:minmax(80px,28%) 1fr;gap:12px;align-items:center}
 .d-bar-label{font-size:14.5px;font-weight:500;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.d-bar-track{position:relative;display:flex;align-items:center;gap:8px;height:28px}
+.d-bar-track{position:relative;display:flex;align-items:center;gap:8px;height:28px;font-size:13.5px}
+.d-bar-space{flex:none;height:100%}
 .d-bar-fill{
   height:100%;border-radius:8px;flex:none;
   background:linear-gradient(90deg,hsl(calc(245 + var(--hue) * .15) 70% 64%),hsl(calc(290 + var(--hue) * .15) 68% 68%));
@@ -291,8 +298,10 @@ button.b-toggle-summary{cursor:pointer}
 .d-cycle-arc.is-active{stroke:var(--accent)}
 .d-cycle-arrowhead{fill:var(--ink-faint)}
 .d-cycle-runner{fill:var(--accent);filter:drop-shadow(0 0 6px var(--accent))}
+.d-cycle-orbit{transform-origin:150px 150px;transition:transform .6s var(--ease)}
 .d-cycle-node{
-  position:absolute;max-width:120px;padding:6px 12px;border-radius:999px;border:0;
+  /* max-content: rechts stehende Stationen würden sonst auf den Rest bis zum Rand gequetscht. */
+  position:absolute;width:max-content;max-width:120px;padding:6px 12px;border-radius:999px;border:0;
   background:var(--card);box-shadow:var(--shadow),inset 0 0 0 1px var(--line);font-size:13px;font-weight:600;line-height:1.25;
   cursor:pointer;color:var(--ink);transition:background .3s,color .3s,box-shadow .3s;
 }

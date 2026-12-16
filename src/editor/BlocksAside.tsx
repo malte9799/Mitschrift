@@ -23,7 +23,8 @@ export function BlocksAside({ editor }: BlocksAsideProps) {
                   key={b.id}
                   type="button"
                   onClick={() => {
-                    prepareBlockInsert(editor);
+                    // Spalten nehmen die ausgewählten Blöcke mit – die Auswahl darf vorher nicht fallen.
+                    if (!b.id.startsWith('columns')) prepareBlockInsert(editor);
                     b.run(editor);
                   }}
                   title={b.label}

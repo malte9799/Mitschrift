@@ -6,6 +6,9 @@ export type DocFont = 'sans' | 'serif' | 'mono';
 export type LineHeight = 'compact' | 'normal' | 'airy';
 export type FontSize = 'small' | 'normal' | 'large';
 
+export type CaretStyle = 'blink' | 'fade';
+export const CARET_STYLES: Record<CaretStyle, { label: string }> = { blink: { label: 'Blinken' }, fade: { label: 'Überblenden' } };
+
 export interface Prefs {
   pageWidth: PageWidth;
   font: DocFont;
@@ -17,6 +20,12 @@ export interface Prefs {
   reduceMotion: boolean;
   /** In der Notizliste keine Textvorschau zeigen. */
   compactList: boolean;
+  /** Text-Cursor im Editor: Dauer sichtbar/unsichtbar in ms, Übergang, Farbe ('' = Akzent) und Dicke in px. */
+  caretOn: number;
+  caretOff: number;
+  caretStyle: CaretStyle;
+  caretColor: string;
+  caretWidth: number;
 }
 
 export const PAGE_WIDTHS: Record<PageWidth, { label: string; css: string }> = {
@@ -41,7 +50,9 @@ export const FONT_SIZES: Record<FontSize, { label: string; css: string }> = {
   large: { label: 'Groß', css: '19px' },
 };
 
-const DEFAULTS: Prefs = { pageWidth: 'normal', font: 'sans', lineHeight: 'normal', fontSize: 'normal', spellcheck: true, reduceMotion: false, compactList: false };
+const DEFAULTS: Prefs = { pageWidth: 'normal', font: 'sans', lineHeight: 'normal', fontSize: 'normal', spellcheck: true, reduceMotion: false, compactList: false, caretOn: 530, caretOff: 530, caretStyle: 'blink', caretColor: '', caretWidth: 2 };
+
+const within = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && v >= min && v <= max ? v : fallback);
 const KEY = 'mitschrift.prefs';
 
 function load(): Prefs {
@@ -55,6 +66,11 @@ function load(): Prefs {
       spellcheck: v.spellcheck ?? DEFAULTS.spellcheck,
       reduceMotion: v.reduceMotion ?? DEFAULTS.reduceMotion,
       compactList: v.compactList ?? DEFAULTS.compactList,
+      caretOn: within(v.caretOn, 100, 1500, DEFAULTS.caretOn),
+      caretOff: within(v.caretOff, 0, 1500, DEFAULTS.caretOff),
+      caretStyle: v.caretStyle && v.caretStyle in CARET_STYLES ? v.caretStyle : DEFAULTS.caretStyle,
+      caretColor: /^#[0-9a-f]{6}$/i.test(v.caretColor ?? '') ? v.caretColor! : DEFAULTS.caretColor,
+      caretWidth: within(v.caretWidth, 1, 6, DEFAULTS.caretWidth),
     };
   } catch {
     return DEFAULTS;
@@ -70,6 +86,9 @@ function apply(p: Prefs) {
   root.style.setProperty('--doc-font', DOC_FONTS[p.font].css);
   root.style.setProperty('--doc-lh', LINE_HEIGHTS[p.lineHeight].css);
   root.style.setProperty('--doc-size', FONT_SIZES[p.fontSize].css);
+  root.style.setProperty('--pref-caret-width', `${p.caretWidth}px`);
+  if (p.caretColor) root.style.setProperty('--pref-caret-color', p.caretColor);
+  else root.style.removeProperty('--pref-caret-color');
   root.toggleAttribute('data-reduce-motion', p.reduceMotion);
   root.toggleAttribute('data-compact-list', p.compactList);
   document.querySelectorAll('.ProseMirror').forEach((el) => el.setAttribute('spellcheck', String(p.spellcheck)));
@@ -98,12 +117,11 @@ export function resetPrefs() {
   listeners.forEach((l) => l());
 }
 
+export function subscribePrefs(l: () => void) {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+
 export function usePrefs(): Prefs {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => prefs,
-  );
+  return useSyncExternalStore(subscribePrefs, () => prefs);
 }

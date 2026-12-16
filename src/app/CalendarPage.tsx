@@ -12,7 +12,7 @@ import { INTEGRATIONS, isSourceVisible, toggleSource, useVisibleSources } from '
 import { plural } from '@/ui/plural';
 import { ensureDailyNote, findDailyNote } from './dailyNote';
 
-const SOURCE_LABEL: Record<string, string> = { untis: 'Untis', itslearning: 'itslearning' };
+const SOURCE_LABEL: Record<string, string> = { untis: 'Untis', itslearning: 'itslearning', ical: 'Abo' };
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 

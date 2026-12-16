@@ -114,7 +114,7 @@ export interface Term {
 export type TermPatch = Partial<Pick<Term, 'term' | 'expansion' | 'definition' | 'tags'>>;
 
 /** Woher ein Termin stammt. Von Hand angelegte Termine sind `manual`; Integrationen liefern den Rest. */
-export type CalendarSource = 'manual' | 'untis' | 'itslearning';
+export type CalendarSource = 'manual' | 'untis' | 'itslearning' | 'ical';
 
 /** Ein Termin im Kalender, optional mit einer Notiz verknüpft. */
 export interface CalendarEvent {

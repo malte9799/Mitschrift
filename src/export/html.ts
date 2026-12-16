@@ -8,6 +8,7 @@ import { applyStyle, contentStyleOf, svgDataUrl } from '@/blocks/svg/model';
 import { glossaryRows, plotSummary, plotSvg, timelineRows } from './extraBlocks';
 import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
+import { gradientStyle, safeGradient } from '@/editor/highlight';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -39,7 +40,9 @@ function wrapMark(m: PMMark, inner: string): string {
       return `<a href="${esc(safeHref(m.attrs?.href))}">${inner}</a>`;
     case 'textStyle': {
       const color = safeColor(m.attrs?.color);
-      return color ? `<span style="color:${esc(color)}">${inner}</span>` : inner;
+      const gradient = safeGradient(m.attrs?.gradient);
+      const style = [color && `color:${color}`, gradient && gradientStyle(gradient)].filter(Boolean).join(';');
+      return style ? `<span style="${esc(style)}">${inner}</span>` : inner;
     }
     default:
       return inner;
@@ -52,24 +55,32 @@ let footnotes: string[] = [];
 /** Alle Sammlungen der Notiz – für Verknüpfungsfelder, deren Zielblatt in einer anderen Sammlung liegt. */
 let allCollections: CollectionData[] = [];
 
+/** Nachbarn mit demselben Marker teilen sich einen Kasten, auch bei verschiedener Schriftfarbe. */
 function inline(nodes: PMNode[] = [], assets?: Assets): string {
-  return nodes
-    .map((n) => {
-      if (n.type === 'hardBreak') return '<br>';
-      if (n.type === 'mathInline') {
-        const mathml = assets?.math.get(`false:${n.attrs?.latex}`);
-        return mathml ?? `<code class="math-src">${esc(String(n.attrs?.latex ?? ''))}</code>`;
-      }
-      if (n.type === 'footnote') {
-        const num = footnotes.push(String(n.attrs?.text ?? ''));
-        return `<sup class="fn-ref" id="fnref-${num}"><a href="#fn-${num}">${num}</a></sup>`;
-      }
-      if (n.type !== 'text') return inline(n.content, assets);
-      // Links außen, damit verschachtelte Formatierung im Link bleibt.
-      const marks = [...(n.marks ?? [])].sort((a, b) => (a.type === 'link' ? 1 : 0) - (b.type === 'link' ? 1 : 0));
-      return marks.reduce((out, m) => wrapMark(m, out), esc(n.text ?? ''));
-    })
-    .join('');
+  const runs: { marker: string | null; html: string }[] = [];
+  for (const n of nodes) {
+    const marker = safeColor(n.marks?.find((m) => m.type === 'highlight')?.attrs?.color);
+    const last = runs[runs.length - 1];
+    if (last && last.marker === marker) last.html += inlineNode(n, assets);
+    else runs.push({ marker, html: inlineNode(n, assets) });
+  }
+  return runs.map((r) => (r.marker ? `<span data-highlight style="background-color:${esc(r.marker)}">${r.html}</span>` : r.html)).join('');
+}
+
+function inlineNode(n: PMNode, assets?: Assets): string {
+  if (n.type === 'hardBreak') return '<br>';
+  if (n.type === 'mathInline') {
+    const mathml = assets?.math.get(`false:${n.attrs?.latex}`);
+    return mathml ?? `<code class="math-src">${esc(String(n.attrs?.latex ?? ''))}</code>`;
+  }
+  if (n.type === 'footnote') {
+    const num = footnotes.push(String(n.attrs?.text ?? ''));
+    return `<sup class="fn-ref" id="fnref-${num}"><a href="#fn-${num}">${num}</a></sup>`;
+  }
+  if (n.type !== 'text') return inline(n.content, assets);
+  // Links außen, damit verschachtelte Formatierung im Link bleibt.
+  const marks = [...(n.marks ?? [])].sort((a, b) => (a.type === 'link' ? 1 : 0) - (b.type === 'link' ? 1 : 0));
+  return marks.reduce((out, m) => wrapMark(m, out), esc(n.text ?? ''));
 }
 
 interface HastNode {
@@ -367,6 +378,7 @@ hr[data-variant="dots"]::before{content:'• • •';letter-spacing:.5em;color:
 code{font:0.88em "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;background:var(--paper-2);padding:.1em .35em;border-radius:5px}
 pre.code{background:#F6F6F4;color:#1F2328;border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;margin:0 0 16px;font-size:13.5px;line-height:1.55}
 pre.code code{background:none;padding:0;font-size:inherit;white-space:pre}
+span[data-highlight]{border-radius:.25em;padding:.12em .27em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 mark.cloze{background:var(--accent-bg);color:var(--accent);border-radius:4px;padding:0 3px;font-weight:550}
 figure{margin:0 0 18px}
 figure.image{max-width:100%}
