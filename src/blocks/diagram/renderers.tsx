@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Icon } from '@/ui/Icon';
 import type { DiagramItem } from './DiagramNode';
@@ -52,9 +52,13 @@ export function StepsDiagram({ items }: { items: DiagramItem[] }) {
 export function TimelineDiagram({ items }: { items: DiagramItem[] }) {
   return (
     <motion.ol className="d-timeline" initial="hidden" whileInView="shown" viewport={inView} transition={{ staggerChildren: 0.12 }}>
-      <motion.span className="d-timeline-line" variants={{ hidden: { scaleY: 0 }, shown: { scaleY: 1 } }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
       {items.map((it, i) => (
-        <motion.li key={i} variants={{ hidden: { opacity: 0, x: -12 }, shown: { opacity: 1, x: 0 } }} transition={spring}>
+        <motion.li
+          key={i}
+          style={{ ['--from' as string]: `${(i / Math.max(items.length - 1, 1)) * 100}%`, ['--to' as string]: `${((i + 1) / Math.max(items.length - 1, 1)) * 100}%` }}
+          variants={{ hidden: { opacity: 0, x: -12 }, shown: { opacity: 1, x: 0 } }}
+          transition={spring}
+        >
           <span className="d-timeline-dot" />
           <span className="d-timeline-label">{it.label}</span>
           <span className="d-timeline-text">{it.text}</span>
@@ -67,6 +71,8 @@ export function TimelineDiagram({ items }: { items: DiagramItem[] }) {
 /** Balken: wachsen beim Hereinscrollen, skaliert auf den größten Wert. */
 export function BarsDiagram({ items }: { items: DiagramItem[] }) {
   const max = Math.max(...items.map((i) => i.value ?? 0), 0) || 1;
+  // So viel Platz bleibt rechts für den längsten Wert – sonst schiebt ihn der größte Balken aus der Karte.
+  const reserve = Math.max(...items.map((i) => String(i.text || i.value || '').length), 1) + 1;
   return (
     <motion.div className="d-bars" initial="hidden" whileInView="shown" viewport={inView} transition={{ staggerChildren: 0.08 }}>
       {items.map((it, i) => {
@@ -75,12 +81,14 @@ export function BarsDiagram({ items }: { items: DiagramItem[] }) {
           <div key={i} className="d-bar-row">
             <span className="d-bar-label">{it.label}</span>
             <div className="d-bar-track">
-              <motion.div
-                className="d-bar-fill"
-                style={{ ['--hue' as string]: (i * 47) % 360 }}
-                variants={{ hidden: { width: '0%' }, shown: { width: `${pct}%` } }}
-                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              />
+              <div className="d-bar-space" style={{ width: `calc((100% - ${reserve}ch - 8px) * ${pct / 100})` }}>
+                <motion.div
+                  className="d-bar-fill"
+                  style={{ ['--hue' as string]: (i * 47) % 360 }}
+                  variants={{ hidden: { width: '0%' }, shown: { width: '100%' } }}
+                  transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                />
+              </div>
               <motion.span className="d-bar-value" variants={{ hidden: { opacity: 0 }, shown: { opacity: 1 } }} transition={{ delay: 0.5 }}>
                 {it.text || it.value}
               </motion.span>
@@ -98,6 +106,11 @@ export function CycleDiagram({ items }: { items: DiagramItem[] }) {
   const [auto, setAuto] = useState(true);
   const n = items.length;
   const current = Math.min(active, n - 1);
+  // Aufsummierter Winkel: von der letzten zur ersten Station geht es weiter im Kreis, nicht zurück.
+  const turn = useRef({ at: 0, deg: 0 });
+  if (turn.current.at !== current) {
+    turn.current = { at: current, deg: turn.current.deg + ((current - turn.current.at + n) % n) * (360 / n) };
+  }
 
   useEffect(() => {
     if (!auto || n < 2) return;
@@ -130,7 +143,9 @@ export function CycleDiagram({ items }: { items: DiagramItem[] }) {
             const p1 = { x: c + r * Math.cos(a1), y: c + r * Math.sin(a1) };
             return <path key={i} d={`M${p0.x} ${p0.y} A${r} ${r} 0 0 1 ${p1.x} ${p1.y}`} className={`d-cycle-arc${i === current ? ' is-active' : ''}`} markerEnd="url(#d-cycle-arrow)" />;
           })}
-          <motion.circle r="7" className="d-cycle-runner" animate={{ cx: pos(current).x, cy: pos(current).y }} transition={spring} />
+          <g className="d-cycle-orbit" style={{ transform: `rotate(${turn.current.deg}deg)` }}>
+            <circle cx={c} cy={c - r} r="7" className="d-cycle-runner" />
+          </g>
         </svg>
         {items.map((it, i) => {
           const p = pos(i);
