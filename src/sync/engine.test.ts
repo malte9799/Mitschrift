@@ -170,9 +170,9 @@ describe('Sync-Engine', () => {
     const a = await client(server, await newRing(), [note('n1', doc('Geheim'))]);
     await until(() => online(a) && drained(a));
     const c = await client(server, await newRing());
-    await until(() => online(c));
+    // Erst warten, bis die fremden Updates angekommen (und ignoriert) sind; „online“ allein sagt darüber noch nichts.
+    await until(() => online(c) && c.engine.position > 0);
     expect(c.engine.hasNote('n1')).toBe(false);
-    expect(c.engine.position).toBeGreaterThan(0);
   });
 
   it('Verdichten: Server behält je Dokument eine Zeile, neues Gerät sieht denselben Inhalt', async () => {

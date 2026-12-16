@@ -2,9 +2,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
 import { closeKeyDialog, keyDialogState, openKeyDialog, subscribeKeyDialog } from './keyDialogStore';
+import { extractRecoveryKey } from '@/sync/keys';
 import { finishSetup, prepareSetup, regenerateRecoveryKey, unlockWithRecovery, type PendingSetup } from './keyState';
 import { ApiError } from './client';
-import { PairApprove, PairShow } from './PairViews';
+import { AddDevice, PairShow } from './PairViews';
+import { passkeySupport } from './passkey';
+import { AddPasskeyButton } from './PasskeyViews';
+import { LockedScreen } from './UnlockViews';
 
 /** Dateiname und Inhalt der Sicherung des Wiederherstellungsschlüssels. */
 function downloadRecovery(recovery: string) {
@@ -64,6 +68,7 @@ export function KeyDialog() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [offerPasskey, setOfferPasskey] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useFocusTrap(dialogRef, !!mode, () => inputRef.current);
@@ -73,6 +78,7 @@ export function KeyDialog() {
     setRegen(null);
     setText('');
     setError('');
+    setOfferPasskey(false);
     if (mode === 'setup') void prepareSetup().then(setSetup, (e) => setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.'));
     if (mode === 'regenerate') void regenerateRecoveryKey().then(setRegen, (e) => setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.'));
   }, [mode]);
@@ -107,9 +113,11 @@ export function KeyDialog() {
       : mode === 'regenerate'
       ? 'Neuer Wiederherstellungsschlüssel'
       : mode === 'pair'
-      ? 'Mit anderem Gerät anmelden'
+      ? 'Mit QR-Code entsperren'
       : mode === 'approve'
-      ? 'Neues Gerät koppeln'
+      ? 'Neues Gerät hinzufügen'
+      : mode === 'recovery'
+      ? 'Mit Wiederherstellungsschlüssel entsperren'
       : 'Gerät entsperren';
 
   return (
@@ -132,14 +140,40 @@ export function KeyDialog() {
             <h2 style={{ margin: 0 }}>{title}</h2>
             {reason && <p style={{ margin: 0 }}>{reason}</p>}
 
+            {mode === 'setup' && offerPasskey && (
+              <>
+                <p style={{ margin: 0 }}>
+                  Die Verschlüsselung ist eingerichtet. Willst du dir das Entsperren neuer Geräte leichter machen? Mit einem <strong>Passkey</strong> (Face ID, Touch ID) entsperrst du später ohne Wiederherstellungsschlüssel.
+                </p>
+                <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
+                  <AddPasskeyButton primary onAdded={closeKeyDialog} />
+                </span>
+              </>
+            )}
+
             {mode === 'setup' &&
+              !offerPasskey &&
               (setup ? (
                 <RecoveryStep
                   recovery={setup.recovery}
                   busy={busy}
                   error={error}
                   confirmLabel="Ich habe ihn gesichert – einrichten"
-                  onConfirm={() => void run(() => finishSetup(setup))}
+                  onConfirm={() =>
+                    void (async () => {
+                      setBusy(true);
+                      setError('');
+                      try {
+                        await finishSetup(setup);
+                        // Passkey gleich anbieten, wenn der Browser es kann; dann bleibt der Dialog offen.
+                        if ((await passkeySupport()) !== 'no') setOfferPasskey(true);
+                        else closeKeyDialog();
+                      } catch (e) {
+                        setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.');
+                      }
+                      setBusy(false);
+                    })()
+                  }
                 />
               ) : (
                 <span className="mb-settings-value">{error || 'Erzeuge Schlüssel …'}</span>
@@ -156,9 +190,10 @@ export function KeyDialog() {
               ))}
 
             {mode === 'pair' && <PairShow onDone={closeKeyDialog} />}
-            {mode === 'approve' && <PairApprove onDone={closeKeyDialog} />}
+            {mode === 'approve' && <AddDevice onDone={closeKeyDialog} />}
+            {mode === 'unlock' && <LockedScreen onDone={closeKeyDialog} />}
 
-            {mode === 'unlock' && (
+            {mode === 'recovery' && (
               <form
                 style={{ display: 'grid', gap: 10 }}
                 onSubmit={(e) => {
@@ -190,8 +225,26 @@ export function KeyDialog() {
                   Entsperren
                 </button>
                 {error && <span role="alert">{error}</span>}
-                <button type="button" className="b-btn" onClick={() => openKeyDialog('pair')}>
-                  Stattdessen mit anderem Gerät koppeln (QR)
+                <label className="b-btn" style={{ justifySelf: 'start', cursor: 'pointer' }}>
+                  Gesicherte Textdatei wählen
+                  <input
+                    type="file"
+                    accept=".txt,text/plain"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      void f.text().then((t) => {
+                        const key = extractRecoveryKey(t);
+                        if (key) (setText(key), setError(''));
+                        else setError('In der Datei steht kein Wiederherstellungsschlüssel.');
+                      });
+                    }}
+                  />
+                </label>
+                <button type="button" className="b-btn" onClick={() => openKeyDialog('unlock')}>
+                  Stattdessen auf einem anderen Gerät bestätigen
                 </button>
               </form>
             )}

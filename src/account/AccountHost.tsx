@@ -4,6 +4,7 @@ import { betaEnabled } from '@/sync/beta';
 import { completePendingJoin, getEngine, getPendingJoin, startSync } from '@/sync';
 import { KeyDialog } from './KeyDialog';
 import { LoginDialog } from './LoginDialog';
+import { UnlockInbox } from './UnlockViews';
 import { openKeyDialog } from './keyDialogStore';
 import { refreshKeyState, useKeyState } from './keyState';
 import { useSession } from './useSession';
@@ -48,6 +49,7 @@ function AccountHostInner() {
     <>
       <LoginDialog />
       <KeyDialog />
+      <UnlockInbox />
     </>
   );
 }

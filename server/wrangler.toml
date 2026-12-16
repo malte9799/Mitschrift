@@ -15,9 +15,18 @@ vars = { BETTER_AUTH_URL = "https://notes.maltee.dev", MAIL_FROM = "Mitschrift <
 name = "SPACE"
 class_name = "SpaceDO"
 
+[[durable_objects.bindings]]
+name = "USER_CHANNEL"
+class_name = "UserDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SpaceDO"]
+
+# Nutzer-Kanal (Hibernation-WebSockets, ohne eigenen Speicher).
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["UserDO"]
 
 # Konten, Bereiche, Mitglieder (D1). Datenbank einmal anlegen und die ausgegebene ID unten eintragen:
 #   pnpm --filter mitschrift-sync-server exec wrangler d1 create mitschrift-sync

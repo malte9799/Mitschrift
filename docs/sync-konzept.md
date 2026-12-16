@@ -78,7 +78,7 @@ neue Geräte brauchen also weder Passwort noch Wiederherstellungsschlüssel.
 1. Neues Gerät erzeugt ein Einmal-Schlüsselpaar (X25519) und fragt beim Server eine Kopplungs-Anfrage an
    (`requestId`, 2 Min gültig). QR = `https://notes.maltee.dev/koppeln#r=<requestId>&pk=<publicKey>`.
 2. Angemeldetes Handy scannt (Kamera-App öffnet die URL, oder Scanner in der App per `BarcodeDetector`).
-   Zeigt: „Mac in Berlin, Chrome – anmelden?“ plus 2 Ziffern zum Abgleich gegen Phishing.
+   Zeigt: „Mac in Berlin, Chrome – anmelden?“ plus 6 Ziffern (`123 456`) zum Abgleich gegen Phishing.
 3. Handy bestätigt → Server stellt dem neuen Gerät eine Session aus; das Handy verschlüsselt den Konto-Schlüssel
    mit `pk` und legt ihn an der Anfrage ab. Neues Gerät holt beides per WebSocket/Polling ab.
 4. Der Teil nach `#` geht nie an den Server – der Server sieht `pk` nur, weil das Gerät ihn bei der Anfrage mitschickt;
@@ -89,13 +89,69 @@ neue Geräte brauchen also weder Passwort noch Wiederherstellungsschlüssel.
 > Ablauf wie oben, mit diesen Festlegungen: Das neue Gerät fragt ohne Anmeldung per `POST /api/pairing` an (je IP 10 Anfragen in
 > 10 Minuten) und bekommt `requestId` und `pollSecret` (nur der Hash liegt auf dem Server); gültig 2 Minuten, einmal nutzbar. Das
 > scannende Gerät ruft `info`, vergleicht den Einmal-Schlüssel des Servers mit dem aus dem QR-Code (Abbruch bei Abweichung) und meldet
-> sich mit einem eigenen Einmal-Schlüssel (`scan`). Der **Abgleichscode** (2 Ziffern) ist ein Hash über beide Einmal-Schlüssel und steht auf beiden
+> sich mit einem eigenen Einmal-Schlüssel (`scan`). Der **Abgleichscode** (6 Ziffern, `123 456`) ist ein Hash über beide Einmal-Schlüssel und steht auf beiden
 > Bildschirmen. Mit „Bestätigen“ (`approve`, nur das Konto, das gescannt hat) wird der Konto-Schlüssel für den Einmal-Schlüssel des neuen
 > Geräts versiegelt (AAD `pairing:<requestId>`). Das neue Gerät fragt per `GET /api/pairing/:id` (Header `X-Poll-Secret`) den Stand ab und holt
 > bei „approved“ mit `POST /api/auth/pairing/claim` einmalig Sitzung und versiegelten Schlüssel. **Abweichung:** Die Sitzung kommt nicht aus dem
 > GET, sondern aus dem Better-Auth-Plugin `device-pairing` (so setzt Better Auth Cookie bzw. `set-auth-token` wie bei jeder Anmeldung). Funktioniert für
 > „gar nicht angemeldet“ und „angemeldet, aber gesperrt“. Der Scanner nutzt `BarcodeDetector`, sonst bleibt das Einfügen des Links; die Kamera-App
 > kann `/koppeln#r=…&pk=…` direkt öffnen.
+
+### Neues Gerät entsperren ohne Wiederherstellungsschlüssel
+
+Nach der Anmeldung per E-Mail hat ein neues Gerät eine Sitzung, aber nicht den Konto-Schlüssel (AMK). Statt des ganzen Wiederherstellungsschlüssels
+gibt es vier Wege; der Server sieht dabei den AMK nie, nur Einmal-Schlüssel und Versiegeltes.
+
+> **Umsetzung (Phase 2b):** Code `src/account/unlock.ts`, `UnlockViews.tsx`, `PairViews.tsx` (`OfferShow`, `OfferJoin`), `userChannel.ts`, `passkey.ts`,
+> `PasskeyViews.tsx`; Server `server/src/unlock.ts`, `userChannel.ts`, `passkeys.ts`; Migration `0005_unlock.sql`.
+>
+> 1. **Freigabe auf einem anderen Gerät** (Standard auf dem Sperrbildschirm). Das gesperrte Gerät N legt von selbst eine Anfrage an (`POST /api/unlock`,
+>    Einmal-Schlüssel X25519, 2 Min, einmal nutzbar, je Konto 6 und je IP 20 in 10 Min). Tabelle `device_grant` mit `kind = 'request'` und fester
+>    `user_id`: nur Geräte desselben Kontos sehen, übernehmen, bestätigen oder lehnen ab (fremde Konten bekommen 404). Die entsperrten Geräte erfahren
+>    sofort davon über den **Nutzer-Kanal** (ein kleines Durable Object je Konto, `UserDO`, Hibernation-WebSockets, EU-Jurisdiktion wie `SpaceDO`,
+>    Anmeldung per Einmal-Ticket; es sendet nur `{t:'unlock', op, id}`, keine Geheimnisse). Rückfall: Nachfragen beim Zurückkehren in die App (Fokus/Sichtbarkeit)
+>    und alle 30 s. Das erste Gerät A, das die Anfrage öffnet, übernimmt sie; schließt es den Dialog, gibt es sie wieder frei (und merkt sich, sie nicht erneut zu zeigen).
+>    Dialog: „Neues Gerät möchte Zugriff: <Gerät>, <Ort>. Zulassen?“ mit **Abgleichscode** (6 Ziffern, `123 456`), den auch N zeigt. „Ablehnen“ beendet die Anfrage.
+>
+>    **Abgleichscode ohne Durchprobieren (Commit-Reveal, wie der numerische Vergleich bei Bluetooth).** Beide Einmal-Schlüssel laufen über den Server; ein 20-Bit-Code
+>    allein ließe sich von einem Server in der Mitte durch Probieren treffen. Deshalb: (1) A legt eine Verpflichtung `H(pkA ‖ pkN ‖ nonceA)` ab, gebildet mit dem pkN, den A sieht;
+>    (2) erst danach nennt N seinen Zufallswert `nonceN` (der Server nimmt ihn nur nach einer Verpflichtung und nur einmal an); (3) dann deckt A `nonceA` auf (nur nach `nonceN`);
+>    N prüft die Verpflichtung mit seinem **eigenen** pkN und dem pkA, den es sieht, und bricht bei Abweichung ab (und beendet die Anfrage); (4) beide bilden den Code aus
+>    `(pkN, pkA, nonceA, nonceN)`. Ein Mittelsmann muss Schlüssel und Werte festlegen, bevor er die der anderen Seite kennt – ein Versuch mit Trefferchance 1 : 10⁶; ein untergeschobener
+>    Schlüssel oder Wert lässt die Verpflichtung durchfallen oder die Codes verschieden werden. **Der Konto-Schlüssel wird erst versiegelt, wenn der Nutzer auf A bestätigt hat** („Zulassen“
+>    ist erst mit angezeigtem Code möglich; der Server nimmt eine Bestätigung auch erst nach dem Aufdecken an). Versiegelt wird für den pkN, den A bei der Verpflichtung benutzt hat (AAD
+>    `unlock:<id>`); N holt ihn einmal ab (`claim`, mit Geheimnis und Sitzung des Kontos).
+> 2. **QR in Gegenrichtung** („Neues Gerät hinzufügen“ auf einem entsperrten Gerät, Standard dort). Für den Fall Desktop → Handy: Das entsperrte Gerät zeigt einen
+>    QR-Code `…/koppeln#o=<Angebot>&pk=<Einmal-Schlüssel>&s=<Geheimnis>` (Angebot `kind = 'offer'`, an das Konto gebunden, 2 Min, einmal nutzbar, je Konto 10 in 10 Min). Das **Geheimnis `s`
+>    steht nur im QR-Code** (Fragment), nie am Server. Das neue Gerät braucht **keine Anmeldung**: Es tritt mit seinem Einmal-Schlüssel **und `HMAC(s, Angebot ‖ pkN)`** bei (`join`,
+>    je IP 20 in 10 Min, nur ein Gerät); der Server kann den Nachweis nicht fälschen. Das zeigende Gerät prüft ihn, bevor es Code oder Bestätigung zulässt (und vor dem Versiegeln
+>    noch einmal); ein untergeschobener Schlüssel beendet das Angebot. Außerdem vergleicht N den Schlüssel des Angebots vom Server mit dem aus dem QR-Code (Abweichung = Abbruch).
+>    Der Code (6 Ziffern aus beiden Schlüsseln) bestätigt, dass der Nutzer vor dem richtigen Gerät sitzt – nicht, dass jemand mit einem abfotografierten QR-Code beigetreten ist.
+>    Das zeigende Gerät erfährt vom Beitritt über den Nutzer-Kanal, bestätigt und versiegelt den AMK; N holt Sitzung und Schlüssel mit dem Better-Auth-Plugin-Aufruf
+>    `POST /api/auth/pairing/claim-offer` ab (einmal; ein anderes Konto oder Geheimnis bekommt nichts). Die alte Richtung („Code auf dem neuen Gerät anzeigen“, `/koppeln#r=…`) bleibt
+>    als zweite Möglichkeit: Dort steht der Einmal-Schlüssel des neuen Geräts im QR-Code, der Konto-Schlüssel wird für **diesen** Schlüssel versiegelt (nie für einen, den der Server
+>    nennt), der Server kann also nichts mitlesen. Alle Wege zeigen jetzt **6 statt 2 Ziffern**.
+> 3. **Passkey** (siehe unten, „Entsperren mit Passkey“).
+> 4. **Wiederherstellungsschlüssel**, wie bisher; zusätzlich lässt sich die beim Einrichten gesicherte `.txt`-Datei wählen statt abzutippen.
+>
+> **Grenzen:** (a) Wer das Konto per E-Mail übernommen hat, kann eine Anfrage stellen; ohne Zulassen auf einem echten Gerät kommt er nicht weiter. (b) Gibt es kein anderes
+> entsperrtes Gerät, bleiben Passkey oder Wiederherstellungsschlüssel. (c) Ein Server kann jede Anfrage beenden oder blockieren (Dienstverweigerung), aber nicht unbemerkt eine Freigabe
+> umlenken. Tests: `src/sync/keys.test.ts` (Verpflichtung, Code, Nachweis), `src/account/unlock.test.ts` (Geräte gegen einen lügenden Server), `server/test/unlock.test.ts` (Reihenfolge).
+
+### Entsperren mit Passkey (WebAuthn PRF)
+
+Nur zum **Entsperren** (keine Passkey-Anmeldung). Beim Anlegen (`navigator.credentials.create`, auffindbarer Passkey mit Nutzerprüfung, `extensions.prf.eval` mit einem
+zufälligen Salt je Passkey) liefert der Passkey eine geheime PRF-Ausgabe; daraus wird per HKDF ein AES-GCM-Schlüssel, der den AMK verpackt (AAD `passkey:<Konto>:<Passkey>`).
+Der Server (`passkey_wrap`) hält je Passkey `credential_id`, Salt und das Verpackte (nur eigene Zeilen; Liste, Hinzufügen, Entfernen; höchstens 10). Entsperren:
+`navigator.credentials.get` mit `allowCredentials` und `evalByCredential` vom Server, Auspacken, fertig. RP-ID ist der Hostname (`notes.maltee.dev`, lokal `localhost`);
+synchronisierte Passkeys (iCloud-Schlüsselbund, Google-Passwortmanager) sind auf einem neuen Gerät desselben Ökosystems gleich da.
+
+- **Erkennung:** `PublicKeyCredential.getClientCapabilities()` (`extension:prf`), wo vorhanden; sonst „vielleicht“, und beim Anlegen zeigt sich es: Kommt weder eine PRF-Ausgabe
+  noch `prf.enabled` zurück, bricht das Anlegen mit einer klaren Meldung ab (der unbrauchbare Passkey bleibt in der Passkey-Verwaltung des Anbieters und lässt sich dort löschen).
+  Manche Authenticatoren liefern PRF erst beim Abfragen, nicht beim Anlegen: dann folgt eine zweite Berührung.
+- **Tauri-App:** ausgeblendet (WebAuthn läuft im Webview nicht).
+- **UI:** Einstellungen → Konto → „Passkey hinzufügen (Face ID / Touch ID)“ mit Liste (Name, Datum, Entfernen); nach dem Einrichten der Verschlüsselung wird gleich einer angeboten;
+  auf dem Sperrbildschirm „Mit Passkey entsperren“, wenn das Konto einen hat und der Browser es kann.
 
 ## 2. Verschlüsselung (E2E)
 
@@ -131,7 +187,7 @@ Zusätzlich gilt automatisch:
 4. Wer alles verliert, verliert die Cloud-Daten – das sagt die Oberfläche ehrlich, und bietet dann einen
    Neuanfang mit demselben Konto (Abo bleibt) an.
 
-Neue Geräte im Normalfall: QR-Kopplung von einem vorhandenen Gerät.
+Neue Geräte im Normalfall: Freigabe auf einem vorhandenen Gerät oder QR-Kopplung, sonst Passkey (siehe „Neues Gerät entsperren ohne Wiederherstellungsschlüssel“).
 
 > **Umsetzung Phase 2 (Stand der Umsetzung):** Code in `src/sync/keys.ts`, `src/sync/spaceKeys.ts`, `src/account/keyState.ts`,
 > `src/account/keystore.ts`, Server `server/src/accountKeys.ts` und `spaces.ts`, Migration `0003_keys.sql`.
@@ -291,11 +347,11 @@ Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-
 |---|---|---|
 | 0 | Repo-Struktur: `server/` als Worker-Projekt (Wrangler), gemeinsame Typen; lokale Entwicklung mit `wrangler dev` | 1–2 Tage |
 | 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub/Microsoft, Konto-Seite (Geräte, Abmelden, Löschen), Bereiche/Mitglieder/Einladungen in D1 – **gebaut** (Tauri-Deep-Link für OAuth offen) | 1 Woche |
-| 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Passkey/PRF offen, Phase 6) | 1 Woche |
+| 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Freigabe auf anderem Gerät und Passkey/PRF zum Entsperren: Phase 2b, gebaut) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
-| 6 | Passkeys/PRF, Ordner-Vaults, Team-Plan | später |
+| 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
 
 Phase 3 ist der riskante Teil (Yjs-Umbau des Editors, 20k Notizen, Offline-Fälle) – dafür früh einen
 Prototyp mit zwei Browsern bauen, bevor Accounts/Bezahlung poliert werden. Passend zur Release-Bündelung kommt
@@ -307,14 +363,14 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 |---|---|
 | Zahlungsanbieter | später; Code bleibt anbieter-neutral (`BillingProvider`) |
 | Kostenloser Sync | nein. Teilen braucht Abo, Mitarbeiten nicht. |
-| Wiederherstellung | Passkey (PRF) als Standard + Wiederherstellungsschlüssel für alle; Passphrase optional; Vertrauensperson später. Gebaut ist bisher der Wiederherstellungsschlüssel (Pflicht beim Einrichten) und die QR-Kopplung; Passkey/PRF folgt. |
+| Wiederherstellung | Passkey (PRF) als Standard + Wiederherstellungsschlüssel für alle; Passphrase optional; Vertrauensperson später. Gebaut sind der Wiederherstellungsschlüssel (Pflicht beim Einrichten), die QR-Kopplung (beide Richtungen), die Freigabe auf einem anderen Gerät und der Passkey (PRF) zum Entsperren. |
 | Domain | `notes.maltee.dev/api/*` per Worker-Route (DNS-Eintrag muss proxied sein) |
 | Paketmanager | pnpm (umgestellt), `server/` wird ein Paket im pnpm-Workspace |
 | Auth (Phase 1, gebaut) | Better Auth im Worker, D1 (`server/migrations/`), E-Mail-Code + optionale OAuth-Anbieter, Cookie im Web / Bearer in Tauri |
 | Tauri-Login | Vorerst nur E-Mail-Code. OAuth per System-Browser + Deep Link `mitschrift://auth` (Tauri-Plugin `deep-link`, Rust) und Token im Schlüsselbund sind noch offen. |
 | Einladung | Link `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` (ohne Schlüssel); einmalig, 7 Tage, Rolle Bearbeiten/Lesen; Beitritt braucht Anmeldung und eingerichtete Verschlüsselung. Besitzer-Gerät prüft den Nachweis und gibt den Bereichs-Schlüssel frei (Phase 2, gebaut). |
 | Krypto (Phase 2, gebaut) | X25519 aus `@noble/curves` (nicht WebCrypto, wegen WebKitGTK), AES-256-GCM/HKDF per WebCrypto; Sealed Box mit AAD; Nachrichten mit 2 Byte Schlüssel-Version; Dokument-IDs für immer an Version 1 gebunden |
-| Kopplung (Phase 2, gebaut) | QR `…/koppeln#r=…&pk=…`, 2 Min, einmalig, Abgleichscode aus beiden Einmal-Schlüsseln; Sitzung per Better-Auth-Plugin `POST /api/auth/pairing/claim`; Abfragen je IP begrenzt |
+| Kopplung (Phase 2, gebaut) | QR `…/koppeln#r=…&pk=…` (neues Gerät zeigt) oder `#o=…&pk=…` (entsperrtes Gerät zeigt, neues braucht keine Anmeldung), 2 Min, einmalig, sechsstelliger Abgleichscode aus beiden Einmal-Schlüsseln; Sitzung per Better-Auth-Plugin `POST /api/auth/pairing/claim`; Abfragen je IP begrenzt |
 | Freigabe neuer Mitglieder | Nur Besitzer-Geräte (Bearbeiter später), automatisch nach Prüfung des Einladungs-Nachweises |
 | WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
 | Abo-Prüfung | Hook `canCreateSpace` (`server/src/spaces.ts`) liefert noch immer `true` (`TODO Abo`) |

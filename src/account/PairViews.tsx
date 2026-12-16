@@ -2,6 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { describeAgent } from './AccountSettings';
 import { claimPairing, beginApproval, parsePairingLink, pollPairing, startPairing, type Approval, type PairingRequest } from './pairing';
+import { approveOffer, claimJoined, dropOffer, ensureOffer, joinOnce, offerState, parseOfferLink, pollJoined, rejectOffer, PROTOCOL_FAILED, type Joined, type Offer, type OfferState } from './unlock';
+import { connectUserChannel } from './userChannel';
+
+/** Der sechsstellige Abgleichscode (`123 456`), groß und gut lesbar. */
+export function CheckCode({ code }: { code: string }) {
+  return (
+    <strong aria-label={`Abgleichscode ${code.replace(' ', ', ')}`} style={{ fontSize: '1.7em', letterSpacing: '0.08em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+      {code}
+    </strong>
+  );
+}
 
 /** Kamera-Scanner mit `BarcodeDetector` (nicht überall vorhanden; dann bleibt das Einfügen des Links). */
 export const canScan = () => typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia;
@@ -97,7 +108,7 @@ export function PairShow({ onDone }: { onDone: () => void }) {
       {qr && !expired && <img src={qr} width={232} height={232} alt="QR-Code zum Koppeln" style={{ background: '#fff', borderRadius: 8 }} />}
       {code && !expired && (
         <p style={{ margin: 0 }}>
-          Abgleichscode: <strong style={{ fontSize: '1.4em' }}>{code}</strong>
+          Abgleichscode: <CheckCode code={code} />
           <br />
           <span className="mb-settings-value">Er muss auf dem anderen Gerät genauso stehen. Sonst abbrechen.</span>
         </p>
@@ -170,7 +181,7 @@ export function PairApprove({ initialLink = '', onDone }: { initialLink?: string
           {approval.device.place ? ` · ${approval.device.place}` : ''}
         </p>
         <p style={{ margin: 0 }}>
-          Abgleichscode: <strong style={{ fontSize: '1.4em' }}>{approval.code}</strong>
+          Abgleichscode: <CheckCode code={approval.code} />
           <br />
           <span className="mb-settings-value">Steht derselbe Code auf dem neuen Gerät? Nur dann bestätigen – sonst könnte jemand anderes dein Konto öffnen wollen.</span>
         </p>
@@ -228,6 +239,234 @@ export function PairApprove({ initialLink = '', onDone }: { initialLink?: string
         </button>
       </form>
       {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
+
+/** Sekunden bis `expiresAt`, jede halbe Sekunde aktualisiert. */
+function useSecondsLeft(expiresAt: number | undefined): number {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const tick = () => setLeft(Math.max(0, Math.round((expiresAt - Date.now()) / 1000)));
+    tick();
+    const t = window.setInterval(tick, 500);
+    return () => window.clearInterval(t);
+  }, [expiresAt]);
+  return left;
+}
+
+/**
+ * Entsperrtes Gerät: QR-Code zeigen, den das neue Gerät (Kamera-App oder Link) öffnet. Tritt es bei, erfährt dieses Gerät das sofort
+ * über den Nutzer-Kanal (zusätzlich alle 3 s nachgefragt). Beide Bildschirme zeigen denselben sechsstelligen Code; hier bestätigt man.
+ */
+export function OfferShow({ onDone }: { onDone: () => void }) {
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [qr, setQr] = useState('');
+  const [state, setState] = useState<OfferState | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<'open' | 'approved' | 'rejected' | 'forged'>('open');
+  const [copied, setCopied] = useState(false);
+  const [round, setRound] = useState(0);
+  const left = useSecondsLeft(offer?.expiresAt);
+  const expired = !!offer && left === 0 && phase === 'open' && !state?.joined;
+
+  useEffect(() => {
+    let stop = false;
+    let refresh: () => void = () => {};
+    let forgedHandled = false;
+    setOffer(null);
+    setQr('');
+    setState(null);
+    setError('');
+    setPhase('open');
+    const timer = window.setInterval(() => refresh(), 3000);
+    let off: (() => void) | undefined;
+    (async () => {
+      try {
+        const o = await ensureOffer();
+        if (stop) return;
+        setOffer(o);
+        setQr(await QRCode.toDataURL(o.link, { margin: 2, width: 232, errorCorrectionLevel: 'M' }));
+        refresh = () => {
+          offerState(o).then(
+            (st) => {
+              if (stop) return;
+              setState(st);
+              if (st.status === 'claimed') setPhase('approved');
+              if (st.status === 'rejected') setPhase('rejected');
+              if (st.forged) {
+                if (!forgedHandled) {
+                  forgedHandled = true;
+                  dropOffer();
+                  void rejectOffer(o).catch(() => undefined);
+                }
+                // Der Nachweis stimmt nicht: jemand hat einen Schlüssel untergeschoben. Angebot beenden, nichts anzeigen.
+                setPhase('forged');
+              }
+            },
+            () => undefined,
+          );
+        };
+        off = connectUserChannel((n) => n.id === o.id && refresh(), refresh);
+      } catch (e) {
+        if (!stop) setError(e instanceof Error ? e.message : 'Der QR-Code konnte nicht erzeugt werden.');
+      }
+    })();
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+      off?.();
+    };
+  }, [round]);
+
+  if (phase === 'approved') {
+    return (
+      <div style={{ display: 'grid', gap: 10 }}>
+        <p style={{ margin: 0 }}>Bestätigt. Das neue Gerät wird jetzt angemeldet und entsperrt.</p>
+        <button type="button" className="b-btn b-btn-primary" onClick={onDone}>
+          Schließen
+        </button>
+      </div>
+    );
+  }
+
+  const joined = state?.joined;
+  if (offer && joined && state?.status === 'pending' && !expired) {
+    return (
+      <div style={{ display: 'grid', gap: 10 }}>
+        <h3 style={{ margin: 0 }}>Neues Gerät anmelden?</h3>
+        <p style={{ margin: 0 }}>
+          {describeAgent(joined.userAgent)}
+          {joined.place ? ` · ${joined.place}` : ''}
+        </p>
+        <p style={{ margin: 0 }}>
+          Abgleichscode: <CheckCode code={joined.code} />
+          <br />
+          <span className="mb-settings-value">Steht derselbe Code auf dem neuen Gerät? Nur dann bestätigen – sonst könnte jemand anderes dein Konto öffnen wollen. Noch {left} s gültig.</span>
+        </p>
+        <span className="mb-settings-btns">
+          <button
+            type="button"
+            className="b-btn b-btn-primary"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError('');
+              approveOffer(offer, joined).then(
+                () => (dropOffer(), setPhase('approved'), setBusy(false)),
+                (e) => (setError(e instanceof Error ? e.message : 'Das Bestätigen hat nicht geklappt.'), setBusy(false)),
+              );
+            }}
+          >
+            Anmelden und entsperren
+          </button>
+          <button
+            type="button"
+            className="b-btn"
+            disabled={busy}
+            onClick={() => void rejectOffer(offer).then(() => (dropOffer(), setRound((n) => n + 1)), (e) => setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.'))}
+          >
+            Ablehnen
+          </button>
+        </span>
+        {error && <span role="alert">{error}</span>}
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 10, justifyItems: 'center', textAlign: 'center' }}>
+      <p style={{ margin: 0 }}>Öffne auf dem neuen Gerät die Kamera-App und scanne diesen Code. Das neue Gerät muss nicht angemeldet sein.</p>
+      {qr && !expired && phase === 'open' && <img src={qr} width={232} height={232} alt="QR-Code zum Hinzufügen eines Geräts" style={{ background: '#fff', borderRadius: 8 }} />}
+      {offer && !expired && phase === 'open' && <span className="mb-settings-value">Warte auf das neue Gerät … Noch {left} s gültig.</span>}
+      {offer && !expired && phase === 'open' && (
+        <button type="button" className="b-btn" onClick={() => void navigator.clipboard.writeText(offer.link).then(() => (setCopied(true), window.setTimeout(() => setCopied(false), 1500)))}>
+          {copied ? 'Kopiert' : 'Link kopieren'}
+        </button>
+      )}
+      {phase === 'rejected' && <span role="alert">Das Angebot wurde abgelehnt.</span>}
+      {phase === 'forged' && <span role="alert">{PROTOCOL_FAILED}</span>}
+      {(expired || phase === 'rejected' || phase === 'forged') && (
+        <>
+          {expired && <span role="alert">Der Code ist abgelaufen.</span>}
+          <button type="button" className="b-btn b-btn-primary" onClick={() => (dropOffer(), setRound((n) => n + 1))}>
+            Neuen Code erzeugen
+          </button>
+        </>
+      )}
+      {!offer && !error && <span className="mb-settings-value">Erzeuge Code …</span>}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
+
+/** „Neues Gerät hinzufügen“ auf einem entsperrten Gerät: QR-Code hier (Standard) oder Code auf dem neuen Gerät. */
+export function AddDevice({ onDone }: { onDone: () => void }) {
+  const [reverse, setReverse] = useState(false);
+  return (
+    <div style={{ display: 'grid', gap: 12 }}>
+      {reverse ? <PairApprove onDone={onDone} /> : <OfferShow onDone={onDone} />}
+      <button type="button" className="b-btn" onClick={() => setReverse((r) => !r)}>
+        {reverse ? 'Stattdessen QR-Code auf diesem Gerät zeigen' : 'Code auf dem neuen Gerät anzeigen'}
+      </button>
+    </div>
+  );
+}
+
+/** Neues Gerät hat `/koppeln#o=…&pk=…` geöffnet (Kamera-App): beitreten, Code zeigen, auf die Bestätigung warten, entsperren. Keine Anmeldung nötig. */
+export function OfferJoin({ hash, onDone }: { hash: string; onDone: () => void }) {
+  const [joined, setJoined] = useState<Joined | null>(null);
+  const [error, setError] = useState('');
+  const [phase, setPhase] = useState<'wait' | 'rejected' | 'expired'>('wait');
+  const left = useSecondsLeft(joined?.expiresAt);
+
+  useEffect(() => {
+    let stop = false;
+    const link = parseOfferLink(hash);
+    if (!link) return setError('Das ist kein gültiger Link. Scanne den QR-Code auf deinem anderen Gerät noch einmal.');
+    joinOnce(link).then(
+      (j) => {
+        if (stop) return;
+        setJoined(j);
+        const tick = async () => {
+          if (stop) return;
+          try {
+            const p = await pollJoined(j);
+            if (stop) return;
+            if (p.status === 'approved') {
+              await claimJoined(j);
+              return onDone();
+            }
+            if (p.status === 'rejected' || p.status === 'expired') return setPhase(p.status);
+            window.setTimeout(() => void tick(), 1500);
+          } catch (e) {
+            if (!stop) setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+          }
+        };
+        void tick();
+      },
+      (e) => !stop && setError(e instanceof Error ? e.message : 'Der Beitritt hat nicht geklappt.'),
+    );
+    return () => {
+      stop = true;
+    };
+  }, [hash, onDone]);
+
+  if (error) return <span role="alert">{error}</span>;
+  if (phase === 'rejected') return <span role="alert">Dein anderes Gerät hat die Anfrage abgelehnt.</span>;
+  if (phase === 'expired' || (joined && left === 0)) return <span role="alert">Der Code ist abgelaufen. Scanne auf dem anderen Gerät einen neuen.</span>;
+  if (!joined) return <span className="mb-settings-value">Verbinde …</span>;
+  return (
+    <div style={{ display: 'grid', gap: 10 }}>
+      <p style={{ margin: 0 }}>
+        Bestätige jetzt auf deinem anderen Gerät, dass dieser Code dort genauso steht:
+      </p>
+      <p style={{ margin: 0, textAlign: 'center' }}>
+        <CheckCode code={joined.code} />
+      </p>
+      <span className="mb-settings-value">Warte auf Bestätigung … Noch {left} s gültig. Steht dort ein anderer Code, brich ab und schließe diese Seite.</span>
     </div>
   );
 }
