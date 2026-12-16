@@ -1,8 +1,11 @@
 import type { SpaceDO } from './space';
+import type { UserDO } from './userChannel';
 
 /** Bindings und Secrets des Workers (Secrets: `.dev.vars` lokal, `wrangler secret put` in Produktion). */
 export interface Env {
   SPACE: DurableObjectNamespace<SpaceDO>;
+  /** Ein kleines Durable Object je Nutzer: sagt dessen Geräten Bescheid (z. B. „neues Gerät möchte Zugriff“). */
+  USER_CHANNEL: DurableObjectNamespace<UserDO>;
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
   /** Optional: öffentliche Basis-Adresse (nötig für OAuth-Rückläufe in der Entwicklung, z. B. http://localhost:5190). */

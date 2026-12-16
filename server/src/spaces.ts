@@ -369,6 +369,8 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     [`DELETE FROM space_member WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     ['DELETE FROM account_keys WHERE user_id = ?', userId],
     ['DELETE FROM pairing WHERE approver_id = ?', userId],
+    ['DELETE FROM device_grant WHERE user_id = ?', userId],
+    ['DELETE FROM passkey_wrap WHERE user_id = ?', userId],
     [`DELETE FROM ws_ticket WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     ['DELETE FROM space WHERE owner_id = ?', userId],
     ['DELETE FROM session WHERE userId = ?', userId],

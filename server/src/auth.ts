@@ -5,6 +5,7 @@ import { bearer, emailOTP } from 'better-auth/plugins';
 import type { Env } from './env';
 import { createMailer } from './mail';
 import { claimPairing } from './pairing';
+import { claimGrant } from './unlock';
 import { HttpError, d1Db } from './spaces';
 
 export const PROD_ORIGIN = 'https://notes.maltee.dev';
@@ -53,6 +54,23 @@ function devicePairing(env: Env) {
           throw e;
         }
         if (!claim) throw new APIError('CONFLICT', { message: 'Die Kopplung ist noch nicht bestätigt, abgelaufen oder schon abgeholt.' });
+        const user = await ctx.context.internalAdapter.findUserById(claim.userId);
+        if (!user) throw new APIError('NOT_FOUND', { message: 'Das Konto gibt es nicht mehr.' });
+        const session = await ctx.context.internalAdapter.createSession(user.id);
+        await setSessionCookie(ctx, { session, user });
+        return ctx.json({ userId: user.id, sealedAmk: claim.sealedAmk });
+      }),
+      // QR-Angebot eines entsperrten Geräts: das neue Gerät (nicht angemeldet) holt Sitzung und versiegelten Konto-Schlüssel ab.
+      claimOffer: createAuthEndpoint('/pairing/claim-offer', { method: 'POST' }, async (ctx) => {
+        const body = (ctx.body ?? {}) as { offerId?: unknown; pollSecret?: unknown };
+        let claim;
+        try {
+          claim = await claimGrant(d1Db(env.DB), String(body.offerId ?? ''), String(body.pollSecret ?? ''), 'offer');
+        } catch (e) {
+          if (e instanceof HttpError) throw new APIError(e.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST', { message: e.message });
+          throw e;
+        }
+        if (!claim) throw new APIError('CONFLICT', { message: 'Das Angebot ist noch nicht bestätigt, abgelaufen oder schon abgeholt.' });
         const user = await ctx.context.internalAdapter.findUserById(claim.userId);
         if (!user) throw new APIError('NOT_FOUND', { message: 'Das Konto gibt es nicht mehr.' });
         const session = await ctx.context.internalAdapter.createSession(user.id);

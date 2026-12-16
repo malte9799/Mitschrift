@@ -173,9 +173,34 @@ export async function verifyInviteProof(inviteSecret: Uint8Array, publicKey: Uin
 
 // ---- Kopplung ------------------------------------------------------------------------------------------------------
 
-/** Zweistelliger Abgleichscode aus beiden öffentlichen Schlüsseln – auf beiden Bildschirmen derselbe, sonst abbrechen. */
+/**
+ * Sechsstelliger Abgleichscode (`123 456`) aus beiden öffentlichen Schlüsseln – auf beiden Bildschirmen derselbe, sonst abbrechen.
+ * Gilt für die QR-Kopplung und die Freigabe auf einem anderen Gerät.
+ */
 export async function pairingCode(a: Uint8Array, b: Uint8Array): Promise<string> {
   const [x, y] = [a, b].sort((p, q) => toBase64Url(p).localeCompare(toBase64Url(q)));
-  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bs(concat(enc.encode('mitschrift/pairing'), x, y))));
-  return String(((h[0] << 8) | h[1]) % 100).padStart(2, '0');
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bs(concat(enc.encode('mitschrift/check-code/v2'), x, y))));
+  const n = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
+  const d = String(n % 1_000_000).padStart(6, '0');
+  return `${d.slice(0, 3)} ${d.slice(3)}`;
+}
+
+// ---- Entsperren mit Passkey (WebAuthn PRF) -------------------------------------------------------------------------------
+
+const passkeyAad = (userId: string, credentialId: string) => `passkey:${userId}:${credentialId}`;
+
+/** Konto-Schlüssel mit der PRF-Ausgabe eines Passkeys verpacken (HKDF → AES-GCM). Der Server sieht nur das Ergebnis. */
+export function wrapAmkWithPasskey(amk: Uint8Array, prfOutput: Uint8Array, userId: string, credentialId: string): Promise<Uint8Array> {
+  return sealWithSecret(prfOutput, 'mitschrift/passkey', amk, passkeyAad(userId, credentialId));
+}
+
+/** Wirft bei falscher PRF-Ausgabe (anderer Passkey, anderer Salt, anderes Konto). */
+export function unwrapAmkWithPasskey(wrapped: Uint8Array, prfOutput: Uint8Array, userId: string, credentialId: string): Promise<Uint8Array> {
+  return openWithSecret(prfOutput, 'mitschrift/passkey', wrapped, passkeyAad(userId, credentialId));
+}
+
+/** Findet den Wiederherstellungsschlüssel in einer Textdatei (z. B. der gesicherten `.txt`); `null`, wenn keiner darin steht. */
+export function extractRecoveryKey(text: string): string | null {
+  const m = /(?:[A-Za-z2-7]{4}-){12}[A-Za-z2-7]{4}/.exec(text);
+  return m && parseRecoveryKey(m[0]) ? m[0] : null;
 }

@@ -4,6 +4,7 @@ import { ApiError, api, authClient, clearToken } from './client';
 import { openKeyDialog } from './keyDialogStore';
 import { forgetKeys, useKeyState } from './keyState';
 import { openLogin } from './loginStore';
+import { PasskeySettings } from './PasskeyViews';
 import { useSession } from './useSession';
 
 interface DeviceSession {
@@ -121,10 +122,10 @@ export function AccountSettings() {
           )}
           {keyState === 'locked' && (
             <>
-              <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('pair')}>
-                Mit anderem Gerät koppeln
+              <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('unlock')}>
+                Entsperren
               </button>
-              <button type="button" className="b-btn" onClick={() => openKeyDialog('unlock')}>
+              <button type="button" className="b-btn" onClick={() => openKeyDialog('recovery')}>
                 Mit Wiederherstellungsschlüssel entsperren
               </button>
             </>
@@ -132,7 +133,7 @@ export function AccountSettings() {
           {keyState === 'ready' && (
             <>
               <button type="button" className="b-btn" onClick={() => openKeyDialog('approve')}>
-                Neues Gerät koppeln
+                Neues Gerät hinzufügen
               </button>
               <button type="button" className="b-btn" onClick={() => openKeyDialog('regenerate')}>
                 Wiederherstellungsschlüssel neu erzeugen
@@ -141,6 +142,7 @@ export function AccountSettings() {
           )}
         </span>
       </div>
+      {keyState === 'ready' && <PasskeySettings />}
       <div style={{ display: 'grid', gap: 6 }} role="list" aria-label="Geräte">
         {devices?.map((d) => (
           <div key={d.id} role="listitem" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>

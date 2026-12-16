@@ -4,6 +4,23 @@ import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, sca
 import type { Env } from './env';
 import { isOtpSendRequest, limitOtpRequest } from './otpLimit';
 import { SpaceDO } from './space';
+import { UserDO } from './userChannel';
+import { addPasskey, deletePasskey, listPasskeys } from './passkeys';
+import {
+  approveGrant,
+  claimGrant,
+  consumeUserTicket,
+  createOffer,
+  createRequest,
+  getGrant,
+  issueUserTicket,
+  joinOffer,
+  listOpenRequests,
+  pollGrant,
+  rejectGrant,
+  releaseRequest,
+  respondRequest,
+} from './unlock';
 import {
   HttpError,
   acceptInvite,
@@ -26,10 +43,32 @@ import {
   type Db,
 } from './spaces';
 
-export { SpaceDO };
+export { SpaceDO, UserDO };
 
 /** Alle Durable Objects der Bereiche liegen in der EU (Datenresidenz); die Jurisdiktion steckt in der ID. */
-export const spaceStub = (env: Pick<Env, 'SPACE'>, spaceId: string) => env.SPACE.get(env.SPACE.jurisdiction('eu').idFromName(spaceId));
+export const spaceStub = (env: Pick<Env, 'SPACE'>, spaceId: string) => euNamespace(env.SPACE).get(euNamespace(env.SPACE).idFromName(spaceId));
+
+/** Namespace in der EU-Jurisdiktion. Lokal (workerd) gibt es keine Jurisdiktionen: dort der normale Namespace, damit `wrangler dev` läuft. */
+function euNamespace<T extends Rpc.DurableObjectBranded | undefined>(ns: DurableObjectNamespace<T>): DurableObjectNamespace<T> {
+  try {
+    return ns.jurisdiction('eu');
+  } catch {
+    return ns;
+  }
+}
+
+/** Nutzer-Kanal: ein Durable Object je Konto, ebenfalls in der EU. */
+export const userStub = (env: Pick<Env, 'USER_CHANNEL'>, userId: string) => euNamespace(env.USER_CHANNEL).get(euNamespace(env.USER_CHANNEL).idFromName(userId));
+
+/** Den Geräten eines Kontos Bescheid sagen (ohne Geheimnisse, nur „es gibt etwas Neues“). Fehler sind egal: es gibt auch das Abfragen. */
+const notifyUser = (env: Env, ctx: ExecutionContext, userId: string, op: 'request' | 'joined' | 'resolved', id: string) =>
+  ctx.waitUntil(Promise.resolve(userStub(env, userId).notify({ t: 'unlock', op, id })).catch(() => undefined));
+
+const clientIp = (req: Request) => req.headers.get('CF-Connecting-IP') ?? req.headers.get('x-forwarded-for') ?? 'lokal';
+const clientPlace = (req: Request) => {
+  const cf = (req as Request & { cf?: { city?: string; country?: string } }).cf;
+  return [cf?.city, cf?.country].filter(Boolean).join(', ');
+};
 
 const SPACE_ID = /^[A-Za-z0-9_-]{22,64}$/;
 
@@ -94,14 +133,37 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
 
   // Kopplung (ohne Anmeldung): neue Anfrage (je IP begrenzt) und Stand abfragen. Abholen übernimmt das Plugin `/api/auth/pairing/claim`.
   if (path === '/api/pairing' && req.method === 'POST') {
-    const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('x-forwarded-for') ?? 'lokal';
-    await rateLimit(db, `pairing:${ip}`, 10, 10 * 60 * 1000);
-    const cf = (req as Request & { cf?: { city?: string; country?: string } }).cf;
-    const place = [cf?.city, cf?.country].filter(Boolean).join(', ');
-    return json(await createPairing(db, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place }), 201);
+    await rateLimit(db, `pairing:${clientIp(req)}`, 10, 10 * 60 * 1000);
+    return json(await createPairing(db, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) }), 201);
   }
   const pp = /^\/api\/pairing\/([^/]+)$/.exec(path);
   if (pp && req.method === 'GET') return json(await pollPairing(db, decodeURIComponent(pp[1]), req.headers.get('X-Poll-Secret') ?? ''));
+
+  // Nutzer-Kanal: Anmeldung über Einmal-Ticket, danach hängt das Gerät am Durable Object seines Kontos.
+  if (path === '/api/user/ws') {
+    if (req.headers.get('Upgrade') !== 'websocket') return text('WebSocket erwartet', 426);
+    const uid = await consumeUserTicket(db, url.searchParams.get('ticket') ?? '');
+    if (!uid) return text('Ticket ungültig oder abgelaufen', 401);
+    const fwd = new Request(req);
+    fwd.headers.delete('Cookie');
+    fwd.headers.delete('Authorization');
+    fwd.headers.set('x-user-channel', '1');
+    return userStub(env, uid).fetch(fwd);
+  }
+
+  // Entsperren per QR-Angebot: das neue Gerät ist nicht angemeldet. Beitreten (je IP begrenzt) und Stand abfragen (mit Geheimnis).
+  const ug = /^\/api\/unlock\/([^/]+)\/(join|poll)$/.exec(path);
+  if (ug) {
+    const gid = decodeURIComponent(ug[1]);
+    if (ug[2] === 'join' && req.method === 'POST') {
+      await rateLimit(db, `unlock-join:${clientIp(req)}`, 20, 10 * 60 * 1000);
+      const { userId: owner, ...r } = await joinOffer(db, gid, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) });
+      // Das Konto des Angebots erfährt davon sofort.
+      notifyUser(env, ctx, owner, 'joined', gid);
+      return json(r);
+    }
+    if (ug[2] === 'poll' && req.method === 'GET') return json(await pollGrant(db, gid, req.headers.get('X-Poll-Secret') ?? ''));
+  }
 
   const session = await auth.api.getSession({ headers: req.headers });
   const user = session?.user;
@@ -111,7 +173,75 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     // Daten der eigenen Bereiche zuerst aus den Durable Objects entfernen, dann die Zeilen in D1.
     for (const id of await ownedSpaceIds(db, user.id)) await spaceStub(env, id).wipe();
     await deleteAccountData(db, user.id, user.email);
+    ctx.waitUntil(Promise.resolve(userStub(env, user.id).closeAll()).catch(() => undefined));
     return json({ ok: true });
+  }
+
+  // Nutzer-Kanal: Ticket holen.
+  if (path === '/api/user/ticket' && req.method === 'POST') return json(await issueUserTicket(db, user.id));
+
+  // Passkeys (WebAuthn PRF): nur die eigenen Zeilen.
+  if (path === '/api/passkeys') {
+    if (req.method === 'GET') return json({ passkeys: await listPasskeys(db, user.id) });
+    if (req.method === 'POST') {
+      await addPasskey(db, user.id, await readJson(req));
+      return json({ ok: true }, 201);
+    }
+  }
+  const pkc = /^\/api\/passkeys\/([^/]+)$/.exec(path);
+  if (pkc && req.method === 'DELETE') {
+    await deletePasskey(db, user.id, decodeURIComponent(pkc[1]));
+    return json({ ok: true });
+  }
+
+  // Freigabe auf einem anderen Gerät (Phase 2b): alles an das Konto der Sitzung gebunden.
+  if (path === '/api/unlock' && req.method === 'POST') {
+    await rateLimit(db, `unlock:${user.id}`, 6, 10 * 60 * 1000);
+    await rateLimit(db, `unlock-ip:${clientIp(req)}`, 20, 10 * 60 * 1000);
+    const r = await createRequest(db, user.id, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) });
+    notifyUser(env, ctx, user.id, 'request', r.id);
+    return json(r, 201);
+  }
+  if (path === '/api/unlock' && req.method === 'GET') return json({ requests: await listOpenRequests(db, user.id) });
+  if (path === '/api/unlock/offers' && req.method === 'POST') {
+    await rateLimit(db, `unlock-offer:${user.id}`, 10, 10 * 60 * 1000);
+    return json(await createOffer(db, user.id, (await readJson(req)).approverKey), 201);
+  }
+  const ua = /^\/api\/unlock\/([^/]+)(?:\/(respond|release|approve|reject|claim))?$/.exec(path);
+  if (ua) {
+    const gid = decodeURIComponent(ua[1]);
+    const act = ua[2];
+    if (!act && req.method === 'GET') return json(await getGrant(db, gid, user.id));
+    if (act && req.method === 'POST') {
+      const body = await readJson(req);
+      if (act === 'respond') {
+        const r = await respondRequest(db, gid, user.id, body.approverKey);
+        // Die anderen Geräte blenden die übernommene Anfrage aus.
+        notifyUser(env, ctx, user.id, 'request', gid);
+        return json(r);
+      }
+      if (act === 'release') {
+        await releaseRequest(db, gid, user.id, body.approverKey);
+        notifyUser(env, ctx, user.id, 'request', gid);
+        return json({ ok: true });
+      }
+      if (act === 'approve') {
+        await approveGrant(db, gid, user.id, { deviceKey: body.deviceKey, approverKey: body.approverKey, sealedAmk: body.sealedAmk });
+        notifyUser(env, ctx, user.id, 'resolved', gid);
+        return json({ ok: true });
+      }
+      if (act === 'reject') {
+        await rejectGrant(db, gid, user.id);
+        notifyUser(env, ctx, user.id, 'resolved', gid);
+        return json({ ok: true });
+      }
+      if (act === 'claim') {
+        // Gesperrtes Gerät holt den versiegelten Konto-Schlüssel ab (nur mit der Sitzung desselben Kontos und dem Geheimnis).
+        const c = await claimGrant(db, gid, req.headers.get('X-Poll-Secret') ?? '', 'request', user.id);
+        if (!c) throw new HttpError(409, 'Die Anfrage ist noch nicht bestätigt, abgelaufen oder schon abgeholt.');
+        return json({ sealedAmk: c.sealedAmk });
+      }
+    }
   }
 
   // Konto-Schlüssel (Phase 2): nur Öffentliches und Verpacktes.

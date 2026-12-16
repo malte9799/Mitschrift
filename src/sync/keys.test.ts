@@ -6,7 +6,10 @@ import {
   generateRecoveryKey,
   inviteProof,
   openSealed,
+  extractRecoveryKey,
   pairingCode,
+  unwrapAmkWithPasskey,
+  wrapAmkWithPasskey,
   parseRecoveryKey,
   randomBytes,
   seal,
@@ -111,15 +114,47 @@ describe('Kopplung', () => {
     const a = generateKeyPair().publicKey;
     const b = generateKeyPair().publicKey;
     const code = await pairingCode(a, b);
-    expect(code).toMatch(/^\d{2}$/);
+    expect(code).toMatch(/^\d{3} \d{3}$/);
     expect(await pairingCode(b, a)).toBe(code);
     const codes = new Set<string>();
     for (let i = 0; i < 30; i++) codes.add(await pairingCode(a, generateKeyPair().publicKey));
-    expect(codes.size).toBeGreaterThan(5);
+    expect(codes.size).toBeGreaterThan(25);
+    // Ein anderer Schlüssel auf einer Seite ändert den Code (ein untergeschobener Schlüssel fällt auf).
+    expect(await pairingCode(a, generateKeyPair().publicKey)).not.toBe(code);
   });
 
   it('Base64url-Helfer bleiben verlustfrei für 32 Byte', () => {
     const b = randomBytes(32);
     expect(fromBase64Url(toBase64Url(b))).toEqual(b);
+  });
+});
+
+describe('Passkey-Verpackung (PRF)', () => {
+  const amk = randomBytes(32);
+  const prf = randomBytes(32);
+
+  it('Konto-Schlüssel lässt sich mit derselben PRF-Ausgabe wieder öffnen', async () => {
+    const w = await wrapAmkWithPasskey(amk, prf, 'u1', 'cred1');
+    expect(await unwrapAmkWithPasskey(w, prf, 'u1', 'cred1')).toEqual(amk);
+  });
+
+  it('falsche PRF-Ausgabe, anderer Passkey oder anderes Konto: Fehler', async () => {
+    const w = await wrapAmkWithPasskey(amk, prf, 'u1', 'cred1');
+    await expect(unwrapAmkWithPasskey(w, randomBytes(32), 'u1', 'cred1')).rejects.toThrow();
+    await expect(unwrapAmkWithPasskey(w, prf, 'u1', 'cred2')).rejects.toThrow();
+    await expect(unwrapAmkWithPasskey(w, prf, 'u2', 'cred1')).rejects.toThrow();
+  });
+});
+
+describe('Wiederherstellungsschlüssel aus Textdatei', () => {
+  it('findet den Schlüssel in der gesicherten Datei', () => {
+    const key = formatRecoveryKey(randomBytes(32));
+    const file = `Mitschrift – Wiederherstellungsschlüssel\n\n${key}\n\nBewahre ihn sicher auf.\n`;
+    expect(extractRecoveryKey(file)).toBe(key);
+    expect(parseRecoveryKey(extractRecoveryKey(file)!)).toEqual(parseRecoveryKey(key));
+  });
+
+  it('ohne Schlüssel: null', () => {
+    expect(extractRecoveryKey('nur ein Text ABCD-EFGH')).toBeNull();
   });
 });
