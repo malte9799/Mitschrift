@@ -3,7 +3,7 @@ import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwareness
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import type { Schema } from '@tiptap/pm/model';
 import type { Note, PropValue } from '@/storage/types';
-import { decrypt, docIdFor, encrypt, fromBase64, pack, toBase64, unpack, type SpaceKeys } from './crypto';
+import { MissingKeyError, decrypt, docIdFor, encrypt, fromBase64, pack, toBase64, unpack, type KeyRing } from './crypto';
 import type { SyncDb } from './db';
 import { isDenied, type Connection, type Transport, type WireUpdate } from './transport';
 
@@ -42,7 +42,8 @@ export interface Applier {
 }
 
 export interface EngineOptions {
-  keys: SpaceKeys;
+  /** Alle Schlüssel-Versionen des Bereichs; neue Nachrichten nutzen die aktuelle. */
+  keys: KeyRing;
   db: SyncDb;
   transport: Transport;
   applier: Applier;
@@ -52,6 +53,8 @@ export interface EngineOptions {
   listNotes?: () => Promise<Note[]>;
   /** Wartezeiten für das Wiederverbinden (ms), zum Testen kürzer. */
   backoff?: number[];
+  /** Hinweis des Servers an alle Geräte des Bereichs (`members`: Mitglieder geändert, `keys`: neue Schlüssel-Version). */
+  onNotice?: (kind: string) => void;
 }
 
 export interface OpenNote {
@@ -392,6 +395,20 @@ export class SyncEngine {
     return id;
   }
 
+  /**
+   * Entschlüsselt eine Nachricht. Fehlt ihre Schlüssel-Version (neu rotiert, Gerät war offline), wird einmal beim Server
+   * nachgefragt; fehlt sie danach noch (z. B. weil dieses Konto entfernt wurde), wirft es `MissingKeyError`.
+   */
+  private async open(data: Uint8Array): Promise<Uint8Array> {
+    try {
+      return await decrypt(this.o.keys, data);
+    } catch (e) {
+      if (!(e instanceof MissingKeyError) || !this.o.keys.refresh) throw e;
+      await this.o.keys.refresh().catch(() => undefined);
+      return decrypt(this.o.keys, data);
+    }
+  }
+
   private async enqueue(docKey: string, update: Uint8Array) {
     await this.o.db.addOutbox(docKey, update);
     this.set({ pending: this.status.pending + 1 });
@@ -506,7 +523,7 @@ export class SyncEngine {
   }
 
   private async onMessage(text: string) {
-    let msg: { t: string; id?: number; seq?: number; docId?: string; data?: string };
+    let msg: { t: string; id?: number; seq?: number; docId?: string; data?: string; kind?: string };
     try {
       msg = JSON.parse(text);
     } catch {
@@ -515,11 +532,12 @@ export class SyncEngine {
     if (msg.t === 'ack' && typeof msg.id === 'number') await this.onAck(msg.id);
     else if (msg.t === 'update' && msg.seq != null && msg.docId && msg.data) await this.applyRemote([{ seq: msg.seq, docId: msg.docId, data: msg.data }]);
     else if (msg.t === 'aware' && msg.data) await this.applyAwareness(msg.data);
+    else if (msg.t === 'notice' && typeof msg.kind === 'string') this.o.onNotice?.(msg.kind);
   }
 
   private async applyAwareness(data: string) {
     try {
-      const { docKey, payload } = unpack(await decrypt(this.o.keys, fromBase64(data)));
+      const { docKey, payload } = unpack(await this.open(fromBase64(data)));
       const e = this.docs.get(docKey);
       if (e?.awareness) applyAwarenessUpdate(e.awareness, payload, REMOTE);
     } catch {
@@ -533,7 +551,7 @@ export class SyncEngine {
       const byDoc = new Map<string, Uint8Array[]>();
       for (const u of updates) {
         try {
-          const { docKey, payload } = unpack(await decrypt(this.o.keys, fromBase64(u.data)));
+          const { docKey, payload } = unpack(await this.open(fromBase64(u.data)));
           this.idToKey.set(u.docId, docKey);
           const list = byDoc.get(docKey) ?? [];
           list.push(payload);

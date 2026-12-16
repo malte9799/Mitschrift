@@ -57,6 +57,18 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /** Eine Benachrichtigung an alle verbundenen Geräte (z. B. „Mitglieder geändert“). Nur der Worker ruft das auf. */
+  notify(kind: string) {
+    const msg = JSON.stringify({ t: 'notice', kind });
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(msg);
+      } catch {
+        /* schon zu */
+      }
+    }
+  }
+
   /** Alle Daten dieses Bereichs löschen (Konto oder Bereich wird gelöscht). Nur der Worker ruft das auf. */
   async wipe() {
     for (const ws of this.ctx.getWebSockets()) {

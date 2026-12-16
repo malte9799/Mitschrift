@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '@/ui/Dialog';
 import { ApiError, api, authClient, clearToken } from './client';
+import { openKeyDialog } from './keyDialogStore';
+import { forgetKeys, useKeyState } from './keyState';
 import { openLogin } from './loginStore';
 import { useSession } from './useSession';
 
@@ -33,6 +35,7 @@ export function AccountSettings() {
   const { user, sessionId, pending, refetch } = useSession();
   const [devices, setDevices] = useState<DeviceSession[] | null>(null);
   const [error, setError] = useState('');
+  const keyState = useKeyState();
 
   const load = useCallback(async () => {
     const { data, error: err } = await authClient.listSessions();
@@ -62,6 +65,8 @@ export function AccountSettings() {
 
   async function localSignOut() {
     clearToken();
+    // Die Schlüssel dieses Kontos bleiben nicht auf einem abgemeldeten Gerät.
+    await forgetKeys().catch(() => undefined);
     await refetch();
   }
 
@@ -102,6 +107,29 @@ export function AccountSettings() {
       <div>
         <div>{user.name || user.email}</div>
         {user.name && <span className="mb-settings-value">{user.email}</span>}
+      </div>
+      <div style={{ display: 'grid', gap: 6 }} aria-label="Verschlüsselung">
+        <span>
+          Verschlüsselung:{' '}
+          {keyState === 'ready' ? 'eingerichtet' : keyState === 'locked' ? 'gesperrt (dieses Gerät kennt den Schlüssel noch nicht)' : keyState === 'setup' ? 'noch nicht eingerichtet' : '…'}
+        </span>
+        <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
+          {keyState === 'setup' && (
+            <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('setup')}>
+              Verschlüsselung einrichten
+            </button>
+          )}
+          {keyState === 'locked' && (
+            <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('unlock')}>
+              Mit Wiederherstellungsschlüssel entsperren
+            </button>
+          )}
+          {keyState === 'ready' && (
+            <button type="button" className="b-btn" onClick={() => openKeyDialog('regenerate')}>
+              Wiederherstellungsschlüssel neu erzeugen
+            </button>
+          )}
+        </span>
       </div>
       <div style={{ display: 'grid', gap: 6 }} role="list" aria-label="Geräte">
         {devices?.map((d) => (

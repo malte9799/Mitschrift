@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { Schema } from '@tiptap/pm/model';
 import type { Note } from '@/storage/types';
 import { FakeServer } from '../../server/test/fakeServer';
-import { deriveKeys, generateSecret, type SpaceKeys } from './crypto';
+import { KeyRing, generateSecret } from './crypto';
 import { SyncDb } from './db';
 import { FIELD, SyncEngine } from './engine';
 import { HttpStatusError, type Transport } from './transport';
@@ -31,9 +31,11 @@ const note = (id: string, content: string, title = id): Note => ({
 });
 const texts = (json: string) => (json ? (JSON.parse(json).content as { content?: { text: string }[] }[]).map((p) => p.content?.[0]?.text ?? '') : []);
 
+const newRing = (secrets: Record<number, string> = { 1: generateSecret() }) => KeyRing.fromSecrets(secrets);
+
 const engines: SyncEngine[] = [];
 let n = 0;
-async function client(server: FakeServer, keys: SpaceKeys, local: Note[] = []) {
+async function client(server: FakeServer, keys: KeyRing, local: Note[] = []) {
   const net = server.client();
   const metaIds: string[] = [];
   const dbName = `test-${n++}`;
@@ -79,7 +81,7 @@ afterEach(() => {
 describe('Sync-Engine', () => {
   it('Sync trennen: nach stop() lässt sich die lokale Sync-Datenbank löschen (blockiert nicht)', async () => {
     const server = new FakeServer();
-    const a = await client(server, await deriveKeys(generateSecret()), [note('n1', doc('Eins'))]);
+    const a = await client(server, await newRing(), [note('n1', doc('Eins'))]);
     await until(() => online(a) && drained(a));
     a.engine.stop();
     const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Löschen blockiert')), 1000));
@@ -88,7 +90,7 @@ describe('Sync-Engine', () => {
 
   it('Seeding: leere Textknoten werden bereinigt, eine kaputte Notiz hält die übrigen nicht auf', async () => {
     const server = new FakeServer();
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const empty = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '' }, { type: 'text', text: 'Rest' }] }] });
     const broken = JSON.stringify({ type: 'doc', content: [{ type: 'gibtsnicht' }] });
     const a = await client(server, keys, [note('leer', empty), note('kaputt', broken), note('gut', doc('Gut'))]);
@@ -101,7 +103,7 @@ describe('Sync-Engine', () => {
 
   it('Gerät B bekommt Notizen und Inhalt von Gerät A (Seeding + Catch-up)', async () => {
     const server = new FakeServer();
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const a = await client(server, keys, [note('n1', doc('Hallo'), 'Titel 1')]);
     await until(() => online(a) && drained(a));
     const b = await client(server, keys);
@@ -113,7 +115,7 @@ describe('Sync-Engine', () => {
 
   it('Live-Änderungen laufen per WebSocket zum anderen Gerät', async () => {
     const server = new FakeServer();
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const a = await client(server, keys, [note('n1', doc('Eins'))]);
     await until(() => online(a) && drained(a));
     const b = await client(server, keys);
@@ -126,7 +128,7 @@ describe('Sync-Engine', () => {
 
   it('Offline-Änderungen landen in der Warteschlange und gehen beim Wiederverbinden raus; Catch-up ab seq', async () => {
     const server = new FakeServer();
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const a = await client(server, keys, [note('n1', doc('Start'))]);
     await until(() => online(a) && drained(a));
     const b = await client(server, keys);
@@ -151,7 +153,7 @@ describe('Sync-Engine', () => {
 
   it('Beitretendes Gerät dupliziert vorhandene Notizen nie, lädt aber eigene neue hoch', async () => {
     const server = new FakeServer();
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const a = await client(server, keys, [note('n1', doc('Hallo'))]);
     await until(() => online(a) && drained(a));
     // B kennt n1 schon lokal (z. B. früher geteilt) und hat zusätzlich n2.
@@ -165,9 +167,9 @@ describe('Sync-Engine', () => {
 
   it('Falscher Schlüssel: Updates werden ignoriert', async () => {
     const server = new FakeServer();
-    const a = await client(server, await deriveKeys(generateSecret()), [note('n1', doc('Geheim'))]);
+    const a = await client(server, await newRing(), [note('n1', doc('Geheim'))]);
     await until(() => online(a) && drained(a));
-    const c = await client(server, await deriveKeys(generateSecret()));
+    const c = await client(server, await newRing());
     await until(() => online(c));
     expect(c.engine.hasNote('n1')).toBe(false);
     expect(c.engine.position).toBeGreaterThan(0);
@@ -175,7 +177,7 @@ describe('Sync-Engine', () => {
 
   it('Verdichten: Server behält je Dokument eine Zeile, neues Gerät sieht denselben Inhalt', async () => {
     const server = new FakeServer();
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const a = await client(server, keys, [note('n1', doc('Eins'))]);
     await until(() => online(a) && drained(a));
     await editText(a, 'n1', 'Zwei');
@@ -199,7 +201,7 @@ describe('Sync-Engine', () => {
 
   it('Server sieht keine Klartext-IDs oder -Inhalte', async () => {
     const server = new FakeServer();
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const a = await client(server, keys, [note('meine-notiz-id', doc('Streng geheimer Text'), 'Geheimer Titel')]);
     await until(() => online(a) && drained(a));
     const dump = JSON.stringify(server.store.list(0, 500).updates.map((u) => [u.docId, [...u.data]])) + server.store.list(0, 500).updates.map((u) => new TextDecoder('latin1').decode(u.data)).join('');
@@ -207,7 +209,7 @@ describe('Sync-Engine', () => {
   });
 
   it('bei 401/403 meldet der Status „abgelehnt“ und es wird nicht endlos wiederholt; retry() verbindet neu', async () => {
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     let status = 401;
     let attempts = 0;
     const transport: Transport = {
@@ -238,7 +240,7 @@ describe('Sync-Engine', () => {
   });
 
   it('403 beim Abgleich (fetchUpdates) führt ebenfalls zu „abgelehnt“', async () => {
-    const keys = await deriveKeys(generateSecret());
+    const keys = await newRing();
     const transport: Transport = {
       async fetchUpdates() {
         throw new HttpStatusError(403);
@@ -255,5 +257,52 @@ describe('Sync-Engine', () => {
     await engine.start();
     await until(() => engine.getStatus().conn === 'denied');
     expect(engine.getStatus().denied).toBe(403);
+  });
+  it('Rotation: Mitglieder lesen Altes und Neues, ein entferntes Mitglied nichts nach der Rotation', async () => {
+    const server = new FakeServer();
+    const v1 = generateSecret();
+    const v2 = generateSecret();
+    const a = await client(server, await newRing({ 1: v1 }), [note('n1', doc('Vorher'), 'Alt')]);
+    await until(() => online(a) && drained(a));
+    const b = await client(server, await newRing({ 1: v1 }));
+    const c = await client(server, await newRing({ 1: v1 }));
+    await until(() => online(b) && online(c) && b.engine.hasNote('n1') && c.engine.hasNote('n1'));
+    expect(c.engine.getMeta('n1')?.title).toBe('Alt');
+
+    // Rotation: A und B bekommen Version 2, C (entfernt) nicht.
+    await a.engine['o'].keys.add(2, v2);
+    a.engine['o'].keys.current = 2;
+    await b.engine['o'].keys.add(2, v2);
+    b.engine['o'].keys.current = 2;
+
+    a.engine.setMeta('n1', { title: 'Neu' });
+    await until(() => drained(a));
+    await until(() => b.engine.getMeta('n1')?.title === 'Neu');
+    await new Promise((r) => setTimeout(r, 150));
+    expect(c.engine.getMeta('n1')?.title).toBe('Alt');
+
+    // Neues Gerät mit allen Versionen liest Altes (Version 1) und Neues (Version 2) vom Server.
+    const d = await client(server, await newRing({ 1: v1, 2: v2 }));
+    await until(() => online(d) && d.engine.getMeta('n1')?.title === 'Neu');
+    expect(texts(await d.engine.readContent('n1'))).toEqual(['Vorher']);
+  });
+
+  it('fehlende Schlüssel-Version: einmal beim Server nachfragen, danach lesbar', async () => {
+    const server = new FakeServer();
+    const v1 = generateSecret();
+    const v2 = generateSecret();
+    const a = await client(server, await newRing({ 1: v1, 2: v2 }), [note('n1', doc('Text'), 'Eins')]);
+    a.engine['o'].keys.current = 2;
+    await until(() => online(a) && drained(a));
+    const ringB = await newRing({ 1: v1 });
+    let asked = 0;
+    ringB.refresh = async () => {
+      asked++;
+      await ringB.add(2, v2);
+    };
+    const b = await client(server, ringB);
+    await until(() => online(b) && b.engine.hasNote('n1'));
+    expect(asked).toBeGreaterThan(0);
+    expect(b.engine.getMeta('n1')?.title).toBe('Eins');
   });
 });

@@ -20,12 +20,13 @@ Vite-Proxy laufen.
 
 Zwei Fenster ausprobieren:
 
-1. Fenster 1: anmelden, Einstellungen → Speicher → „Sync (Prototyp)“ → „Bereich erstellen“, dann „Einladungslink erstellen“.
+1. Fenster 1: anmelden, Verschlüsselung einrichten (Wiederherstellungsschlüssel sichern), Einstellungen → Speicher → „Sync (Prototyp)“ → „Bereich erstellen“, dann „Einladungslink erstellen“.
 2. Fenster 2 (anderes Browserprofil bzw. privates Fenster, damit es eigene Daten hat, und anderes Konto): Link öffnen,
-   anmelden, Beitritt bestätigen – oder den Link in den Einstellungen einfügen.
+   anmelden, Verschlüsselung einrichten, Beitritt bestätigen – oder den Link in den Einstellungen einfügen. Fenster 1 gibt den Schlüssel
+   automatisch frei, sobald es online ist („Warte auf Freigabe …“ in Fenster 2).
 3. Eine Notiz öffnen: Text und Cursor erscheinen live im anderen Fenster.
 
-Prototyp-Bereiche ohne Eintrag in D1 (vor den Konten angelegt) funktionieren nicht mehr und müssen neu erstellt werden.
+Prototyp-Bereiche ohne Eintrag in D1 (vor den Konten angelegt) funktionieren nicht mehr und müssen neu erstellt werden. Bereiche aus Phase 1 (Geheimnis noch im lokalen Speicher) werden beim ersten Start migriert.
 
 ## Einrichten (Produktion)
 
@@ -47,10 +48,15 @@ Anmeldung: Better Auth unter `/api/auth/*` (E-Mail-Code, Google/Apple/GitHub/Mic
 
 Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
 
-- `POST /api/spaces` – neuen Bereich anlegen (Aufrufer wird Besitzer; `canCreateSpace` später mit Abo-Prüfung).
-- `GET /api/spaces/:id/me` – eigene Rolle (`owner|editor|viewer`).
-- `POST /api/spaces/:id/invites` `{role: 'editor'|'viewer'}` (Besitzer) – Einladung, einmalig, 7 Tage; gespeichert wird nur der Hash.
-- `POST /api/invites/accept` `{token}` – Einladung einlösen, Mitglied werden.
+- `GET /api/spaces` – eigene Bereiche (`id`, `role`, `status`), damit ein weiteres Gerät sie verbinden kann.
+- `POST /api/spaces` `{id?, wrappedKey?}` – neuen Bereich anlegen (Aufrufer wird Besitzer; `canCreateSpace` später mit Abo-Prüfung). Das Gerät wählt die ID und legt das für sich versiegelte Bereichs-Geheimnis Version 1 gleich mit ab.
+- `GET /api/spaces/:id/me` – eigene Rolle und Status (`active|pending_key`), auch für Mitglieder, die auf ihren Schlüssel warten.
+- `POST /api/spaces/:id/invites` `{role, encSecret, keyVersion}` (Besitzer) – Einladung, einmalig, 7 Tage; gespeichert werden nur der Token-Hash und das mit dem Bereichs-Schlüssel verschlüsselte Einladungs-Geheimnis.
+- `POST /api/invites/accept` `{token, proof}` – Einladung einlösen (`proof` = HMAC(Einladungs-Geheimnis, öffentlicher Schlüssel)). Das Mitglied ist `pending_key` und hat keinen Zugriff, bis ein Besitzer-Gerät freigibt; Besitzer-Geräte bekommen `{t:'notice', kind:'members'}` über den WebSocket. Braucht eingerichtete Konto-Schlüssel (409).
+- `GET /api/spaces/:id/members` – Mitglieder mit Status, öffentlichem Schlüssel, Nachweis und verschlüsseltem Einladungs-Geheimnis (zum Prüfen durch ein Besitzer-Gerät).
+- `POST /api/spaces/:id/members/:userId/keys` `{keys: [{version, wrapped}]}` (Besitzer) – wartendes Mitglied freigeben: alle Versionen des Bereichs-Geheimnisses, versiegelt für dessen öffentlichen Schlüssel.
+- `GET /api/spaces/:id/keys` – eigene versiegelte Schlüssel (alle Versionen) und aktuelle Version. `PUT /api/spaces/:id/keys/me` `{version, wrapped}` – Altbestand: eigenes Geheimnis einmalig ablegen.
+- `GET|PUT /api/account/keys` – Konto-Schlüssel abrufen/einmalig einrichten (`publicKey`, `encPrivateKey`, `wrappedAmkRecovery`, alles base64url); `PUT /api/account/keys/recovery` `{wrappedAmkRecovery}` – neuen Wiederherstellungsschlüssel (AMK neu verpackt). `GET /api/users/:id/public-key` – öffentlicher Schlüssel eines Mitglieds eines gemeinsamen Bereichs.
 - `POST /api/spaces/:id/ticket` – Einmal-Ticket (60 s) für den WebSocket.
 - `GET /api/spaces/:id/ws?ticket=…` – WebSocket (Hibernation API). Nachrichten sind JSON:
   `{t:'update', id, docId, data}` → `{t:'ack', id, seq}`; andere Clients bekommen `{t:'update', seq, docId, data}`.
@@ -60,13 +66,12 @@ Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
 - `DELETE /api/account` – Konto löschen: Sitzungen, Mitgliedschaften, Einladungen, eigene Bereiche (D1-Zeilen und Daten im Durable Object).
 
 Das Durable Object ist nur über den Worker erreichbar; der Worker setzt die Rolle (`x-space-role`), dem Client wird nie vertraut.
-`data` ist Base64 von AES-GCM-Chiffretext; `docId` ein HMAC, keine Notiz-ID. Der Bereichs-Schlüssel steht nur im Link
-(`#sync=<Bereich>.<Schlüssel>.<Einladung>`) und erreicht den Server nie. Limits siehe `src/store.ts`.
+`data` ist Base64 von AES-GCM-Chiffretext (2 Byte Schlüssel-Version vorn); `docId` ein HMAC, keine Notiz-ID. Der Server sieht Bereichs-Schlüssel, Konto-Schlüssel und Einladungs-Geheimnisse nur verpackt bzw. verschlüsselt (Sealed Box für öffentliche Schlüssel, siehe `docs/sync-konzept.md`); der Einladungslink (`#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>`) enthält keinen Bereichs-Schlüssel. Limits siehe `src/store.ts`.
 
 ## Tests
 
 ```sh
-pnpm test                                   # im Projektstamm: Krypto, Speicher/Protokoll, Rollen/Einladungen/Tickets (SQLite), Sync-Engine
+pnpm test                                   # im Projektstamm: Krypto/Schlüssel, Speicher/Protokoll, Rollen/Einladungen/Schlüssel/Tickets (SQLite), Sync-Engine
 pnpm --filter mitschrift-sync-server smoke  # Rauchtest gegen echtes `wrangler dev` (Port 8788, eigene lokale D1, räumt auf)
 ```
 

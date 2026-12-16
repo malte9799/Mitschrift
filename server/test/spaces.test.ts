@@ -9,8 +9,14 @@ import {
   INVITE_TTL_MS,
   TICKET_TTL_MS,
   acceptInvite,
-  consumeTicket,
   createInvite,
+  getMember,
+  getMemberKeys,
+  grantMemberKeys,
+  listMembers,
+  putOwnKey,
+  userSpaces,
+  consumeTicket,
   createSpace,
   deleteAccountData,
   getRole,
@@ -50,12 +56,26 @@ const addUser = (raw: DatabaseSync, id: string, email = `${id}@example.com`) => 
   raw.prepare('INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId) VALUES (?, 0, ?, 0, 0, ?)').run(`s-${id}`, `t-${id}`, id);
   raw.prepare('INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) VALUES (?, ?, ?, ?, 0, 0)').run(`a-${id}`, id, 'github', id);
 };
+const PUB = 'P'.repeat(43);
+const INV = { encSecret: 'ZW5jcnlwdGVk'.repeat(5), keyVersion: 1 };
+const PROOF = 'Q'.repeat(43);
+const invite = (spaceId: string, user: string, role: string, now?: number) => createInvite(t.db, spaceId, user, role as 'editor', INV, now);
+const accept = (user: string, token: string, now?: number) => acceptInvite(t.db, user, token, PROOF, now);
+/** Einladung annehmen und als Besitzer freigeben (mit Schlüsseln für alle Versionen). */
+const joinAs = async (spaceId: string, owner: string, user: string, role: string) => {
+  const inv = await invite(spaceId, owner, role);
+  await accept(user, inv.token);
+  await grantMemberKeys(t.db, spaceId, owner, user, [{ version: 1, wrapped: 'V1'.repeat(10) }]);
+};
 const status = async (p: Promise<unknown>) => p.then(() => 0, (e: unknown) => (e instanceof HttpError ? e.status : -1));
 
 let t: ReturnType<typeof testDb>;
 beforeEach(() => {
   t = testDb();
-  for (const u of ['alice', 'bob', 'carol']) addUser(t.raw, u);
+  for (const u of ['alice', 'bob', 'carol']) {
+    addUser(t.raw, u);
+    t.raw.prepare('INSERT INTO account_keys (user_id, public_key, enc_private_key, wrapped_amk_recovery, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)').run(u, PUB, 'priv', 'amk');
+  }
 });
 
 describe('Bereiche und Rollen', () => {
@@ -70,21 +90,21 @@ describe('Bereiche und Rollen', () => {
 
   it('Einladungen erstellt nur der Besitzer', async () => {
     const { id } = await createSpace(t.db, 'alice');
-    expect(await status(createInvite(t.db, id, 'bob', 'editor'))).toBe(403);
-    expect(await status(createInvite(t.db, id, 'alice', 'owner' as never))).toBe(400);
-    const inv = await createInvite(t.db, id, 'alice', 'editor');
-    await acceptInvite(t.db, 'bob', inv.token);
+    expect(await status(invite(id, 'bob', 'editor'))).toBe(403);
+    expect(await status(invite(id, 'alice', 'owner' as never))).toBe(400);
+    const inv = await invite(id, 'alice', 'editor');
+    await accept('bob', inv.token);
     // Auch ein Bearbeiter darf nicht einladen.
-    expect(await status(createInvite(t.db, id, 'bob', 'viewer'))).toBe(403);
+    expect(await status(invite(id, 'bob', 'viewer'))).toBe(403);
   });
 });
 
 describe('Einladungen', () => {
   it('nimmt Mitglied mit der Rolle der Einladung auf; nur der Hash liegt in der Datenbank', async () => {
     const { id } = await createSpace(t.db, 'alice');
-    const inv = await createInvite(t.db, id, 'alice', 'viewer');
-    expect(await acceptInvite(t.db, 'bob', inv.token)).toEqual({ spaceId: id, role: 'viewer' });
-    expect(await getRole(t.db, id, 'bob')).toBe('viewer');
+    const inv = await invite(id, 'alice', 'viewer');
+    expect(await accept('bob', inv.token)).toEqual({ spaceId: id, role: 'viewer', status: 'pending_key' });
+    expect(await getMember(t.db, id, 'bob')).toEqual({ role: 'viewer', status: 'pending_key' });
     const rows = t.raw.prepare('SELECT token_hash FROM space_invite').all() as { token_hash: string }[];
     expect(rows[0].token_hash).toBe(await hashToken(inv.token));
     expect(rows[0].token_hash).not.toContain(inv.token);
@@ -92,28 +112,28 @@ describe('Einladungen', () => {
 
   it('ist einmalig nutzbar', async () => {
     const { id } = await createSpace(t.db, 'alice');
-    const inv = await createInvite(t.db, id, 'alice', 'editor');
-    await acceptInvite(t.db, 'bob', inv.token);
-    expect(await status(acceptInvite(t.db, 'carol', inv.token))).toBe(410);
+    const inv = await invite(id, 'alice', 'editor');
+    await accept('bob', inv.token);
+    expect(await status(accept('carol', inv.token))).toBe(410);
     expect(await getRole(t.db, id, 'carol')).toBeNull();
   });
 
   it('läuft ab', async () => {
     const { id } = await createSpace(t.db, 'alice');
-    const inv = await createInvite(t.db, id, 'alice', 'editor', 1000);
-    expect(await status(acceptInvite(t.db, 'bob', inv.token, 1000 + INVITE_TTL_MS))).toBe(410);
+    const inv = await invite(id, 'alice', 'editor', 1000);
+    expect(await status(accept('bob', inv.token, 1000 + INVITE_TTL_MS))).toBe(410);
     expect(await getRole(t.db, id, 'bob')).toBeNull();
     // Kurz vor Ablauf geht es noch.
-    expect(await status(acceptInvite(t.db, 'bob', inv.token, 1000 + INVITE_TTL_MS - 1))).toBe(0);
+    expect(await status(accept('bob', inv.token, 1000 + INVITE_TTL_MS - 1))).toBe(0);
   });
 
   it('unbekannter Token: 404; vorhandene Mitglieder behalten ihre Rolle und verbrauchen nichts', async () => {
     const { id } = await createSpace(t.db, 'alice');
-    expect(await status(acceptInvite(t.db, 'bob', 'x'.repeat(43)))).toBe(404);
-    const inv = await createInvite(t.db, id, 'alice', 'viewer');
-    expect((await acceptInvite(t.db, 'alice', inv.token)).role).toBe('owner');
+    expect(await status(accept('bob', 'x'.repeat(43)))).toBe(404);
+    const inv = await invite(id, 'alice', 'viewer');
+    expect((await accept('alice', inv.token)).role).toBe('owner');
     // Die Einladung ist dadurch nicht verbraucht.
-    expect((await acceptInvite(t.db, 'bob', inv.token)).role).toBe('viewer');
+    expect((await accept('bob', inv.token)).role).toBe('viewer');
   });
 });
 
@@ -145,8 +165,7 @@ describe('WebSocket-Tickets', () => {
     const b = await createSpace(t.db, 'alice');
     const { ticket } = await issueTicket(t.db, a.id, 'alice');
     expect(await consumeTicket(t.db, b.id, ticket)).toBeNull();
-    const inv = await createInvite(t.db, a.id, 'alice', 'editor');
-    await acceptInvite(t.db, 'bob', inv.token);
+    await joinAs(a.id, 'alice', 'bob', 'editor');
     const bobTicket = await issueTicket(t.db, a.id, 'bob');
     t.raw.prepare('DELETE FROM space_member WHERE user_id = ?').run('bob');
     expect(await consumeTicket(t.db, a.id, bobTicket.ticket)).toBeNull();
@@ -154,8 +173,7 @@ describe('WebSocket-Tickets', () => {
 
   it('liefert die Rolle für das Durable Object', async () => {
     const { id } = await createSpace(t.db, 'alice');
-    const inv = await createInvite(t.db, id, 'alice', 'viewer');
-    await acceptInvite(t.db, 'bob', inv.token);
+    await joinAs(id, 'alice', 'bob', 'viewer');
     const { ticket } = await issueTicket(t.db, id, 'bob');
     expect((await consumeTicket(t.db, id, ticket))?.role).toBe('viewer');
   });
@@ -184,11 +202,9 @@ describe('Konto löschen', () => {
   it('entfernt Konto, Sitzungen, Mitgliedschaften, Einladungen und eigene Bereiche – nichts von anderen', async () => {
     const mine = await createSpace(t.db, 'alice');
     const theirs = await createSpace(t.db, 'bob');
-    const invMine = await createInvite(t.db, mine.id, 'alice', 'editor');
-    await acceptInvite(t.db, 'carol', invMine.token);
-    const invTheirs = await createInvite(t.db, theirs.id, 'bob', 'editor');
-    await acceptInvite(t.db, 'alice', invTheirs.token);
-    await createInvite(t.db, theirs.id, 'bob', 'viewer');
+    await joinAs(mine.id, 'alice', 'carol', 'editor');
+    await joinAs(theirs.id, 'bob', 'alice', 'editor');
+    await invite(theirs.id, 'bob', 'viewer');
     await issueTicket(t.db, mine.id, 'alice');
     await issueTicket(t.db, theirs.id, 'alice');
     t.raw.prepare('INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (1, ?, ?, 0, 0, 0)').run('sign-in-otp-alice@example.com', 'x');
@@ -205,6 +221,9 @@ describe('Konto löschen', () => {
     expect(count(`SELECT count(*) n FROM space_member WHERE space_id = '${mine.id}' OR user_id = 'alice'`)).toBe(0);
     expect(count(`SELECT count(*) n FROM space_invite WHERE space_id = '${mine.id}'`)).toBe(0);
     expect(count(`SELECT count(*) n FROM ws_ticket WHERE user_id = 'alice'`)).toBe(0);
+    expect(count(`SELECT count(*) n FROM space_key WHERE user_id = 'alice' OR space_id = '${mine.id}'`)).toBe(0);
+    expect(count(`SELECT count(*) n FROM account_keys WHERE user_id = 'alice'`)).toBe(0);
+    expect(count(`SELECT count(*) n FROM account_keys WHERE user_id = 'bob'`)).toBe(1);
     // Bobs Bereich bleibt, samt Bob als Besitzer; Alice ist dort kein Mitglied mehr.
     expect(await getRole(t.db, theirs.id, 'bob')).toBe('owner');
     expect(await getRole(t.db, theirs.id, 'alice')).toBeNull();
@@ -212,5 +231,74 @@ describe('Konto löschen', () => {
     // Carol und ihre Sitzung bleiben, ihr Zugriff auf Alices gelöschten Bereich nicht.
     expect(count(`SELECT count(*) n FROM session WHERE userId = 'carol'`)).toBe(1);
     expect(await getRole(t.db, mine.id, 'carol')).toBeNull();
+  });
+});
+
+describe('Schlüssel (Phase 2)', () => {
+  it('Bereich mit Schlüssel anlegen: Besitzer-Schlüssel Version 1 liegt dabei; vergebene ID wird abgelehnt', async () => {
+    const id = 'A'.repeat(22);
+    await createSpace(t.db, 'alice', { id, wrappedKey: 'WRAPPED' });
+    expect(await getMemberKeys(t.db, id, 'alice')).toEqual({ current: 1, keys: [{ version: 1, wrapped: 'WRAPPED' }] });
+    expect(await status(createSpace(t.db, 'bob', { id }))).toBe(409);
+    expect(await status(createSpace(t.db, 'bob', { id: 'zu kurz!' }))).toBe(400);
+  });
+
+  it('Einladung braucht ein verschlüsseltes Einladungs-Geheimnis; ohne Konto-Schlüssel des Eingeladenen 409', async () => {
+    const { id } = await createSpace(t.db, 'alice');
+    expect(await status(createInvite(t.db, id, 'alice', 'editor', { encSecret: undefined, keyVersion: 1 }))).toBe(400);
+    const inv = await invite(id, 'alice', 'editor');
+    t.raw.prepare("DELETE FROM account_keys WHERE user_id = 'bob'").run();
+    expect(await status(accept('bob', inv.token))).toBe(409);
+    // Der Versuch verbraucht die Einladung nicht.
+    t.raw.prepare('INSERT INTO account_keys (user_id, public_key, enc_private_key, wrapped_amk_recovery, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)').run('bob', PUB, 'p', 'a');
+    expect(await status(accept('bob', inv.token))).toBe(0);
+  });
+
+  it('Eingeladene sind `pending_key`: kein Zugriff, kein Ticket, keine Schlüssel – bis ein Besitzer sie freigibt', async () => {
+    const { id } = await createSpace(t.db, 'alice');
+    const inv = await invite(id, 'alice', 'editor');
+    await accept('bob', inv.token);
+    expect(await getRole(t.db, id, 'bob')).toBeNull();
+    expect(await status(issueTicket(t.db, id, 'bob'))).toBe(403);
+    expect(await status(getMemberKeys(t.db, id, 'bob'))).toBe(403);
+    expect(await status(listMembers(t.db, id, 'bob'))).toBe(403);
+    const list = await listMembers(t.db, id, 'alice');
+    const bob = list.members.find((m) => m.userId === 'bob')!;
+    expect(bob).toMatchObject({ status: 'pending_key', publicKey: PUB, proof: PROOF, invite: { encSecret: INV.encSecret, keyVersion: 1 } });
+    // Nur der Besitzer gibt frei.
+    expect(await status(grantMemberKeys(t.db, id, 'bob', 'bob', [{ version: 1, wrapped: 'X' }]))).toBe(403);
+    expect(await status(grantMemberKeys(t.db, id, 'alice', 'bob', [{ version: 1, wrapped: 'W1' }]))).toBe(0);
+    expect(await getRole(t.db, id, 'bob')).toBe('editor');
+    expect(await getMemberKeys(t.db, id, 'bob')).toEqual({ current: 1, keys: [{ version: 1, wrapped: 'W1' }] });
+    // Zweites Mal: nicht mehr wartend.
+    expect(await status(grantMemberKeys(t.db, id, 'alice', 'bob', [{ version: 1, wrapped: 'W1' }]))).toBe(409);
+  });
+
+  it('Freigabe verlangt alle Versionen des Bereichs-Schlüssels', async () => {
+    const { id } = await createSpace(t.db, 'alice');
+    t.raw.prepare('UPDATE space SET key_version = 2 WHERE id = ?').run(id);
+    const inv = await invite(id, 'alice', 'viewer');
+    await accept('bob', inv.token);
+    expect(await status(grantMemberKeys(t.db, id, 'alice', 'bob', [{ version: 2, wrapped: 'W' }]))).toBe(409);
+    expect(await status(grantMemberKeys(t.db, id, 'alice', 'bob', [{ version: 1, wrapped: 'W' }, { version: 3, wrapped: 'W' }]))).toBe(409);
+    expect(await status(grantMemberKeys(t.db, id, 'alice', 'bob', [{ version: 1, wrapped: 'W' }, { version: 2, wrapped: 'W' }]))).toBe(0);
+    expect((await getMemberKeys(t.db, id, 'bob')).keys.map((k) => k.version)).toEqual([1, 2]);
+  });
+
+  it('Altbestand: einmalig eigenen Schlüssel ablegen, danach nicht überschreiben', async () => {
+    const { id } = await createSpace(t.db, 'alice');
+    expect(await status(putOwnKey(t.db, id, 'alice', 1, 'LEGACY'))).toBe(0);
+    expect(await status(putOwnKey(t.db, id, 'alice', 1, 'OTHER'))).toBe(409);
+    expect(await status(putOwnKey(t.db, id, 'alice', 2, 'X'))).toBe(400);
+    expect(await status(putOwnKey(t.db, id, 'bob', 1, 'X'))).toBe(403);
+    expect((await getMemberKeys(t.db, id, 'alice')).keys).toEqual([{ version: 1, wrapped: 'LEGACY' }]);
+  });
+
+  it('Bereichsliste zeigt eigene Mitgliedschaften samt Status', async () => {
+    const a = await createSpace(t.db, 'alice');
+    const inv = await invite(a.id, 'alice', 'viewer');
+    await accept('bob', inv.token);
+    expect(await userSpaces(t.db, 'bob')).toEqual([{ id: a.id, role: 'viewer', status: 'pending_key' }]);
+    expect(await userSpaces(t.db, 'carol')).toEqual([]);
   });
 });

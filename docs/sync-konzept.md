@@ -1,6 +1,6 @@
 # Mitschrift Sync – Konzept
 
-Stand: Dezember 2026. Entwurf; Sync-Prototyp und Accounts (Phase 1) sind gebaut. Preise und Free-Tier-Grenzen der Anbieter stammen aus
+Stand: Dezember 2026. Entwurf; Sync-Prototyp, Accounts (Phase 1) und Schlüssel (Phase 2) sind gebaut. Preise und Free-Tier-Grenzen der Anbieter stammen aus
 allgemeinem Wissen und müssen vor dem Start gegengeprüft werden.
 
 ## Ziel
@@ -120,6 +120,41 @@ Zusätzlich gilt automatisch:
 
 Neue Geräte im Normalfall: QR-Kopplung von einem vorhandenen Gerät.
 
+> **Umsetzung Phase 2 (Stand der Umsetzung):** Code in `src/sync/keys.ts`, `src/sync/spaceKeys.ts`, `src/account/keyState.ts`,
+> `src/account/keystore.ts`, Server `server/src/accountKeys.ts` und `spaces.ts`, Migration `0003_keys.sql`.
+>
+> - **Bausteine:** X25519 aus `@noble/curves` (WebCrypto kennt X25519 nicht überall, z. B. WebKitGTK in der Linux-App),
+>   HKDF und AES-256-GCM per WebCrypto. „Versiegeln“ (Sealed Box): kurzlebiges X25519-Paar, ECDH, HKDF (Salt = beide
+>   öffentlichen Schlüssel), AES-GCM; das „zusätzlich authentifizierte“ Feld (AAD) bindet den Zweck (`space:<id>:v<n>`,
+>   `amk:<Nutzer>`, `pairing:<Anfrage>`), damit der Server Zeilen nicht vertauschen kann.
+> - **Konto-Schlüssel (AMK)**: 32 Zufallsbytes je Konto, dazu ein X25519-Paar. Server (`account_keys`): öffentlicher Schlüssel,
+>   privater Schlüssel (mit dem AMK verschlüsselt), AMK verpackt mit dem **Wiederherstellungsschlüssel** (32 Zufallsbytes,
+>   angezeigt als Base32 in 13 Vierergruppen `XXXX-XXXX-…`). Auf dem Gerät liegt der AMK nie im localStorage, sondern in der
+>   IndexedDB `mitschrift-keys`, verschlüsselt mit einem **nicht exportierbaren** WebCrypto-Geräteschlüssel (`CryptoKey`).
+>   Abweichung: Der AMK selbst ist kein `CryptoKey`, weil er für Kopplung und neuen Wiederherstellungsschlüssel als Rohbytes
+>   gebraucht wird; er steht nur kurz im Speicher.
+> - **Zustände nach der Anmeldung:** `setup` (Konto hat keine Schlüssel: erzeugen, Wiederherstellungsschlüssel einmal anzeigen,
+>   erst nach Abtippen der ersten Gruppe hochladen), `locked` (Schlüssel existieren, dieses Gerät hat keinen AMK: Entsperren,
+>   Sync bleibt aus), `ready`. Abmelden entfernt die Schlüssel dieses Kontos vom Gerät.
+> - **Bereichs-Schlüssel mit Version:** Das Bereichs-Geheimnis (die bisherige Eingabe von `deriveKeys`) hat eine Versionsnummer.
+>   Tabelle `space_key(space_id, user_id, version, wrapped_key)`: je Mitglied und Version ein versiegeltes Geheimnis. Der lokale Speicher
+>   hält nur die Bereichs-ID; die entpackten Geheimnisse liegen (wieder mit dem Geräteschlüssel verschlüsselt) im Zwischenspeicher,
+>   damit der Sync auch ohne Netz startet. Jede verschlüsselte Nachricht beginnt mit 2 Byte Schlüssel-Version, dann IV und
+>   Chiffretext; Nachrichten aus Phase 1 (ohne Kopf) bleiben als Version 1 lesbar. **Der Schlüssel für Dokument-IDs stammt für
+>   immer aus Version 1**, die IDs bleiben über Rotationen stabil; nur der Inhalts-Schlüssel wechselt. Neue Mitglieder bekommen alle
+>   Versionen (sie sollen auch Altes lesen). Folge: Wer früher Mitglied war, kann die undurchsichtigen Dokument-IDs weiter berechnen
+>   (sieht aber nichts Neues, der Server sperrt ihn).
+> - **Einladung ohne Schlüssel im Link:** `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>`. Der Server speichert den Token-Hash und das
+>   Einladungs-Geheimnis **verschlüsselt mit dem aktuellen Bereichs-Schlüssel** (`space_invite.enc_secret`). Der Eingeladene löst mit
+>   seinem öffentlichen Schlüssel und `HMAC(Einladungs-Geheimnis, öffentlicher Schlüssel)` ein; er ist `pending_key` (kein Zugriff). Ein
+>   Besitzer-Gerät sieht ihn (Hinweis per WebSocket, `{t:'notice', kind:'members'}`), entschlüsselt das Einladungs-Geheimnis, prüft den
+>   HMAC (ein Server, der einen eigenen Schlüssel einträgt, besteht das nicht), verpackt alle Schlüssel-Versionen für den Eingeladenen
+>   und lädt sie hoch; erst dann ist er `active`. Der Eingeladene sieht „Warte auf Freigabe durch ein Gerät des Besitzers“ und fragt alle
+>   5 s nach. Vereinfachung: Nur **Besitzer**-Geräte geben frei (Bearbeiter nicht).
+> - **Altbestand:** Liegt noch ein Geheimnis aus Phase 1 im localStorage und der Server hat keinen Schlüssel für dieses Konto, wird es als
+>   Version 1 für das Konto verpackt, hochgeladen und aus dem localStorage gelöscht (`migrateLegacySecret`). Alte Einladungslinks
+>   (mit Schlüssel) gibt es nicht mehr.
+
 **Bereiche (Spaces)**: Jede geteilte Einheit hat einen eigenen symmetrischen Bereichs-Schlüssel. Der persönliche
 Bereich ist einer davon. Teilen = Bereichs-Schlüssel mit dem Public Key des Eingeladenen verpacken.
 Entfernen eines Mitglieds = Schlüssel rotieren (neue Daten nur noch mit neuem Schlüssel).
@@ -226,7 +261,7 @@ Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-
 |---|---|---|
 | 0 | Repo-Struktur: `server/` als Worker-Projekt (Wrangler), gemeinsame Typen; lokale Entwicklung mit `wrangler dev` | 1–2 Tage |
 | 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub/Microsoft, Konto-Seite (Geräte, Abmelden, Löschen), Bereiche/Mitglieder/Einladungen in D1 – **gebaut** (Tauri-Deep-Link für OAuth offen) | 1 Woche |
-| 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel) | 1 Woche |
+| 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel – **gebaut**; QR-Kopplung und Rotation folgen im selben Phasenabschnitt (siehe unten) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
@@ -247,7 +282,7 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Paketmanager | pnpm (umgestellt), `server/` wird ein Paket im pnpm-Workspace |
 | Auth (Phase 1, gebaut) | Better Auth im Worker, D1 (`server/migrations/`), E-Mail-Code + optionale OAuth-Anbieter, Cookie im Web / Bearer in Tauri |
 | Tauri-Login | Vorerst nur E-Mail-Code. OAuth per System-Browser + Deep Link `mitschrift://auth` (Tauri-Plugin `deep-link`, Rust) und Token im Schlüsselbund sind noch offen. |
-| Einladung | Link `#sync=<Bereich>.<Schlüssel>.<Einladung>`; Einladung einmalig, 7 Tage, Rolle Bearbeiten/Lesen; Beitritt braucht Anmeldung. Phase 2 ersetzt den Link-Schlüssel durch Konto-Schlüssel. |
+| Einladung | Link `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` (ohne Schlüssel); einmalig, 7 Tage, Rolle Bearbeiten/Lesen; Beitritt braucht Anmeldung und eingerichtete Verschlüsselung. Besitzer-Gerät prüft den Nachweis und gibt den Bereichs-Schlüssel frei (Phase 2, gebaut). |
 | WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
 | Abo-Prüfung | Hook `canCreateSpace` (`server/src/spaces.ts`) liefert noch immer `true` (`TODO Abo`) |
 | Preis | offen |

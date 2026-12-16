@@ -1,3 +1,4 @@
+import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
 import { createAuth, enabledProviders, originAllowed } from './auth';
 import type { Env } from './env';
 import { SpaceDO } from './space';
@@ -9,9 +10,15 @@ import {
   createSpace,
   d1Db,
   deleteAccountData,
+  getMember,
+  getMemberKeys,
+  grantMemberKeys,
   issueTicket,
+  listMembers,
   ownedSpaceIds,
+  putOwnKey,
   requireRole,
+  userSpaces,
   type Db,
 } from './spaces';
 
@@ -26,7 +33,7 @@ function corsHeaders(req: Request, env: Env): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Expose-Headers': 'set-auth-token',
     Vary: 'Origin',
@@ -82,23 +89,63 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json({ ok: true });
   }
 
-  if (path === '/api/spaces' && req.method === 'POST') return json(await createSpace(db, user.id), 201);
+  // Konto-Schlüssel (Phase 2): nur Öffentliches und Verpacktes.
+  if (path === '/api/account/keys') {
+    if (req.method === 'GET') {
+      const keys = await getAccountKeys(db, user.id);
+      return keys ? json(keys) : json({ error: 'Noch keine Verschlüsselung eingerichtet.' }, 404);
+    }
+    if (req.method === 'PUT') return json(await setupAccountKeys(db, user.id, await readJson(req)).then(() => ({ ok: true })), 201);
+  }
+  if (path === '/api/account/keys/recovery' && req.method === 'PUT') {
+    await rewrapRecovery(db, user.id, (await readJson(req)).wrappedAmkRecovery);
+    return json({ ok: true });
+  }
+  const pk = /^\/api\/users\/([^/]+)\/public-key$/.exec(path);
+  if (pk && req.method === 'GET') return json({ publicKey: await sharedPublicKey(db, user.id, decodeURIComponent(pk[1])) });
+
+  if (path === '/api/spaces' && req.method === 'GET') return json({ spaces: await userSpaces(db, user.id) });
+  if (path === '/api/spaces' && req.method === 'POST') {
+    const body = await readJson(req);
+    return json(await createSpace(db, user.id, { id: body.id, wrappedKey: body.wrappedKey }), 201);
+  }
 
   if (path === '/api/invites/accept' && req.method === 'POST') {
     const body = await readJson(req);
-    return json(await acceptInvite(db, user.id, String(body.token ?? '')));
+    const r = await acceptInvite(db, user.id, String(body.token ?? ''), body.proof);
+    // Besitzer-Geräte, die gerade online sind, sehen das neue wartende Mitglied sofort.
+    if (r.status === 'pending_key') ctx.waitUntil(env.SPACE.get(env.SPACE.idFromName(r.spaceId)).notify('members'));
+    return json(r);
   }
 
-  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact)$/.exec(path);
+  const mk = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/keys$/.exec(path);
+  if (mk && SPACE_ID.test(mk[1]) && req.method === 'POST') {
+    await grantMemberKeys(db, mk[1], user.id, decodeURIComponent(mk[2]), (await readJson(req)).keys);
+    return json({ ok: true });
+  }
+
+  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me)$/.exec(path);
   if (!m || !SPACE_ID.test(m[1])) return text('Nicht gefunden', 404);
   const [, spaceId, action] = m;
 
   if (action === 'ticket' && req.method === 'POST') return json(await issueTicket(db, spaceId, user.id));
   if (action === 'invites' && req.method === 'POST') {
     const body = await readJson(req);
-    return json(await createInvite(db, spaceId, user.id, body.role as 'editor' | 'viewer'), 201);
+    return json(await createInvite(db, spaceId, user.id, body.role as 'editor' | 'viewer', { encSecret: body.encSecret, keyVersion: body.keyVersion }), 201);
   }
-  if (action === 'me' && req.method === 'GET') return json({ role: await requireRole(db, spaceId, user.id) });
+  if (action === 'me' && req.method === 'GET') {
+    // Auch Mitglieder, die noch auf ihren Schlüssel warten, dürfen ihren Stand erfragen.
+    const me = await getMember(db, spaceId, user.id);
+    if (!me) throw new HttpError(403, 'Kein Zugriff auf diesen Bereich.');
+    return json(me);
+  }
+  if (action === 'members' && req.method === 'GET') return json(await listMembers(db, spaceId, user.id));
+  if (action === 'keys' && req.method === 'GET') return json(await getMemberKeys(db, spaceId, user.id));
+  if (action === 'keys/me' && req.method === 'PUT') {
+    const body = await readJson(req);
+    await putOwnKey(db, spaceId, user.id, body.version, body.wrapped);
+    return json({ ok: true });
+  }
   if (action === 'updates' && req.method === 'GET') return toSpace(env, spaceId, req, await requireRole(db, spaceId, user.id));
   if (action === 'compact' && req.method === 'POST') return toSpace(env, spaceId, req, await requireRole(db, spaceId, user.id, 'editor'));
   return text('Nicht gefunden', 404);

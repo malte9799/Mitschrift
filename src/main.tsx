@@ -90,7 +90,7 @@ const renderApp = () =>
   );
 
 // Erst klären, wo die Notizen liegen (Browser-Speicher oder gewählter Ordner), dann die App zeigen.
-/** `#sync=<Bereich>.<Schlüssel>.<Einladung>` im Link: Beitritt anbieten, nach der Anmeldung geht es weiter (AccountHost). */
+/** `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` im Link (ohne Bereichs-Schlüssel): Beitritt anbieten, nach der Anmeldung geht es weiter (AccountHost). */
 function offerJoinFromHash(kind: string) {
   const c = location.hash.startsWith('#sync=') ? parseLink(location.hash) : null;
   if (!c) return;
