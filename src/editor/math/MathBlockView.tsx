@@ -4,13 +4,14 @@ import { useEditable } from '@/editor/useEditable';
 import { BarButton, useBlockBar } from '@/editor/BlockBar';
 import { renderMath } from './katex';
 import { LazyMathEditor } from './lazyMathEditor';
+import { mathToInline, takeOpenMathBlock } from './convert';
 
 /** Abgesetzte Formel: zeigt die gesetzte Formel, Klick auf die markierte Formel öffnet den Formel-Editor. */
 export function MathBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   const editable = useEditable(editor);
   const bar = useBlockBar(editor, getPos);
   const latex = node.attrs.latex as string;
-  const [editing, setEditing] = useState(() => !latex.trim());
+  const [editing, setEditing] = useState(() => takeOpenMathBlock(editor) || !latex.trim());
   const outRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -39,7 +40,18 @@ export function MathBlockView({ node, editor, getPos, updateAttributes }: NodeVi
   return (
     <NodeViewWrapper className="b-math" data-interactive="">
       {bar.render(
-        <BarButton icon={showEditor ? 'check' : 'formula'} label={showEditor ? 'Fertig' : 'Formel bearbeiten'} text={showEditor ? 'Fertig' : 'Bearbeiten'} active={showEditor} onClick={() => (showEditor ? done() : setEditing(true))} />,
+        <>
+          <BarButton icon={showEditor ? 'check' : 'formula'} label={showEditor ? 'Fertig' : 'Formel bearbeiten'} text={showEditor ? 'Fertig' : 'Bearbeiten'} active={showEditor} onClick={() => (showEditor ? done() : setEditing(true))} />
+          <BarButton
+            icon="wrapInline"
+            label="In eine Textzeile umwandeln"
+            text="Im Text"
+            onClick={() => {
+              const pos = getPos();
+              if (typeof pos === 'number') mathToInline(editor, pos);
+            }}
+          />
+        </>,
       )}
       <div ref={wrapRef} contentEditable={false}>
         {!showEditor && (

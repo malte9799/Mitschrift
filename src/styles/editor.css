@@ -176,6 +176,7 @@
   display:inline-block;padding:0 .2em;border-radius:5px;cursor:pointer;
 }
 .c-editor-body .tiptap .math-inline:hover{background:var(--hover)}
+.c-editor:not(.is-learning) .tiptap .math-inline.ProseMirror-selectednode{background:var(--accent-bg);box-shadow:0 0 0 2px var(--accent)}
 .c-editor-body .tiptap .math-inline.is-empty{color:var(--ink-faint);background:var(--paper-2);font-size:.85em;font-style:italic;padding:0 .5em}
 .b-math{margin:.6em 0 0}
 .b-math-out{
@@ -201,6 +202,8 @@
 .c-inline-edit-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 8px;margin-bottom:6px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink-soft)}
 .c-inline-edit-head button{display:flex;padding:4px;border:0;border-radius:6px;background:none;color:var(--ink-faint);cursor:pointer}
 .c-inline-edit-head button:hover{background:var(--red-bg);color:var(--red)}
+.c-inline-edit-head .c-inline-edit-mode{margin-left:auto;margin-right:4px;padding:3px 8px;font:500 12px var(--sans);color:var(--ink-soft)}
+.c-inline-edit-head .c-inline-edit-mode:hover{background:var(--paper-2);color:var(--ink)}
 .c-inline-edit-head svg{width:13px;height:13px}
 .c-inline-edit-hint{margin:6px 4px 2px;font-size:11.5px;color:var(--ink-faint)}
 .c-inline-edit-hint code{background:var(--paper-2);border-radius:4px;padding:0 4px}

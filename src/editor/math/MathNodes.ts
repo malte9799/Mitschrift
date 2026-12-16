@@ -1,3 +1,4 @@
+import { NodeSelection } from '@tiptap/pm/state';
 import { InputRule, Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { openInlineEditor, openInlineEditorSoon } from '../inlineEdit';
@@ -57,7 +58,11 @@ export const MathInline = Node.create({
         if (e.button !== 0 || !editor.isEditable) return;
         e.preventDefault();
         const pos = getPos();
-        if (typeof pos === 'number') openInlineEditor(editor, pos);
+        if (typeof pos !== 'number') return;
+        // Wie beim Block: erster Klick markiert (mit Leiste), zweiter Klick bearbeitet.
+        const { selection } = editor.state;
+        if (selection instanceof NodeSelection && selection.from === pos) openInlineEditor(editor, pos);
+        else editor.chain().setNodeSelection(pos).focus(undefined, { scrollIntoView: false }).run();
       });
       return {
         dom,
