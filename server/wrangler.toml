@@ -1,0 +1,14 @@
+name = "mitschrift-sync"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[[durable_objects.bindings]]
+name = "SPACE"
+class_name = "SpaceDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SpaceDO"]
+
+# Beim Deploy: Route auf die eigene Domain (Zone muss in Cloudflare liegen).
+# routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]

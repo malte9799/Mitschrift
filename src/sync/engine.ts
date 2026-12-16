@@ -1,0 +1,546 @@
+import * as Y from 'yjs';
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
+import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
+import type { Schema } from '@tiptap/pm/model';
+import type { Note, PropValue } from '@/storage/types';
+import { decrypt, docIdFor, encrypt, fromBase64, pack, toBase64, unpack, type SpaceKeys } from './crypto';
+import type { SyncDb } from './db';
+import type { Connection, Transport, WireUpdate } from './transport';
+
+/** Metadaten einer Notiz im Index-Dokument (je Feld eigener Wert, spätere Änderung gewinnt). */
+export interface NoteMeta {
+  title: string;
+  parentId: string | null;
+  folder: string | null;
+  tags: string[];
+  starred: boolean;
+  template: boolean;
+  props: Record<string, PropValue>;
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+export type ConnState = 'off' | 'connecting' | 'online' | 'offline';
+
+export interface SyncStatus {
+  conn: ConnState;
+  /** Updates in der Ausgangs-Warteschlange. */
+  pending: number;
+  seeding: { done: number; total: number } | null;
+}
+
+/** Wie der Sync Änderungen von anderen Geräten in den lokalen Speicher bringt (siehe bridge.ts). */
+export interface Applier {
+  /** Metadaten dieser Notizen haben sich durch einen anderen Client geändert (oder die Notiz ist neu/gelöscht). */
+  metaChanged(ids: string[]): Promise<void> | void;
+  /** Inhalt einer (nicht im Editor geöffneten) Notiz hat sich geändert. */
+  contentChanged(id: string, doc: Y.Doc): Promise<void> | void;
+}
+
+export interface EngineOptions {
+  keys: SpaceKeys;
+  db: SyncDb;
+  transport: Transport;
+  applier: Applier;
+  /** ProseMirror-Schema, um Inhalte (Tiptap-JSON) beim Seeding in ein Y.Doc zu übernehmen. */
+  schema: () => Schema | Promise<Schema>;
+  /** Alle lokalen Notizen – für das einmalige Hochladen nach dem ersten Abgleich. */
+  listNotes?: () => Promise<Note[]>;
+  /** Wartezeiten für das Wiederverbinden (ms), zum Testen kürzer. */
+  backoff?: number[];
+}
+
+export interface OpenNote {
+  doc: Y.Doc;
+  awareness: Awareness;
+  release(): void;
+}
+
+const REMOTE = Symbol('remote');
+const INDEX = 'index';
+export const FIELD = 'default';
+const PAGE = 500;
+const SEED_BATCH = 100;
+const BACKOFF = [1000, 2000, 5000, 10000, 30000];
+
+const noteKey = (id: string) => `n:${id}`;
+const idOf = (docKey: string) => docKey.slice(2);
+
+/** Notiz-Inhalt (Tiptap-JSON-String, oder Klartext einer von Hand bearbeiteten Datei) als ProseMirror-JSON. */
+export function contentToDocJson(content: string): { type: 'doc'; content?: unknown[] } | null {
+  if (!content) return null;
+  try {
+    const doc = JSON.parse(content);
+    if (doc && typeof doc === 'object' && doc.type === 'doc') return doc;
+  } catch {
+    /* unten als Text */
+  }
+  return { type: 'doc', content: content.split(/\n/).map((l) => (l ? { type: 'paragraph', content: [{ type: 'text', text: l }] } : { type: 'paragraph' })) };
+}
+
+export class SyncEngine {
+  readonly index = new Y.Doc();
+  private notes = this.index.getMap<Y.Map<unknown>>('notes');
+  private docs = new Map<string, { doc: Y.Doc; awareness?: Awareness; refs: number; timer?: ReturnType<typeof setTimeout> }>();
+  private lastSeq = 0;
+  private conn: Connection | null = null;
+  private status: SyncStatus = { conn: 'off', pending: 0, seeding: null };
+  private listeners = new Set<() => void>();
+  private inFlight = new Set<number>();
+  private buffer: string[] = [];
+  private catchingUp = false;
+  private stopped = true;
+  private attempts = 0;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private chain: Promise<unknown> = Promise.resolve();
+  private flushing = false;
+  private idCache = new Map<string, string>();
+  private idToKey = new Map<string, string>();
+  private pendingMeta = new Set<string>();
+  /** Wird nach dem Laden des lokalen Zustands fertig – die App kann dann (auch offline) arbeiten. */
+  ready: Promise<void> = Promise.resolve();
+
+  constructor(private o: EngineOptions) {}
+
+  // ---- Zustand ----------------------------------------------------------------------------------------------------
+
+  getStatus = () => this.status;
+  subscribe = (cb: () => void) => {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  };
+  private set(patch: Partial<SyncStatus>) {
+    this.status = { ...this.status, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  // ---- Start / Stopp ----------------------------------------------------------------------------------------------
+
+  start() {
+    this.stopped = false;
+    this.ready = this.load();
+    void this.ready.then(() => !this.stopped && this.connect());
+    return this.ready;
+  }
+
+  private async load() {
+    const state = await this.o.db.getDoc(INDEX);
+    if (state) Y.applyUpdate(this.index, state, REMOTE);
+    this.lastSeq = (await this.o.db.getMeta<number>('lastSeq')) ?? 0;
+    this.set({ pending: await this.o.db.outboxCount() });
+    this.index.on('update', (update: Uint8Array, origin: unknown) => {
+      this.schedulePersist(INDEX, this.index);
+      if (origin !== REMOTE) void this.enqueue(INDEX, update);
+    });
+    this.notes.observeDeep((events, txn) => {
+      if (txn.origin !== REMOTE) return;
+      for (const e of events) {
+        if (e.target === this.notes) for (const k of (e as Y.YMapEvent<unknown>).keysChanged) this.pendingMeta.add(k);
+        else if (typeof e.path[0] === 'string') this.pendingMeta.add(e.path[0]);
+      }
+    });
+  }
+
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.reconnectTimer);
+    this.conn?.close();
+    this.conn = null;
+    for (const d of this.docs.values()) {
+      d.awareness?.destroy();
+      d.doc.destroy();
+    }
+    this.docs.clear();
+    this.set({ conn: 'off' });
+  }
+
+  // ---- Dokumente --------------------------------------------------------------------------------------------------
+
+  private persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private schedulePersist(docKey: string, doc: Y.Doc) {
+    clearTimeout(this.persistTimers.get(docKey));
+    this.persistTimers.set(
+      docKey,
+      setTimeout(() => {
+        this.persistTimers.delete(docKey);
+        void this.o.db.putDoc(docKey, Y.encodeStateAsUpdate(doc));
+      }, 300),
+    );
+  }
+
+  /** Schreibt ausstehende Zustände sofort (z. B. vor dem Beenden oder in Tests). */
+  async flushPersist() {
+    for (const [key, t] of this.persistTimers) {
+      clearTimeout(t);
+      const d = key === INDEX ? this.index : this.docs.get(key)?.doc;
+      if (d) await this.o.db.putDoc(key, Y.encodeStateAsUpdate(d));
+    }
+    this.persistTimers.clear();
+  }
+
+  private async loadDoc(docKey: string): Promise<{ doc: Y.Doc; awareness?: Awareness; refs: number }> {
+    const cached = this.docs.get(docKey);
+    if (cached) return cached;
+    const doc = new Y.Doc();
+    const state = await this.o.db.getDoc(docKey);
+    const again = this.docs.get(docKey); // parallel geladen?
+    if (again) return again;
+    if (state) Y.applyUpdate(doc, state, REMOTE);
+    doc.on('update', (update: Uint8Array, origin: unknown) => {
+      this.schedulePersist(docKey, doc);
+      if (origin !== REMOTE) void this.enqueue(docKey, update);
+    });
+    const entry = { doc, refs: 0 };
+    this.docs.set(docKey, entry);
+    return entry;
+  }
+
+  private dropIfUnused(docKey: string) {
+    const e = this.docs.get(docKey);
+    if (!e || e.refs > 0) return;
+    // Erst speichern, dann verwerfen – Notizen sollen nicht im Speicher liegen bleiben (20 000 Stück).
+    clearTimeout(this.persistTimers.get(docKey));
+    this.persistTimers.delete(docKey);
+    void this.o.db.putDoc(docKey, Y.encodeStateAsUpdate(e.doc)).then(() => {
+      if (e.refs === 0 && this.docs.get(docKey) === e) {
+        e.doc.destroy();
+        this.docs.delete(docKey);
+      }
+    });
+  }
+
+  /** Öffnet das Y.Doc einer Notiz für den Editor (mit Präsenz). Die Notiz muss im Index stehen (siehe `seedNotes`). */
+  async openNote(id: string): Promise<OpenNote> {
+    await this.ready;
+    const key = noteKey(id);
+    const e = await this.loadDoc(key);
+    e.refs++;
+    if (!e.awareness) {
+      const awareness = new Awareness(e.doc);
+      e.awareness = awareness;
+      awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
+        if (origin === REMOTE) return;
+        const bytes = encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]);
+        void this.sendAwareness(key, bytes);
+      });
+    }
+    let released = false;
+    return {
+      doc: e.doc,
+      awareness: e.awareness,
+      release: () => {
+        if (released) return;
+        released = true;
+        e.refs--;
+        if (e.refs === 0 && e.awareness) {
+          removeAwarenessStates(e.awareness, [e.doc.clientID], 'local');
+          e.awareness.destroy();
+          e.awareness = undefined;
+        }
+        this.dropIfUnused(key);
+      },
+    };
+  }
+
+  isOpen(id: string) {
+    return (this.docs.get(noteKey(id))?.refs ?? 0) > 0;
+  }
+
+  hasNote(id: string) {
+    return this.notes.has(id);
+  }
+
+  noteIds() {
+    return [...this.notes.keys()];
+  }
+
+  getMeta(id: string): NoteMeta | null {
+    const m = this.notes.get(id);
+    return m ? (m.toJSON() as NoteMeta) : null;
+  }
+
+  /** Inhalt als Tiptap-JSON-String; leer, wenn das Dokument keinen Inhalt hat. */
+  async readContent(id: string): Promise<string> {
+    const e = await this.loadDoc(noteKey(id));
+    const frag = e.doc.getXmlFragment(FIELD);
+    const json = frag.length ? JSON.stringify(yXmlFragmentToProsemirrorJSON(frag)) : '';
+    this.dropIfUnused(noteKey(id));
+    return json;
+  }
+
+  /** Nur wenn das Dokument noch leer ist: Inhalt hineinschreiben (z. B. Import in eine schon synchronisierte Notiz). */
+  async fillIfEmpty(id: string, content: string) {
+    if (!this.hasNote(id) || this.isOpen(id)) return;
+    const e = await this.loadDoc(noteKey(id));
+    const frag = e.doc.getXmlFragment(FIELD);
+    const json = contentToDocJson(content);
+    if (!frag.length && json) prosemirrorJSONToYXmlFragment(await this.o.schema(), json, frag);
+    this.dropIfUnused(noteKey(id));
+  }
+
+  // ---- Metadaten --------------------------------------------------------------------------------------------------
+
+  /** Setzt die Felder der Notiz im Index (nur wirklich geänderte). */
+  setMeta(id: string, fields: Partial<NoteMeta>) {
+    this.index.transact(() => {
+      let m = this.notes.get(id);
+      if (!m) {
+        m = new Y.Map();
+        this.notes.set(id, m);
+      }
+      for (const [k, v] of Object.entries(fields)) {
+        if (JSON.stringify(m.get(k)) !== JSON.stringify(v)) m.set(k, v);
+      }
+    }, 'local');
+  }
+
+  // ---- Seeding ----------------------------------------------------------------------------------------------------
+
+  /**
+   * Legt Notizen, die noch nicht im Index stehen, als Dokumente an und lädt sie hoch. Notizen, die der Index schon
+   * kennt, werden nie angefasst – so entsteht kein doppelter Inhalt, wenn ein zweites Gerät beitritt.
+   */
+  async seedNotes(notes: Note[], progress = true) {
+    const todo = notes.filter((n) => !this.notes.has(n.id));
+    if (!todo.length) return;
+    const schema = await this.o.schema();
+    for (let i = 0; i < todo.length; i += SEED_BATCH) {
+      const batch = todo.slice(i, i + SEED_BATCH).filter((n) => !this.notes.has(n.id));
+      const items: { docKey: string; state: Uint8Array }[] = [];
+      for (const n of batch) {
+        const doc = new Y.Doc();
+        const json = contentToDocJson(n.content);
+        if (json) prosemirrorJSONToYXmlFragment(schema, json, doc.getXmlFragment(FIELD));
+        items.push({ docKey: noteKey(n.id), state: Y.encodeStateAsUpdate(doc) });
+        doc.destroy();
+      }
+      await this.o.db.putMany(items);
+      this.set({ pending: this.status.pending + items.length });
+      this.index.transact(() => {
+        for (const n of batch) this.setMeta(n.id, metaOf(n));
+      }, 'local');
+      if (progress) this.set({ seeding: { done: Math.min(i + SEED_BATCH, todo.length), total: todo.length } });
+      // UI nicht blockieren.
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    this.set({ seeding: null });
+    void this.flush();
+  }
+
+  // ---- Senden -----------------------------------------------------------------------------------------------------
+
+  private async docId(docKey: string) {
+    let id = this.idCache.get(docKey);
+    if (!id) {
+      id = await docIdFor(this.o.keys, docKey);
+      this.idCache.set(docKey, id);
+      this.idToKey.set(id, docKey);
+    }
+    return id;
+  }
+
+  private async enqueue(docKey: string, update: Uint8Array) {
+    await this.o.db.addOutbox(docKey, update);
+    this.set({ pending: this.status.pending + 1 });
+    void this.flush();
+  }
+
+  /** Schickt alles aus der Warteschlange, sobald verbunden. Bestätigungen lösen die nächste Runde aus. */
+  async flush() {
+    if (!this.conn || this.status.conn !== 'online' || this.flushing) return;
+    this.flushing = true;
+    try {
+      const rows = await this.o.db.outboxBatch(100);
+      for (const r of rows) {
+        if (this.inFlight.has(r.key) || !this.conn) continue;
+        this.inFlight.add(r.key);
+        const data = toBase64(await encrypt(this.o.keys, pack(r.docKey, r.update)));
+        this.conn?.send(JSON.stringify({ t: 'update', id: r.key, docId: await this.docId(r.docKey), data }));
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  private async onAck(id: number) {
+    if (!this.inFlight.delete(id)) return;
+    await this.o.db.deleteOutbox(id);
+    this.set({ pending: Math.max(0, this.status.pending - 1) });
+    if (this.inFlight.size === 0) void this.flush();
+  }
+
+  private async sendAwareness(docKey: string, bytes: Uint8Array) {
+    if (!this.conn || this.status.conn !== 'online') return;
+    const data = toBase64(await encrypt(this.o.keys, pack(docKey, bytes)));
+    this.conn.send(JSON.stringify({ t: 'aware', data }));
+  }
+
+  // ---- Verbinden --------------------------------------------------------------------------------------------------
+
+  private connect() {
+    if (this.stopped) return;
+    this.set({ conn: 'connecting' });
+    this.buffer = [];
+    this.catchingUp = true;
+    let conn: Connection;
+    try {
+      conn = this.o.transport.connect({
+        onOpen: () => {
+          this.catchUp()
+            .then(async () => {
+              if (this.conn !== conn) return;
+              this.catchingUp = false;
+              this.attempts = 0;
+              const buffered = this.buffer;
+              this.buffer = [];
+              for (const t of buffered) await this.onMessage(t);
+              this.set({ conn: 'online' });
+              void this.flush();
+              void this.afterFirstSync();
+            })
+            .catch(() => conn.close());
+        },
+        onMessage: (t) => {
+          if (this.catchingUp) this.buffer.push(t);
+          else void this.onMessage(t);
+        },
+        onClose: () => {
+          if (this.conn !== conn) return;
+          this.conn = null;
+          this.inFlight.clear();
+          this.catchingUp = false;
+          this.set({ conn: 'offline' });
+          this.scheduleReconnect();
+        },
+      });
+    } catch {
+      this.set({ conn: 'offline' });
+      this.scheduleReconnect();
+      return;
+    }
+    this.conn = conn;
+  }
+
+  private scheduleReconnect() {
+    if (this.stopped) return;
+    const table = this.o.backoff ?? BACKOFF;
+    const delay = table[Math.min(this.attempts++, table.length - 1)];
+    this.reconnectTimer = setTimeout(() => this.connect(), delay);
+  }
+
+  /** Alles seit `lastSeq` holen und anwenden. */
+  private async catchUp() {
+    for (;;) {
+      const { updates, more } = await this.o.transport.fetchUpdates(this.lastSeq, PAGE);
+      if (updates.length) await this.applyRemote(updates);
+      if (!more) break;
+    }
+  }
+
+  private async afterFirstSync() {
+    if (!this.o.listNotes || (await this.o.db.getMeta('seeded'))) return;
+    await this.seedNotes(await this.o.listNotes());
+    await this.o.db.putMeta('seeded', true);
+  }
+
+  private async onMessage(text: string) {
+    let msg: { t: string; id?: number; seq?: number; docId?: string; data?: string };
+    try {
+      msg = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (msg.t === 'ack' && typeof msg.id === 'number') await this.onAck(msg.id);
+    else if (msg.t === 'update' && msg.seq != null && msg.docId && msg.data) await this.applyRemote([{ seq: msg.seq, docId: msg.docId, data: msg.data }]);
+    else if (msg.t === 'aware' && msg.data) await this.applyAwareness(msg.data);
+  }
+
+  private async applyAwareness(data: string) {
+    try {
+      const { docKey, payload } = unpack(await decrypt(this.o.keys, fromBase64(data)));
+      const e = this.docs.get(docKey);
+      if (e?.awareness) applyAwarenessUpdate(e.awareness, payload, REMOTE);
+    } catch {
+      /* fremde oder kaputte Nachricht */
+    }
+  }
+
+  /** Wendet Server-Updates an (nacheinander) und merkt sich die Position im Log. */
+  private applyRemote(updates: WireUpdate[]): Promise<void> {
+    const run = async () => {
+      const byDoc = new Map<string, Uint8Array[]>();
+      for (const u of updates) {
+        try {
+          const { docKey, payload } = unpack(await decrypt(this.o.keys, fromBase64(u.data)));
+          this.idToKey.set(u.docId, docKey);
+          const list = byDoc.get(docKey) ?? [];
+          list.push(payload);
+          byDoc.set(docKey, list);
+        } catch {
+          /* nicht entschlüsselbar: falscher Schlüssel oder beschädigt – überspringen */
+        }
+      }
+      for (const [docKey, list] of byDoc) {
+        if (docKey === INDEX) {
+          this.index.transact(() => list.forEach((p) => Y.applyUpdate(this.index, p, REMOTE)), REMOTE);
+          continue;
+        }
+        const e = await this.loadDoc(docKey);
+        e.doc.transact(() => list.forEach((p) => Y.applyUpdate(e.doc, p, REMOTE)), REMOTE);
+        if (e.refs === 0) {
+          await this.o.applier.contentChanged(idOf(docKey), e.doc);
+          this.dropIfUnused(docKey);
+        }
+      }
+      if (this.pendingMeta.size) {
+        const ids = [...this.pendingMeta];
+        this.pendingMeta.clear();
+        await this.o.applier.metaChanged(ids);
+      }
+      const last = updates[updates.length - 1].seq;
+      if (last > this.lastSeq) {
+        this.lastSeq = last;
+        await this.o.db.putMeta('lastSeq', last);
+      }
+    };
+    const next = this.chain.then(run, run);
+    this.chain = next.catch(() => undefined);
+    return next;
+  }
+
+  // ---- Verdichten -------------------------------------------------------------------------------------------------
+
+  /** Ersetzt die bisherigen Server-Zeilen eines Dokuments durch einen Schnappschuss (nur bis zur bekannten Position). */
+  async compact(docKey: string) {
+    if (!this.conn || this.status.conn !== 'online') return;
+    // Erst alles Neue holen: Nur was ich bis `lastSeq` angewendet habe, darf der Schnappschuss ersetzen
+    // (eigene Bestätigungen beweisen nicht, dass auch fremde Zeilen davor schon angewendet sind).
+    await this.catchUp();
+    const upTo = this.lastSeq;
+    const e = docKey === INDEX ? { doc: this.index } : await this.loadDoc(docKey);
+    const data = toBase64(await encrypt(this.o.keys, pack(docKey, Y.encodeStateAsUpdate(e.doc))));
+    await this.o.transport.compact(await this.docId(docKey), upTo, data);
+    if (docKey !== INDEX) this.dropIfUnused(docKey);
+  }
+
+  /** Für Tests und die Einstellungen. */
+  get position() {
+    return this.lastSeq;
+  }
+}
+
+export function metaOf(n: Note): NoteMeta {
+  return {
+    title: n.title,
+    parentId: n.parentId ?? null,
+    folder: n.folder,
+    tags: n.tags,
+    starred: n.starred,
+    template: !!n.template,
+    props: n.props ?? {},
+    createdAt: n.createdAt,
+    updatedAt: n.updatedAt,
+    deleted: false,
+  };
+}

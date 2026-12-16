@@ -16,6 +16,7 @@ import { initPwaUpdates } from './app/pwaUpdate';
 import { initAppUpdates } from './app/appUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
+import { startSync, getSyncConfig, joinSpace, parseLink } from './sync';
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
@@ -88,8 +89,21 @@ const renderApp = () =>
   );
 
 // Erst klären, wo die Notizen liegen (Browser-Speicher oder gewählter Ordner), dann die App zeigen.
+/** `#sync=<Bereich>.<Schlüssel>` im Link: Beitritt anbieten (Prototyp: einfache Rückfrage). */
+function offerJoinFromHash(kind: string) {
+  const c = location.hash.startsWith('#sync=') ? parseLink(location.hash) : null;
+  if (!c) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (kind !== 'browser' || getSyncConfig()?.spaceId === c.spaceId) return;
+  if (confirm('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.')) {
+    joinSpace(c);
+  }
+}
+
 initStorage()
   .then((state) => {
+    offerJoinFromHash(state.kind);
+    void startSync();
     // App: kein Vault gewählt oder nicht erreichbar → Vault-Verwaltung als Startbildschirm (wie Obsidian).
     if (state.kind === 'picker' || (isTauri && state.kind === 'error')) root.render(<VaultManager mode="startup" />);
     else if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={renderApp} />);

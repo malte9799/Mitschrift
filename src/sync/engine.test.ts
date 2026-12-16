@@ -1,0 +1,178 @@
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { Schema } from '@tiptap/pm/model';
+import type { Note } from '@/storage/types';
+import { FakeServer } from '../../server/test/fakeServer';
+import { deriveKeys, generateSecret, type SpaceKeys } from './crypto';
+import { SyncDb } from './db';
+import { FIELD, SyncEngine } from './engine';
+
+const schema = new Schema({
+  nodes: {
+    doc: { content: 'paragraph+' },
+    paragraph: { content: 'text*', toDOM: () => ['p', 0] },
+    text: {},
+  },
+});
+
+const doc = (...lines: string[]) => JSON.stringify({ type: 'doc', content: lines.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) });
+const note = (id: string, content: string, title = id): Note => ({
+  id,
+  title,
+  content,
+  folder: null,
+  parentId: null,
+  tags: [],
+  starred: false,
+  createdAt: 1,
+  updatedAt: 2,
+});
+const texts = (json: string) => (json ? (JSON.parse(json).content as { content?: { text: string }[] }[]).map((p) => p.content?.[0]?.text ?? '') : []);
+
+const engines: SyncEngine[] = [];
+let n = 0;
+async function client(server: FakeServer, keys: SpaceKeys, local: Note[] = []) {
+  const net = server.client();
+  const metaIds: string[] = [];
+  const db = await SyncDb.open(`test-${n++}`);
+  const engine = new SyncEngine({
+    keys,
+    db,
+    transport: net.transport,
+    applier: { metaChanged: (ids) => void metaIds.push(...ids), contentChanged: () => undefined },
+    schema: () => schema,
+    listNotes: async () => local,
+    backoff: [10],
+  });
+  engines.push(engine);
+  await engine.start();
+  return { engine, net, metaIds, db };
+}
+
+async function until(cond: () => boolean | Promise<boolean>, ms = 3000) {
+  const t = Date.now();
+  while (!(await cond())) {
+    if (Date.now() - t > ms) throw new Error('Zeit abgelaufen');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+const online = (c: Awaited<ReturnType<typeof client>>) => c.engine.getStatus().conn === 'online';
+const drained = (c: Awaited<ReturnType<typeof client>>) => c.engine.getStatus().pending === 0;
+
+async function editText(c: Awaited<ReturnType<typeof client>>, id: string, text: string) {
+  const open = await c.engine.openNote(id);
+  const frag = open.doc.getXmlFragment(FIELD);
+  const p = new Y.XmlElement('paragraph');
+  p.insert(0, [new Y.XmlText(text)]);
+  frag.push([p]);
+  open.release();
+}
+
+afterEach(() => {
+  engines.splice(0).forEach((e) => e.stop());
+});
+
+describe('Sync-Engine', () => {
+  it('Gerät B bekommt Notizen und Inhalt von Gerät A (Seeding + Catch-up)', async () => {
+    const server = new FakeServer();
+    const keys = await deriveKeys(generateSecret());
+    const a = await client(server, keys, [note('n1', doc('Hallo'), 'Titel 1')]);
+    await until(() => online(a) && drained(a));
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.hasNote('n1'));
+    expect(b.metaIds).toContain('n1');
+    expect(b.engine.getMeta('n1')?.title).toBe('Titel 1');
+    expect(texts(await b.engine.readContent('n1'))).toEqual(['Hallo']);
+  });
+
+  it('Live-Änderungen laufen per WebSocket zum anderen Gerät', async () => {
+    const server = new FakeServer();
+    const keys = await deriveKeys(generateSecret());
+    const a = await client(server, keys, [note('n1', doc('Eins'))]);
+    await until(() => online(a) && drained(a));
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.hasNote('n1'));
+    await editText(a, 'n1', 'Zwei');
+    await until(async () => texts(await b.engine.readContent('n1')).join() === 'Eins,Zwei');
+    a.engine.setMeta('n1', { title: 'Neu' });
+    await until(() => b.engine.getMeta('n1')?.title === 'Neu');
+  });
+
+  it('Offline-Änderungen landen in der Warteschlange und gehen beim Wiederverbinden raus; Catch-up ab seq', async () => {
+    const server = new FakeServer();
+    const keys = await deriveKeys(generateSecret());
+    const a = await client(server, keys, [note('n1', doc('Start'))]);
+    await until(() => online(a) && drained(a));
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.hasNote('n1') && b.engine.position > 0);
+    const before = b.engine.position;
+
+    server.setOnline(b.net, false);
+    await until(() => b.engine.getStatus().conn === 'offline');
+    await editText(b, 'n1', 'offline von B');
+    await until(() => b.engine.getStatus().pending > 0);
+    await editText(a, 'n1', 'online von A'); // passiert, während B weg ist
+
+    server.sinceLog.length = 0;
+    server.setOnline(b.net, true);
+    await until(() => online(b) && drained(b));
+    expect(server.sinceLog[0]).toBe(before); // holt nur, was seit der letzten Position neu ist
+
+    const want = ['Start', 'offline von B', 'online von A'].sort().join();
+    await until(async () => texts(await a.engine.readContent('n1')).sort().join() === want);
+    await until(async () => texts(await b.engine.readContent('n1')).sort().join() === want);
+  });
+
+  it('Beitretendes Gerät dupliziert vorhandene Notizen nie, lädt aber eigene neue hoch', async () => {
+    const server = new FakeServer();
+    const keys = await deriveKeys(generateSecret());
+    const a = await client(server, keys, [note('n1', doc('Hallo'))]);
+    await until(() => online(a) && drained(a));
+    // B kennt n1 schon lokal (z. B. früher geteilt) und hat zusätzlich n2.
+    const b = await client(server, keys, [note('n1', doc('Hallo')), note('n2', doc('Nur B'))]);
+    await until(() => online(b) && drained(b) && b.engine.hasNote('n2'));
+    expect(texts(await b.engine.readContent('n1'))).toEqual(['Hallo']);
+    await until(() => a.engine.hasNote('n2'));
+    expect(texts(await a.engine.readContent('n1'))).toEqual(['Hallo']);
+    expect(texts(await a.engine.readContent('n2'))).toEqual(['Nur B']);
+  });
+
+  it('Falscher Schlüssel: Updates werden ignoriert', async () => {
+    const server = new FakeServer();
+    const a = await client(server, await deriveKeys(generateSecret()), [note('n1', doc('Geheim'))]);
+    await until(() => online(a) && drained(a));
+    const c = await client(server, await deriveKeys(generateSecret()));
+    await until(() => online(c));
+    expect(c.engine.hasNote('n1')).toBe(false);
+    expect(c.engine.position).toBeGreaterThan(0);
+  });
+
+  it('Verdichten: Server behält je Dokument eine Zeile, neues Gerät sieht denselben Inhalt', async () => {
+    const server = new FakeServer();
+    const keys = await deriveKeys(generateSecret());
+    const a = await client(server, keys, [note('n1', doc('Eins'))]);
+    await until(() => online(a) && drained(a));
+    await editText(a, 'n1', 'Zwei');
+    await editText(a, 'n1', 'Drei');
+    const rows = () => server.store.list(0, 500).updates;
+    await until(() => rows().length >= 4 && drained(a));
+    const docIds = (r: { docId: string }[]) => r.length;
+    const before = docIds(rows());
+    await a.engine.compact('n:n1');
+    expect(docIds(rows())).toBeLessThan(before);
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.hasNote('n1'));
+    await until(async () => texts(await b.engine.readContent('n1')).join() === 'Eins,Zwei,Drei');
+  });
+
+  it('Server sieht keine Klartext-IDs oder -Inhalte', async () => {
+    const server = new FakeServer();
+    const keys = await deriveKeys(generateSecret());
+    const a = await client(server, keys, [note('meine-notiz-id', doc('Streng geheimer Text'), 'Geheimer Titel')]);
+    await until(() => online(a) && drained(a));
+    const dump = JSON.stringify(server.store.list(0, 500).updates.map((u) => [u.docId, [...u.data]])) + server.store.list(0, 500).updates.map((u) => new TextDecoder('latin1').decode(u.data)).join('');
+    for (const secret of ['meine-notiz-id', 'Streng geheimer Text', 'Geheimer Titel']) expect(dump).not.toContain(secret);
+  });
+});

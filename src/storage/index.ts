@@ -1,7 +1,7 @@
 import { idbAdapter } from './idbAdapter';
 import { captureBeforeUpdate, KEEP_VERSIONS } from './history';
 export { KEEP_VERSIONS };
-import type { NotePatch, StorageAdapter } from './types';
+import type { Note, NotePatch, StorageAdapter } from './types';
 
 export type {
   CalendarEvent,
@@ -34,11 +34,47 @@ export function setActiveStorage(adapter: StorageAdapter) {
   active = adapter;
 }
 
+/** Einhängepunkte für den Sync (src/sync): lokale Änderungen an Notizen werden gemeldet, nie blockiert. */
+export interface SyncHooks {
+  afterCreate(note: Note): void;
+  afterUpdate(note: Note, patch: NotePatch): void;
+  afterDelete(id: string): void;
+  afterRestore(note: Note): void;
+}
+let syncHooks: SyncHooks | null = null;
+export function setSyncHooks(hooks: SyncHooks | null) {
+  syncHooks = hooks;
+}
+/** Fehler des Sync dürfen lokales Speichern nie stören. */
+const safely = (fn: () => void) => {
+  try {
+    fn();
+  } catch (err) {
+    console.error('Mitschrift Sync:', err);
+  }
+};
+
 /** Wo der aktive Speicher nicht einfach durchgereicht wird: Verlauf sichern bzw. aufräumen. */
 const wrapped: Partial<StorageAdapter> = {
+  async createNote(init) {
+    const note = await active.createNote(init);
+    if (syncHooks) safely(() => syncHooks!.afterCreate(note));
+    return note;
+  },
   async updateNote(id: string, patch: NotePatch) {
     await captureBeforeUpdate(active, id, patch);
-    return active.updateNote(id, patch);
+    const note = await active.updateNote(id, patch);
+    if (note && syncHooks) safely(() => syncHooks!.afterUpdate(note, patch));
+    return note;
+  },
+  async deleteNote(id: string) {
+    await active.deleteNote(id);
+    if (syncHooks) safely(() => syncHooks!.afterDelete(id));
+  },
+  async restoreNote(id: string) {
+    const note = await active.restoreNote(id);
+    if (note && syncHooks) safely(() => syncHooks!.afterRestore(note));
+    return note;
   },
   async purgeNote(id: string) {
     await active.purgeNote(id);

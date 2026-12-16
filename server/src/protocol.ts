@@ -1,0 +1,73 @@
+import { DEFAULT_PAGE, MAX_AWARE_BYTES, MAX_UPDATE_BYTES, type SpaceStore } from './store';
+
+const DOC_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Größte erlaubte Textnachricht (Base64 von MAX_UPDATE_BYTES plus Umschlag). */
+export const MAX_MESSAGE_CHARS = Math.ceil((MAX_UPDATE_BYTES * 4) / 3) + 512;
+
+export function toB64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export function fromB64(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Ergebnis einer Client-Nachricht: Antwort an den Absender und/oder Weitergabe an alle anderen. */
+export interface MessageResult {
+  reply?: string;
+  broadcast?: string;
+}
+
+const err = (message: string, id?: number): MessageResult => ({ reply: JSON.stringify({ t: 'error', id, message }) });
+
+/**
+ * Client → Server (JSON-Text):
+ *   { t: 'update', id, docId, data }  → speichern, `ack` zurück, an andere als `update` weiter
+ *   { t: 'aware', data }              → nur weiterreichen (Cursor), nichts speichern
+ */
+export function handleClientMessage(store: SpaceStore, raw: string): MessageResult {
+  if (raw.length > MAX_MESSAGE_CHARS) return err('Nachricht zu groß');
+  let msg: { t?: string; id?: number; docId?: string; data?: string };
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return err('Ungültiges JSON');
+  }
+  if (msg.t === 'update') {
+    if (typeof msg.docId !== 'string' || !DOC_ID.test(msg.docId) || typeof msg.data !== 'string') return err('Ungültiges Update', msg.id);
+    let bytes: Uint8Array;
+    try {
+      bytes = fromB64(msg.data);
+    } catch {
+      return err('Ungültige Daten', msg.id);
+    }
+    if (bytes.byteLength > MAX_UPDATE_BYTES) return err('Update zu groß', msg.id);
+    const seq = store.append(msg.docId, bytes);
+    return {
+      reply: JSON.stringify({ t: 'ack', id: msg.id, seq }),
+      broadcast: JSON.stringify({ t: 'update', seq, docId: msg.docId, data: msg.data }),
+    };
+  }
+  if (msg.t === 'aware') {
+    if (typeof msg.data !== 'string' || msg.data.length > Math.ceil((MAX_AWARE_BYTES * 4) / 3)) return err('Ungültige Präsenz');
+    return { broadcast: JSON.stringify({ t: 'aware', data: msg.data }) };
+  }
+  return err('Unbekannte Nachricht');
+}
+
+export function listUpdates(store: SpaceStore, since: number, limit: number) {
+  const { updates, more } = store.list(since, limit || DEFAULT_PAGE);
+  return { updates: updates.map((u) => ({ seq: u.seq, docId: u.docId, data: toB64(u.data) })), more };
+}
+
+export function compactDoc(store: SpaceStore, body: { docId?: string; upToSeq?: number; data?: string }) {
+  if (typeof body.docId !== 'string' || !DOC_ID.test(body.docId) || typeof body.data !== 'string' || !Number.isFinite(body.upToSeq)) {
+    throw new Error('Ungültige Anfrage');
+  }
+  return { seq: store.compact(body.docId, Number(body.upToSeq), fromB64(body.data)) };
+}

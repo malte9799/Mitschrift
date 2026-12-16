@@ -11,6 +11,7 @@ import { TRASH_DAYS } from './actions';
 import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
+import { SyncSettings } from './SyncSettings';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
@@ -415,6 +416,14 @@ function useEntries(actions: SettingsActions): Entry[] {
           </button>
         </span>
       ),
+    },
+    {
+      section: 'storage',
+      group: 'Sync (Prototyp)',
+      title: 'Sync (Prototyp)',
+      hint: 'Notizen Ende-zu-Ende-verschlüsselt zwischen Geräten abgleichen. Der Schlüssel steht nur im Link – wer ihn hat, kann mitlesen und mitschreiben.',
+      keywords: 'sync synchronisieren geräte teilen zusammenarbeiten cloud',
+      control: <SyncSettings />,
     },
     // In der App liegt der eingebaute Speicher im App-Ordner – dort löscht niemand bei Platzmangel.
     ...(status && !isTauri

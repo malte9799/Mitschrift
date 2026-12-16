@@ -1,3 +1,7 @@
-# Später kommt hier `packages:` mit server/ dazu (Mitschrift Sync, siehe docs/sync-konzept.md).
+packages:
+  - '.'
+  - server
 onlyBuiltDependencies:
   - esbuild
+  - workerd
+  - sharp

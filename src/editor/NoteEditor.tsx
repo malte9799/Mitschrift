@@ -2,7 +2,10 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import type { Schema } from '@tiptap/pm/model';
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Editor } from '@tiptap/react';
-import { noteExtensions } from './extensions';
+import { noteExtensions, collabNoteExtensions } from './extensions';
+import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
+import type { NoteCollab } from '@/sync/useNoteCollab';
 import { getPrefs } from '@/app/prefs';
 import { SlashCommand } from './SlashCommand';
 import { NoteLink } from './NoteLink';
@@ -30,6 +33,8 @@ interface NoteEditorProps {
   learning: boolean;
   /** Meldet die Tiptap-Editor-Instanz nach oben, z. B. für die Bausteine-Seitenleiste. */
   onEditorReady?: Dispatch<SetStateAction<Editor | null>>;
+  /** Sync aktiv: Inhalt und Cursor hängen am Y.Doc der Notiz (`content` dient dann nur noch den Randnotizen). */
+  collab?: NoteCollab;
 }
 
 /**
@@ -72,7 +77,13 @@ function unknownTypes(doc: JsonNode | null, schema: Schema): string[] {
 const SERIALIZE_DELAY = 300;
 
 /** Blockbasierter Rich-Text-Editor: Tiptap-Kern + Slash-Menü, Bubble-Toolbar, Drag-Handle. */
-export function NoteEditor({ noteId, content, onChange, learning, onEditorReady }: NoteEditorProps) {
+/** Farbe und Name des eigenen Cursors für andere (nur lokal ausgedacht, nicht verschlüsselt gespeichert). */
+function cursorUser(clientId: number) {
+  const colors = ['#5B5BD6', '#E5484D', '#30A46C', '#F76B15', '#0091FF', '#AB4ABA', '#E93D82'];
+  return { name: `Gast ${clientId % 100}`, color: colors[clientId % colors.length] };
+}
+
+export function NoteEditor({ noteId, content, onChange, learning, onEditorReady, collab }: NoteEditorProps) {
   const { snippets } = useSnippets();
   const snippetsRef = useRef(snippets);
   snippetsRef.current = snippets;
@@ -111,8 +122,19 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady 
   const editor = useEditor({
     immediatelyRender: true,
     editable: !learning,
-    extensions: [...noteExtensions, SideNotes.configure({ initial: parseSideNotes(initial?.sideNotes) }), SlashCommand.configure({}), NoteLink],
-    content: initial ?? '',
+    extensions: [
+      ...(collab
+        ? [
+            ...collabNoteExtensions,
+            Collaboration.configure({ document: collab.doc, field: 'default' }),
+            CollaborationCaret.configure({ provider: { awareness: collab.awareness }, user: cursorUser(collab.doc.clientID) }),
+          ]
+        : noteExtensions),
+      SideNotes.configure({ initial: parseSideNotes(initial?.sideNotes) }), SlashCommand.configure({}),
+      NoteLink,
+    ],
+    // Mit Sync kommt der Inhalt aus dem Y.Doc.
+    ...(collab ? {} : { content: initial ?? '' }),
     enableContentCheck: true,
     editorProps: { attributes: () => ({ spellcheck: String(getPrefs().spellcheck) }) },
     onContentError: ({ editor, error }) => {
