@@ -11,6 +11,7 @@ import { TRASH_DAYS } from './actions';
 import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
+import { AccountSettings } from '@/account';
 import { SyncSettings } from './SyncSettings';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
@@ -30,8 +31,8 @@ export interface SettingsActions {
   openRoute: (path: string) => void;
 }
 
-type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'storage' | 'shortcuts' | 'about';
-type NavIcon = 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
+type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'storage' | 'account' | 'shortcuts' | 'about';
+type NavIcon = 'lock' | 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
 
 const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon }[] }[] = [
   {
@@ -43,7 +44,13 @@ const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon
       { id: 'appearance', label: 'Erscheinungsbild', icon: 'palette' },
     ],
   },
-  { label: 'Daten', items: [{ id: 'storage', label: 'Speicher & Backup', icon: 'folder' }] },
+  {
+    label: 'Daten',
+    items: [
+      { id: 'storage', label: 'Speicher & Backup', icon: 'folder' },
+      { id: 'account', label: 'Konto', icon: 'lock' },
+    ],
+  },
   {
     label: 'Hilfe',
     items: [
@@ -418,10 +425,18 @@ function useEntries(actions: SettingsActions): Entry[] {
       ),
     },
     {
+      section: 'account',
+      group: 'Konto',
+      title: 'Konto',
+      hint: 'Anmeldung per E-Mail-Code oder Google, Apple, GitHub, Microsoft. Nötig für Sync und gemeinsame Bereiche; lokal arbeitest du auch ohne Konto.',
+      keywords: 'konto anmelden login abmelden geräte sitzungen löschen account',
+      control: <AccountSettings />,
+    },
+    {
       section: 'storage',
       group: 'Sync (Prototyp)',
       title: 'Sync (Prototyp)',
-      hint: 'Notizen Ende-zu-Ende-verschlüsselt zwischen Geräten abgleichen. Der Schlüssel steht nur im Link – wer ihn hat, kann mitlesen und mitschreiben.',
+      hint: 'Notizen Ende-zu-Ende-verschlüsselt zwischen Geräten abgleichen. Der Schlüssel steht nur im Link, der Server sieht keine Inhalte. Zum Erstellen und Beitreten brauchst du ein Konto.',
       keywords: 'sync synchronisieren geräte teilen zusammenarbeiten cloud',
       control: <SyncSettings />,
     },

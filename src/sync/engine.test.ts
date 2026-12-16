@@ -7,6 +7,7 @@ import { FakeServer } from '../../server/test/fakeServer';
 import { deriveKeys, generateSecret, type SpaceKeys } from './crypto';
 import { SyncDb } from './db';
 import { FIELD, SyncEngine } from './engine';
+import { HttpStatusError, type Transport } from './transport';
 
 const schema = new Schema({
   nodes: {
@@ -174,5 +175,56 @@ describe('Sync-Engine', () => {
     await until(() => online(a) && drained(a));
     const dump = JSON.stringify(server.store.list(0, 500).updates.map((u) => [u.docId, [...u.data]])) + server.store.list(0, 500).updates.map((u) => new TextDecoder('latin1').decode(u.data)).join('');
     for (const secret of ['meine-notiz-id', 'Streng geheimer Text', 'Geheimer Titel']) expect(dump).not.toContain(secret);
+  });
+
+  it('bei 401/403 meldet der Status „abgelehnt“ und es wird nicht endlos wiederholt; retry() verbindet neu', async () => {
+    const keys = await deriveKeys(generateSecret());
+    let status = 401;
+    let attempts = 0;
+    const transport: Transport = {
+      async fetchUpdates() {
+        return { updates: [], more: false };
+      },
+      async compact() {},
+      connect(h) {
+        attempts++;
+        if (status) setTimeout(() => h.onDenied(status), 0);
+        else setTimeout(() => h.onOpen(), 0);
+        return { send() {}, close: () => setTimeout(() => h.onClose(), 0) };
+      },
+    };
+    const db = await SyncDb.open(`test-${n++}`);
+    const engine = new SyncEngine({ keys, db, transport, applier: { metaChanged: () => undefined, contentChanged: () => undefined }, schema: () => schema, listNotes: async () => [], backoff: [10] });
+    engines.push(engine);
+    await engine.start();
+    await until(() => engine.getStatus().conn === 'denied');
+    expect(engine.getStatus().denied).toBe(401);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(attempts).toBe(1);
+    expect(engine.getStatus().conn).toBe('denied');
+    status = 0;
+    engine.retry();
+    await until(() => engine.getStatus().conn === 'online');
+    expect(engine.getStatus().denied).toBeUndefined();
+  });
+
+  it('403 beim Abgleich (fetchUpdates) führt ebenfalls zu „abgelehnt“', async () => {
+    const keys = await deriveKeys(generateSecret());
+    const transport: Transport = {
+      async fetchUpdates() {
+        throw new HttpStatusError(403);
+      },
+      async compact() {},
+      connect(h) {
+        setTimeout(() => h.onOpen(), 0);
+        return { send() {}, close: () => setTimeout(() => h.onClose(), 0) };
+      },
+    };
+    const db = await SyncDb.open(`test-${n++}`);
+    const engine = new SyncEngine({ keys, db, transport, applier: { metaChanged: () => undefined, contentChanged: () => undefined }, schema: () => schema, listNotes: async () => [], backoff: [10] });
+    engines.push(engine);
+    await engine.start();
+    await until(() => engine.getStatus().conn === 'denied');
+    expect(engine.getStatus().denied).toBe(403);
   });
 });

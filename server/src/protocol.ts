@@ -1,5 +1,8 @@
 import { DEFAULT_PAGE, MAX_AWARE_BYTES, MAX_UPDATE_BYTES, type SpaceStore } from './store';
 
+export type SpaceRole = 'owner' | 'editor' | 'viewer';
+export const roleCanWrite = (role: SpaceRole) => role === 'owner' || role === 'editor';
+
 const DOC_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Größte erlaubte Textnachricht (Base64 von MAX_UPDATE_BYTES plus Umschlag). */
 export const MAX_MESSAGE_CHARS = Math.ceil((MAX_UPDATE_BYTES * 4) / 3) + 512;
@@ -30,7 +33,7 @@ const err = (message: string, id?: number): MessageResult => ({ reply: JSON.stri
  *   { t: 'update', id, docId, data }  → speichern, `ack` zurück, an andere als `update` weiter
  *   { t: 'aware', data }              → nur weiterreichen (Cursor), nichts speichern
  */
-export function handleClientMessage(store: SpaceStore, raw: string): MessageResult {
+export function handleClientMessage(store: SpaceStore, raw: string, role: SpaceRole = 'editor'): MessageResult {
   if (raw.length > MAX_MESSAGE_CHARS) return err('Nachricht zu groß');
   let msg: { t?: string; id?: number; docId?: string; data?: string };
   try {
@@ -39,6 +42,7 @@ export function handleClientMessage(store: SpaceStore, raw: string): MessageResu
     return err('Ungültiges JSON');
   }
   if (msg.t === 'update') {
+    if (!roleCanWrite(role)) return err('Nur Lesezugriff', msg.id);
     if (typeof msg.docId !== 'string' || !DOC_ID.test(msg.docId) || typeof msg.data !== 'string') return err('Ungültiges Update', msg.id);
     let bytes: Uint8Array;
     try {

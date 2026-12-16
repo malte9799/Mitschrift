@@ -1,6 +1,6 @@
 # Mitschrift Sync – Konzept
 
-Stand: Dezember 2026. Entwurf, noch nichts gebaut. Preise und Free-Tier-Grenzen der Anbieter stammen aus
+Stand: Dezember 2026. Entwurf; Sync-Prototyp und Accounts (Phase 1) sind gebaut. Preise und Free-Tier-Grenzen der Anbieter stammen aus
 allgemeinem Wissen und müssen vor dem Start gegengeprüft werden.
 
 ## Ziel
@@ -225,7 +225,7 @@ Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-
 | Phase | Ergebnis | Grob |
 |---|---|---|
 | 0 | Repo-Struktur: `server/` als Worker-Projekt (Wrangler), gemeinsame Typen; lokale Entwicklung mit `wrangler dev` | 1–2 Tage |
-| 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub, Tauri-Deep-Link, Konto-Seite (Profil, Geräte, Abmelden) | 1 Woche |
+| 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub/Microsoft, Konto-Seite (Geräte, Abmelden, Löschen), Bereiche/Mitglieder/Einladungen in D1 – **gebaut** (Tauri-Deep-Link für OAuth offen) | 1 Woche |
 | 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte | 1 Woche |
@@ -245,4 +245,9 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Wiederherstellung | Passkey (PRF) als Standard + Wiederherstellungsschlüssel für alle; Passphrase optional; Vertrauensperson später |
 | Domain | `notes.maltee.dev/api/*` per Worker-Route (DNS-Eintrag muss proxied sein) |
 | Paketmanager | pnpm (umgestellt), `server/` wird ein Paket im pnpm-Workspace |
+| Auth (Phase 1, gebaut) | Better Auth im Worker, D1 (`server/migrations/`), E-Mail-Code + optionale OAuth-Anbieter, Cookie im Web / Bearer in Tauri |
+| Tauri-Login | Vorerst nur E-Mail-Code. OAuth per System-Browser + Deep Link `mitschrift://auth` (Tauri-Plugin `deep-link`, Rust) und Token im Schlüsselbund sind noch offen. |
+| Einladung | Link `#sync=<Bereich>.<Schlüssel>.<Einladung>`; Einladung einmalig, 7 Tage, Rolle Bearbeiten/Lesen; Beitritt braucht Anmeldung. Phase 2 ersetzt den Link-Schlüssel durch Konto-Schlüssel. |
+| WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
+| Abo-Prüfung | Hook `canCreateSpace` (`server/src/spaces.ts`) liefert noch immer `true` (`TODO Abo`) |
 | Preis | offen |

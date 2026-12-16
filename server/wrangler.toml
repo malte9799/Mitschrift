@@ -1,6 +1,8 @@
 name = "mitschrift-sync"
 main = "src/index.ts"
 compatibility_date = "2026-01-01"
+# Better Auth braucht Node-APIs (AsyncLocalStorage).
+compatibility_flags = ["nodejs_compat"]
 
 [[durable_objects.bindings]]
 name = "SPACE"
@@ -9,6 +11,15 @@ class_name = "SpaceDO"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SpaceDO"]
+
+# Konten, Bereiche, Mitglieder (D1). Datenbank einmal anlegen und die ausgegebene ID unten eintragen:
+#   pnpm --filter mitschrift-sync-server exec wrangler d1 create mitschrift-sync
+# Danach das Schema einspielen (lokal bzw. produktiv): siehe server/README.md.
+[[d1_databases]]
+binding = "DB"
+database_name = "mitschrift-sync"
+database_id = "00000000-0000-0000-0000-000000000000" # Platzhalter
+migrations_dir = "migrations"
 
 # Beim Deploy: Route auf die eigene Domain (Zone muss in Cloudflare liegen).
 # routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]

@@ -16,7 +16,8 @@ import { initPwaUpdates } from './app/pwaUpdate';
 import { initAppUpdates } from './app/appUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
-import { startSync, getSyncConfig, joinSpace, parseLink } from './sync';
+import { currentUser, openLogin } from './account';
+import { startSync, getSyncConfig, parseLink, setPendingJoin } from './sync';
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
@@ -89,14 +90,15 @@ const renderApp = () =>
   );
 
 // Erst klären, wo die Notizen liegen (Browser-Speicher oder gewählter Ordner), dann die App zeigen.
-/** `#sync=<Bereich>.<Schlüssel>` im Link: Beitritt anbieten (Prototyp: einfache Rückfrage). */
+/** `#sync=<Bereich>.<Schlüssel>.<Einladung>` im Link: Beitritt anbieten, nach der Anmeldung geht es weiter (AccountHost). */
 function offerJoinFromHash(kind: string) {
   const c = location.hash.startsWith('#sync=') ? parseLink(location.hash) : null;
   if (!c) return;
   history.replaceState(null, '', location.pathname + location.search);
   if (kind !== 'browser' || getSyncConfig()?.spaceId === c.spaceId) return;
   if (confirm('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.')) {
-    joinSpace(c);
+    setPendingJoin(c);
+    void currentUser().then((u) => u || openLogin('Melde dich an, um dem Bereich beizutreten.'), () => openLogin('Melde dich an, um dem Bereich beizutreten.'));
   }
 }
 

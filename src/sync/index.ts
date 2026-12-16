@@ -2,9 +2,11 @@ import { useSyncExternalStore } from 'react';
 import { setSyncHooks } from '@/storage';
 import { idbAdapter } from '@/storage/idbAdapter';
 import { getVaultState } from '@/storage/vault';
+import { ApiError, api, authHeaders } from '@/account/client';
+import { currentUser } from '@/account/useSession';
 import { isTauri } from '@/platform';
 import { createApplier, createHooks } from './bridge';
-import { deriveKeys, generateSecret, generateSpaceId } from './crypto';
+import { deriveKeys, generateSecret } from './crypto';
 import { SyncDb } from './db';
 import { SyncEngine, type SyncStatus } from './engine';
 import { apiBase, httpTransport } from './transport';
@@ -26,12 +28,18 @@ export function getSyncConfig(): SyncConfig | null {
   }
 }
 
-export const buildLink = (c: SyncConfig, origin = location.origin) => `${origin}/#sync=${c.spaceId}.${c.secret}`;
+/** Link mit Schlüssel (bleibt im `#`-Teil, geht nie an den Server) und optional einer Einladung. */
+export interface SyncLink extends SyncConfig {
+  invite?: string;
+}
 
-/** Liest `…#sync=<Bereich>.<Schlüssel>` (oder nur den Teil nach „sync=“). */
-export function parseLink(text: string): SyncConfig | null {
-  const m = /(?:#|^)(?:sync=)?([A-Za-z0-9_-]{22,64})\.([A-Za-z0-9_-]{43})\s*$/.exec(text.trim());
-  return m ? { spaceId: m[1], secret: m[2] } : null;
+export const buildLink = (c: SyncConfig, invite?: string, origin = location.origin) =>
+  `${origin}/#sync=${c.spaceId}.${c.secret}${invite ? `.${invite}` : ''}`;
+
+/** Liest `…#sync=<Bereich>.<Schlüssel>[.<Einladung>]` (oder nur den Teil nach „sync=“). */
+export function parseLink(text: string): SyncLink | null {
+  const m = /(?:#|^)(?:sync=)?([A-Za-z0-9_-]{22,64})\.([A-Za-z0-9_-]{43})(?:\.([A-Za-z0-9_-]{16,128}))?\s*$/.exec(text.trim());
+  return m ? { spaceId: m[1], secret: m[2], ...(m[3] ? { invite: m[3] } : {}) } : null;
 }
 
 let engine: SyncEngine | null = null;
@@ -72,7 +80,7 @@ async function doStart() {
   const e: SyncEngine = new SyncEngine({
     keys,
     db,
-    transport: httpTransport(config.spaceId, apiBase(isTauri)),
+    transport: httpTransport(config.spaceId, apiBase(isTauri), authHeaders),
     applier: createApplier(() => e),
     schema: editorSchema,
     // Erst nach dem ersten Abgleich: nur Notizen, die der Bereich noch nicht kennt, werden hochgeladen.
@@ -85,15 +93,65 @@ async function doStart() {
   listeners.forEach((l) => l());
 }
 
-/** Neuen Bereich anlegen (Gerät lädt danach alle Notizen hoch). */
-export function createSpace(): SyncConfig {
-  const c = { spaceId: generateSpaceId(), secret: generateSecret() };
+/** Neuen Bereich auf dem Server anlegen (Anmeldung nötig); das Gerät lädt danach alle Notizen hoch. */
+export async function createSpace(): Promise<SyncConfig> {
+  const { id } = await api<{ id: string }>('POST', '/api/spaces');
+  const c = { spaceId: id, secret: generateSecret() };
   localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
   return c;
 }
 
+/** Einladungslink für andere (nur Besitzer): Einladung vom Server, Schlüssel bleibt lokal. */
+export async function createInviteLink(c: SyncConfig, role: 'editor' | 'viewer'): Promise<string> {
+  const { token } = await api<{ token: string }>('POST', `/api/spaces/${encodeURIComponent(c.spaceId)}/invites`, { role });
+  return buildLink(c, token);
+}
+
 export function joinSpace(c: SyncConfig) {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
+  localStorage.setItem(CONFIG_KEY, JSON.stringify({ spaceId: c.spaceId, secret: c.secret }));
+}
+
+// ---- Beitritt: erst anmelden, dann Einladung einlösen ---------------------------------------------------------------
+
+const PENDING_KEY = 'mitschrift:sync-join';
+
+/** Beitritt vormerken; er läuft weiter, sobald jemand angemeldet ist (auch nach OAuth-Weiterleitung). */
+export function setPendingJoin(link: SyncLink) {
+  localStorage.setItem(PENDING_KEY, JSON.stringify(link));
+}
+
+export function getPendingJoin(): SyncLink | null {
+  try {
+    const l = JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null');
+    return l?.spaceId && l?.secret ? l : null;
+  } catch {
+    return null;
+  }
+}
+
+export type JoinResult = { kind: 'none' | 'needs-login' | 'joined' } | { kind: 'error'; message: string };
+
+export async function completePendingJoin(): Promise<JoinResult> {
+  const p = getPendingJoin();
+  if (!p) return { kind: 'none' };
+  if (!(await currentUser())) return { kind: 'needs-login' };
+  try {
+    // Ohne Einladung (z. B. zweites Gerät des Besitzers) genügt die bestehende Mitgliedschaft.
+    if (p.invite) {
+      const r = await api<{ spaceId: string }>('POST', '/api/invites/accept', { token: p.invite });
+      if (r.spaceId !== p.spaceId) throw new ApiError(400, 'Die Einladung gehört nicht zu diesem Link.');
+    } else {
+      await api('GET', `/api/spaces/${encodeURIComponent(p.spaceId)}/me`);
+    }
+  } catch (e) {
+    localStorage.removeItem(PENDING_KEY);
+    const message =
+      e instanceof ApiError && e.status === 403 ? 'Du bist kein Mitglied dieses Bereichs. Bitte um einen neuen Einladungslink.' : e instanceof Error ? e.message : 'Der Beitritt hat nicht geklappt.';
+    return { kind: 'error', message };
+  }
+  localStorage.removeItem(PENDING_KEY);
+  joinSpace(p);
+  return { kind: 'joined' };
 }
 
 /** Sync auf diesem Gerät beenden; lokale Notizen bleiben, der lokale Sync-Zustand wird gelöscht. */

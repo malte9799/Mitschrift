@@ -1,0 +1,20 @@
+# Kopieren nach .dev.vars (wird nicht committet). In Produktion: `wrangler secret put <NAME>`.
+BETTER_AUTH_SECRET=hier-mindestens-32-zufaellige-zeichen-eintragen
+# Entwicklung: Adresse der App (Vite), damit OAuth-Rückläufe über den /api-Proxy laufen.
+BETTER_AUTH_URL=http://localhost:5190
+ALLOW_LOCAL_ORIGINS=1
+
+# Ohne Schlüssel steht der Anmeldecode nur im Log von `wrangler dev`.
+RESEND_API_KEY=
+MAIL_FROM=Mitschrift <anmelden@notes.maltee.dev>
+
+# Soziale Anmeldung: nur Anbieter mit gesetzten Werten erscheinen im Login.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+APPLE_CLIENT_ID=
+APPLE_CLIENT_SECRET=
+APPLE_APP_BUNDLE_IDENTIFIER=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+MICROSOFT_CLIENT_ID=
+MICROSOFT_CLIENT_SECRET=

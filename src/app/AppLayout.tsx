@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { MenuBar } from './MenuBar';
 import { dedupeTags, purgeOldTrash } from './actions';
 import { seedDebugDocs } from '@/debug/debugDocs';
+import { AccountHost } from '@/account';
 import { DialogHost, alertDialog } from '@/ui/Dialog';
 import { TermDialogHost } from '@/glossary/TermDialog';
 import { EventDialogHost } from './EventDialog';
@@ -138,6 +139,7 @@ export function AppLayout() {
       <CaptureDialogHost />
       <CommandPalette />
       <ConflictHost />
+      <AccountHost />
       <DialogHost />
       <VaultImportBanner />
     </div>

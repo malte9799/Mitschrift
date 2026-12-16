@@ -1,11 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
-import { compactDoc, handleClientMessage, listUpdates, MAX_MESSAGE_CHARS } from './protocol';
+import { compactDoc, handleClientMessage, listUpdates, MAX_MESSAGE_CHARS, roleCanWrite, type SpaceRole } from './protocol';
 import { SpaceStore } from './store';
 
 /** Ein Durable Object je Bereich: Änderungs-Log (SQLite) + WebSocket-Relay. Sieht nur verschlüsselte Bytes. */
-type Env = Cloudflare.Env;
+import type { Env } from './env';
 
-export class SpaceDO extends DurableObject {
+const ROLES = new Set(['owner', 'editor', 'viewer']);
+
+export class SpaceDO extends DurableObject<Env> {
   private store: SpaceStore;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -18,17 +20,22 @@ export class SpaceDO extends DurableObject {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    // TODO Auth: Hier Mitgliedschaft/Token des Bereichs prüfen (bisher schützt nur die zufällige Bereichs-ID).
+    // Erreichbar nur über den Worker, der Anmeldung und Mitgliedschaft prüft und die Rolle in `x-space-role` setzt
+    // (eingehende Header des Clients überschreibt er). Ohne gültige Rolle gibt es hier nichts.
+    const role = req.headers.get('x-space-role') ?? '';
+    if (!ROLES.has(role)) return new Response('Kein Zugriff', { status: 403 });
     if (url.pathname.endsWith('/ws')) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket erwartet', { status: 426 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
+      pair[1].serializeAttachment({ role });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (url.pathname.endsWith('/updates') && req.method === 'GET') {
       return Response.json(listUpdates(this.store, Number(url.searchParams.get('since')) || 0, Number(url.searchParams.get('limit')) || 0));
     }
     if (url.pathname.endsWith('/compact') && req.method === 'POST') {
+      if (!roleCanWrite(role as SpaceRole)) return new Response('Nur Lesezugriff', { status: 403 });
       try {
         const text = await req.text();
         if (text.length > MAX_MESSAGE_CHARS) return new Response('Zu groß', { status: 413 });
@@ -42,11 +49,24 @@ export class SpaceDO extends DurableObject {
 
   webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     if (typeof message !== 'string') return;
-    const res = handleClientMessage(this.store, message);
+    const role = (ws.deserializeAttachment() as { role?: SpaceRole } | null)?.role ?? 'viewer';
+    const res = handleClientMessage(this.store, message, role);
     if (res.reply) ws.send(res.reply);
     if (res.broadcast) {
       for (const other of this.ctx.getWebSockets()) if (other !== ws) other.send(res.broadcast);
     }
+  }
+
+  /** Alle Daten dieses Bereichs löschen (Konto oder Bereich wird gelöscht). Nur der Worker ruft das auf. */
+  async wipe() {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(4403, 'Bereich gelöscht');
+      } catch {
+        /* schon zu */
+      }
+    }
+    await this.ctx.storage.deleteAll();
   }
 
   webSocketClose(ws: WebSocket, code: number) {

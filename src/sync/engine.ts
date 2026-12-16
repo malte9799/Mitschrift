@@ -5,7 +5,7 @@ import type { Schema } from '@tiptap/pm/model';
 import type { Note, PropValue } from '@/storage/types';
 import { decrypt, docIdFor, encrypt, fromBase64, pack, toBase64, unpack, type SpaceKeys } from './crypto';
 import type { SyncDb } from './db';
-import type { Connection, Transport, WireUpdate } from './transport';
+import { isDenied, type Connection, type Transport, type WireUpdate } from './transport';
 
 /** Metadaten einer Notiz im Index-Dokument (je Feld eigener Wert, spätere Änderung gewinnt). */
 export interface NoteMeta {
@@ -21,13 +21,16 @@ export interface NoteMeta {
   deleted: boolean;
 }
 
-export type ConnState = 'off' | 'connecting' | 'online' | 'offline';
+/** `denied`: Server lehnt ab (401 nicht angemeldet, 403 kein Zugriff) – kein automatisches Wiederholen. */
+export type ConnState = 'off' | 'connecting' | 'online' | 'offline' | 'denied';
 
 export interface SyncStatus {
   conn: ConnState;
   /** Updates in der Ausgangs-Warteschlange. */
   pending: number;
   seeding: { done: number; total: number } | null;
+  /** HTTP-Status der Ablehnung, solange `conn === 'denied'`. */
+  denied?: 401 | 403;
 }
 
 /** Wie der Sync Änderungen von anderen Geräten in den lokalen Speicher bringt (siehe bridge.ts). */
@@ -92,6 +95,7 @@ export class SyncEngine {
   private catchingUp = false;
   private stopped = true;
   private attempts = 0;
+  private deniedCode: 401 | 403 | null = null;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private chain: Promise<unknown> = Promise.resolve();
   private flushing = false;
@@ -140,6 +144,20 @@ export class SyncEngine {
         else if (typeof e.path[0] === 'string') this.pendingMeta.add(e.path[0]);
       }
     });
+  }
+
+  /** Nach einer Ablehnung (z. B. nach dem Anmelden) erneut verbinden. */
+  retry() {
+    if (this.stopped || !this.deniedCode) return;
+    this.deniedCode = null;
+    this.attempts = 0;
+    this.set({ denied: undefined });
+    this.connect();
+  }
+
+  private deny(status: number) {
+    this.deniedCode = status === 401 ? 401 : 403;
+    this.set({ conn: 'denied', denied: this.deniedCode });
   }
 
   stop() {
@@ -399,7 +417,15 @@ export class SyncEngine {
               void this.flush();
               void this.afterFirstSync();
             })
-            .catch(() => conn.close());
+            .catch((err) => {
+              if (isDenied(err)) this.deny(err.status);
+              conn.close();
+            });
+        },
+        onDenied: (status) => {
+          if (this.conn !== conn) return;
+          this.deny(status);
+          conn.close();
         },
         onMessage: (t) => {
           if (this.catchingUp) this.buffer.push(t);
@@ -410,6 +436,7 @@ export class SyncEngine {
           this.conn = null;
           this.inFlight.clear();
           this.catchingUp = false;
+          if (this.deniedCode) return;
           this.set({ conn: 'offline' });
           this.scheduleReconnect();
         },
