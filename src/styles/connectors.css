@@ -31,3 +31,8 @@
 .cn-dot.is-connected{background:#3D9A6A}
 .cn-dot.is-outdated{background:#E8890C}
 .cn-block>select{align-self:flex-start}
+.ai-topic{display:flex;flex-direction:column;gap:10px}
+.ai-topic>.b-btn{align-self:flex-start}
+.ai-ask select{font:inherit;font-size:14px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink)}
+.ai-kind{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink)}
+.ai-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2100;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13.5px;box-shadow:0 8px 24px rgba(0,0,0,.25)}

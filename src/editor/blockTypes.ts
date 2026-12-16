@@ -6,6 +6,7 @@ import { startNoteBlockPicker } from './NoteLink';
 import { insertInlineMath } from './math/MathNodes';
 import { insertFootnote } from './Footnote';
 import { lockSelection } from '@/blocks/revision/lock';
+import { isTauri } from '@/platform';
 
 export type BlockTypeId =
   | 'heading1'
@@ -60,7 +61,8 @@ export type BlockTypeId =
   | 'noteRow'
   | 'noteCard'
   | 'formula'
-  | 'footnote';
+  | 'footnote'
+  | 'aiAnswer';
 
 export type BlockCategory = 'rich' | 'interaktiv' | 'trennlinien' | 'medien' | 'listen' | 'hervorheben' | 'textstile';
 
@@ -311,6 +313,19 @@ export const blockTypes: BlockTypeDef[] = [
     keywords: ['kreislauf', 'zyklus', 'cycle', 'diagramm'],
     run: (editor) => editor.chain().focus().insertDiagram('cycle').run(),
   },
+
+  ...(isTauri
+    ? [
+        {
+          id: 'aiAnswer' as const,
+          label: 'Frage beantworten',
+          icon: 'sparkle' as const,
+          category: 'interaktiv' as const,
+          keywords: ['ki', 'ai', 'antwort', 'beantworten', 'frage'],
+          run: (editor: Editor) => void import('@/connectors/answer').then((m) => m.answerAtCursor(editor)),
+        },
+      ]
+    : []),
 
   // ---------- Trennlinien ----------
   ...(

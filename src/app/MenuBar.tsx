@@ -402,7 +402,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
         { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
-        ...(isTauri ? [{ label: 'KI-Assistent & Konnektoren …', shortcut: '⌥⌘A', bind: true, disabled: !note, action: openAiDialog }] : []),
+        ...(isTauri ? [{ label: 'KI-Assistent & Konnektoren …', shortcut: '⌥⌘A', bind: true, action: openAiDialog }, { label: 'Frage an der Schreibmarke beantworten', shortcut: '⌥⌘↩', disabled: !ed, action: () => ed && void import('@/connectors/answer').then((m) => m.answerAtCursor(ed)) }] : []),
         { label: 'Notiz löschen …', disabled: !note, action: () => active?.remove() },
       ],
     },

@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { getConfig, type ProviderId } from './config';
 import { netFetch, readJson } from './net';
 import { getSecret } from './secrets';
+import type { AiFile } from './material';
 
 export const PROVIDERS: Record<ProviderId, string> = { anthropic: 'Claude', openai: 'OpenAI', ollama: 'Ollama (lokal)' };
 
@@ -15,6 +16,8 @@ export const CLAUDE_MODELS = [
 export interface AskOptions {
   system: string;
   prompt: string;
+  /** PDFs und Bilder aus der Notiz. */
+  files?: AiFile[];
   signal: AbortSignal;
   /** Bekommt den bisher eingetroffenen Text. */
   onText: (soFar: string) => void;
@@ -69,6 +72,11 @@ async function askClaude(model: string, o: AskOptions) {
   const client = new Anthropic({ apiKey: await key('anthropic'), fetch: netFetch, dangerouslyAllowBrowser: true });
   // Lehnt die Sicherheitsprüfung ab, übernimmt serverseitig ein Ersatzmodell (Haiku kennt das nicht).
   const fallback = model !== 'claude-haiku-5-5';
+  const attachments = (o.files ?? []).map((f) =>
+    f.mime === 'application/pdf'
+      ? { type: 'document' as const, title: f.name, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: f.data } }
+      : { type: 'image' as const, source: { type: 'base64' as const, media_type: f.mime as 'image/png', data: f.data } },
+  );
   let text = '';
   const stream = client.beta.messages.stream(
     {
@@ -76,7 +84,7 @@ async function askClaude(model: string, o: AskOptions) {
       max_tokens: 16000,
       system: o.system,
       output_config: { effort: 'medium' },
-      messages: [{ role: 'user', content: o.prompt }],
+      messages: [{ role: 'user', content: [...attachments, { type: 'text', text: o.prompt }] }],
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     },
     { signal: o.signal },
@@ -98,7 +106,17 @@ async function askOpenAi(model: string, o: AskOptions) {
       stream: true,
       messages: [
         { role: 'system', content: o.system },
-        { role: 'user', content: o.prompt },
+        {
+          role: 'user',
+          content: [
+            ...(o.files ?? []).map((f) =>
+              f.mime === 'application/pdf'
+                ? { type: 'file', file: { filename: /\.pdf$/i.test(f.name) ? f.name : `${f.name}.pdf`, file_data: `data:${f.mime};base64,${f.data}` } }
+                : { type: 'image_url', image_url: { url: `data:${f.mime};base64,${f.data}` } },
+            ),
+            { type: 'text', text: o.prompt },
+          ],
+        },
       ],
     }),
   });
@@ -114,6 +132,10 @@ async function askOpenAi(model: string, o: AskOptions) {
 }
 
 async function askOllama(model: string, o: AskOptions) {
+  const files = o.files ?? [];
+  // Lieber abbrechen als eine Antwort ohne das Material liefern, die so aussieht, als hätte sie es gelesen.
+  if (files.some((f) => f.mime === 'application/pdf')) throw new Error('Ollama kann keine PDFs lesen. Wähle Claude oder OpenAI, oder entferne das PDF.');
+  const images = files.map((f) => f.data);
   const res = await netFetch(`${ollamaUrl()}/api/chat`, {
     method: 'POST',
     signal: o.signal,
@@ -125,7 +147,7 @@ async function askOllama(model: string, o: AskOptions) {
       options: { num_ctx: 16384 },
       messages: [
         { role: 'system', content: o.system },
-        { role: 'user', content: o.prompt },
+        { role: 'user', content: o.prompt, ...(images.length ? { images } : {}) },
       ],
     }),
   });
@@ -145,19 +167,4 @@ export async function ask(options: AskOptions): Promise<string> {
   if (!model) throw new Error(`Wähle zuerst ein Modell für ${PROVIDERS[provider]} (Einstellungen → Konnektoren).`);
   if (provider === 'anthropic') return askClaude(model, options);
   return provider === 'openai' ? askOpenAi(model, options) : askOllama(model, options);
-}
-
-/** Erste JSON-Liste aus einer Antwort lesen – Modelle packen sie gern in einen Codeblock. */
-export function parseList(answer: string): unknown[] {
-  const start = answer.indexOf('[');
-  const end = answer.lastIndexOf(']');
-  if (start >= 0 && end > start) {
-    try {
-      const list = JSON.parse(answer.slice(start, end + 1)) as unknown;
-      if (Array.isArray(list)) return list;
-    } catch {
-      /* unten gemeldet */
-    }
-  }
-  throw new Error('Die Antwort ließ sich nicht lesen. Versuch es noch einmal oder wähle ein anderes Modell.');
 }

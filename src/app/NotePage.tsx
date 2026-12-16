@@ -236,8 +236,9 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   /** Klick in den leeren Bereich unter dem Text setzt den Cursor ans Ende der letzten Zeile. */
   function focusEndBelowEditor(e: React.MouseEvent) {
     if (!editor || learning || e.button !== 0) return;
-    // Randnotizen und ihre Menüs (Portal, aber im React-Baum unter <main>) behandeln Klicks selbst.
-    if ((e.target as Element).closest?.('.c-side-note, .b-pop, .note-relations, .note-crumbs')) return;
+    // Randnotizen, Menüs und die Text-Toolbar (Portale, aber im React-Baum unter <main>) behandeln Klicks selbst –
+    // die Toolbar schwebt oft über der ersten Zeile und würde sonst eine Leerzeile darüber anlegen.
+    if ((e.target as Element).closest?.('.c-side-note, .b-pop, .note-relations, .note-crumbs, .c-editor-toolbar')) return;
     const dom = editor.view.dom as HTMLElement;
     if (insertLineAtTop(e, dom)) return;
     if (dom.contains(e.target as Node) || e.clientY <= dom.getBoundingClientRect().bottom) return;

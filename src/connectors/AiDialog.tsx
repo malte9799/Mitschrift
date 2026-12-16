@@ -5,48 +5,31 @@ import { getActiveNote } from '@/app/activeNote';
 import { allCards, cardsOf } from '@/learn/cards';
 import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
 import type { PMNode } from '@/export/model';
-import { PROVIDERS, ask, parseList } from './ai';
+import { createNote } from '@/app/actions';
+import { NAVIGATE_EVENT, noteHref } from '@/app/noteLinks';
+import { PROVIDERS, ask } from './ai';
+import { answerAll } from './answer';
+import { KINDS, generatePrompt, parseGenerated, type Kind } from './generate';
+import { noteMaterial } from './material';
 import { useConnectorConfig } from './config';
 import { sendToAnki } from './anki';
 import { myOpenItems } from './github';
-import { appendNodes, markdownNodes, noteMarkdown } from './notes';
+import { appendNodes, markdownNodes, parseContent } from './notes';
 import { OPEN_AI_EVENT } from './events';
 
-type Kind = 'summary' | 'cards' | 'quiz' | 'question';
+const SYSTEM = 'Du hilfst beim Lernen in einer Notiz-App. Antworte in der Sprache des Materials bzw. des Themas, sachlich und nur mit dem Gefragten. Erfinde nichts.';
 
-const SYSTEM = 'Du hilfst beim Lernen in einer Notiz-App. Antworte in der Sprache der Notiz, sachlich und nur mit dem Gefragten. Erfinde nichts, was nicht zum Inhalt passt.';
-
-const TASKS: Record<Exclude<Kind, 'question'>, string> = {
-  summary: 'Fasse die Notiz in wenigen Stichpunkten als Markdown zusammen.',
-  cards: 'Erstelle 5 bis 10 Karteikarten zum Inhalt. Antworte ausschließlich mit JSON: [{"front":"…","back":"…"}]',
-  quiz: 'Erstelle 3 bis 6 Multiple-Choice-Fragen zum Inhalt. Antworte ausschließlich mit JSON: [{"question":"…","options":["…","…","…"],"correct":0,"why":"…"}] – `correct` ist der Index der richtigen Option.',
-};
-
-const s = (v: unknown) => (typeof v === 'string' ? v : '');
-
-/** Antwort des Modells → Vorschautext und die Blöcke, die eingefügt würden. */
-async function toResult(kind: Kind, answer: string): Promise<{ preview: string; nodes: PMNode[] }> {
-  if (kind === 'cards') {
-    const cards = (parseList(answer) as { front?: unknown; back?: unknown }[]).map((c) => ({ front: s(c?.front), back: s(c?.back) })).filter((c) => c.front && c.back);
-    if (!cards.length) throw new Error('Es sind keine Karten entstanden.');
-    return { preview: cards.map((c) => `• ${c.front}\n   → ${c.back}`).join('\n'), nodes: [{ type: 'flashcards', attrs: { title: '', cards } }] };
-  }
-  if (kind === 'quiz') {
-    const questions = (parseList(answer) as { question?: unknown; options?: unknown; correct?: unknown; why?: unknown }[])
-      .map((q) => ({ question: s(q?.question), options: Array.isArray(q?.options) ? q.options.map(s).filter(Boolean) : [], correct: Number(q?.correct) || 0, why: s(q?.why) }))
-      .filter((q) => q.question && q.options.length > 1 && q.correct >= 0 && q.correct < q.options.length);
-    if (!questions.length) throw new Error('Es sind keine Fragen entstanden.');
-    return {
-      preview: questions.map((q) => `${q.question}\n${q.options.map((o, i) => `  ${i === q.correct ? '✓' : '·'} ${o}`).join('\n')}`).join('\n\n'),
-      nodes: [{ type: 'quiz', attrs: { questions } }],
-    };
-  }
-  return { preview: answer, nodes: await markdownNodes(answer) };
-}
+const SUMMARY = 'Fasse das Material in wenigen Stichpunkten als Markdown zusammen.';
 
 /** Einmal im Layout einbinden (nur in der App): KI-Assistent zur offenen Notiz, Anki und GitHub. */
 export function AiDialogHost() {
+  const [open, setOpen] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
+  const [tab, setTab] = useState<'note' | 'topic'>('note');
+  const [topic, setTopic] = useState('');
+  const [kinds, setKinds] = useState<Kind[]>(['cards', 'quiz']);
+  const [count, setCount] = useState(6);
+  const [useNote, setUseNote] = useState(false);
   const [question, setQuestion] = useState('');
   const [preview, setPreview] = useState('');
   const [nodes, setNodes] = useState<PMNode[] | null>(null);
@@ -66,25 +49,27 @@ export function AiDialogHost() {
   };
   const close = () => {
     reset();
-    setNote(null);
+    setOpen(false);
   };
 
   useEffect(() => {
     const onOpen = () => {
       const active = getActiveNote();
-      if (!active) return;
       reset();
       setQuestion('');
-      setNote(active.note);
+      setUseNote(false);
+      setNote(active?.note ?? null);
+      setTab(active ? 'note' : 'topic');
+      setOpen(true);
     };
     window.addEventListener(OPEN_AI_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_AI_EVENT, onOpen);
   }, []);
 
-  useFocusTrap(ref, !!note, () => ref.current?.querySelector('button') ?? null);
+  useFocusTrap(ref, open, () => ref.current?.querySelector('button') ?? null);
 
   useEffect(() => {
-    if (!note) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isTopDialog(ref.current)) {
         e.stopPropagation();
@@ -93,7 +78,7 @@ export function AiDialogHost() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [note]);
+  }, [open]);
 
   /** Führt eine Aktion aus; ein Abbruch oder eine neuere Aktion verwirft ihr Ergebnis. */
   async function run(work: (signal: AbortSignal) => Promise<void>) {
@@ -110,31 +95,69 @@ export function AiDialogHost() {
     }
   }
 
-  const generate = (kind: Kind) =>
+  /** Text und Anhänge der Notiz – bei offener Notiz aus dem Editor, der dem Speicher voraus sein kann. */
+  async function material() {
+    const fresh = (await storage.getNote(note!.id)) ?? note!;
+    const active = getActiveNote();
+    const doc =
+      active?.note.id === note!.id && active.editor && !active.editor.isDestroyed
+        ? (active.editor.getJSON() as PMNode)
+        : ({ type: 'doc', content: parseContent(fresh.content) } as PMNode);
+    return noteMaterial(doc);
+  }
+
+  async function request(signal: AbortSignal, task: string, withNote: boolean, json: boolean) {
+    const m = withNote ? await material() : null;
+    const answer = await ask({
+      system: SYSTEM,
+      prompt: m ? `<material titel=${JSON.stringify(note!.title)}>\n${m.text}\n</material>\n\n${task}` : task,
+      files: m?.files,
+      signal,
+      onText: (t) => !signal.aborted && (json ? setStatus(`Schreibt … ${t.length} Zeichen`) : setPreview(t)),
+    });
+    return { answer, skipped: m?.skipped.length ? `Nicht mitgelesen: ${m.skipped.join(', ')}` : '' };
+  }
+
+  /** Zusammenfassung oder eigene Frage zur Notiz. */
+  const text = (task: string) =>
     run(async (signal) => {
-      const task = kind === 'question' ? question.trim() : TASKS[kind];
-      if (!task) return;
-      const json = kind === 'cards' || kind === 'quiz';
-      const answer = await ask({
-        system: SYSTEM,
-        prompt: `<notiz titel=${JSON.stringify(note!.title)}>\n${noteMarkdown(note!)}\n</notiz>\n\n${task}`,
-        signal,
-        onText: (t) => !signal.aborted && (json ? setStatus(`Schreibt … ${t.length} Zeichen`) : setPreview(t)),
-      });
-      const result = await toResult(kind, answer);
+      const { answer, skipped } = await request(signal, task, true, false);
+      const nodes = await markdownNodes(answer);
       if (signal.aborted) return;
-      setStatus('');
+      setStatus(skipped);
+      setNodes(nodes);
+    });
+
+  /** Lern-Blöcke – aus der Notiz oder zu einem Thema. */
+  const generate = (chosen: Kind[], about: string, withNote: boolean) =>
+    run(async (signal) => {
+      const { answer, skipped } = await request(signal, generatePrompt(chosen, count, about), withNote, true);
+      const result = parseGenerated(answer, chosen);
+      if (signal.aborted) return;
+      setStatus(skipped);
       setPreview(result.preview);
       setNodes(result.nodes);
     });
 
   async function insert() {
-    // Frisch laden: Die Notiz kann sich seit dem Öffnen geändert haben.
-    const fresh = await storage.getNote(note!.id);
-    if (!fresh || !nodes) return;
-    await appendNodes(fresh, nodes);
+    if (!nodes) return;
+    if (note) {
+      // Frisch laden: Die Notiz kann sich seit dem Öffnen geändert haben.
+      const fresh = await storage.getNote(note.id);
+      if (!fresh) return;
+      await appendNodes(fresh, nodes);
+    } else {
+      const created = await createNote({ title: topic.trim() || 'Lernstoff', content: JSON.stringify({ type: 'doc', content: nodes }) });
+      window.dispatchEvent(new CustomEvent(NAVIGATE_EVENT, { detail: noteHref(created.id) }));
+    }
     close();
   }
+
+  const answerOpen = () => {
+    const editor = getActiveNote()?.editor;
+    close();
+    if (editor) void answerAll(editor);
+  };
 
   const anki = (all: boolean) =>
     run(async () => {
@@ -157,39 +180,84 @@ export function AiDialogHost() {
 
   return (
     <AnimatePresence>
-      {note && (
+      {open && (
         <motion.div className="dialog-backdrop" onMouseDown={close} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <motion.div ref={ref} className="dialog ai-dialog" role="dialog" aria-modal="true" aria-label="KI-Assistent" onMouseDown={(e) => e.stopPropagation()} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }}>
             <h2>KI-Assistent</h2>
+            <div className="ai-actions" role="tablist">
+              <button type="button" role="tab" className={`b-btn${tab === 'note' ? ' b-btn-primary' : ''}`} aria-selected={tab === 'note'} disabled={!note || busy} onClick={() => { reset(); setTab('note'); }}>Zur Notiz</button>
+              <button type="button" role="tab" className={`b-btn${tab === 'topic' ? ' b-btn-primary' : ''}`} aria-selected={tab === 'topic'} disabled={busy} onClick={() => { reset(); setTab('topic'); }}>Aus Thema</button>
+            </div>
             <span className="ai-meta">
-              „{note.title || 'Ohne Titel'}“ geht an {PROVIDERS[config.provider]}
+              {tab === 'note' && note ? `„${note.title || 'Ohne Titel'}“ samt Anhängen geht an ` : 'Anfrage geht an '}
+              {PROVIDERS[config.provider]}
               {config.models[config.provider] ? ` · ${config.models[config.provider]}` : ''}
             </span>
-            <div className="ai-actions">
-              <button type="button" className="b-btn" disabled={busy} onClick={() => void generate('summary')}>Zusammenfassen</button>
-              <button type="button" className="b-btn" disabled={busy} onClick={() => void generate('cards')}>Karteikarten</button>
-              <button type="button" className="b-btn" disabled={busy} onClick={() => void generate('quiz')}>Quiz</button>
-            </div>
-            <form
-              className="ai-ask"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void generate('question');
-              }}
-            >
-              <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Eigene Frage zur Notiz …" aria-label="Eigene Frage" />
-              <button type="submit" className="b-btn" disabled={busy || !question.trim()}>Fragen</button>
-            </form>
+            {tab === 'note' ? (
+              <>
+                <div className="ai-actions">
+                  <button type="button" className="b-btn" disabled={busy} onClick={() => void text(SUMMARY)}>Zusammenfassen</button>
+                  {(Object.keys(KINDS) as Kind[]).map((k) => (
+                    <button key={k} type="button" className="b-btn" disabled={busy} onClick={() => void generate([k], '', true)}>{KINDS[k].label}</button>
+                  ))}
+                  <button type="button" className="b-btn" disabled={busy || !getActiveNote()?.editor?.isEditable} onClick={answerOpen}>Offene Fragen beantworten</button>
+                </div>
+                <form
+                  className="ai-ask"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (question.trim()) void text(question.trim());
+                  }}
+                >
+                  <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Eigene Frage zur Notiz …" aria-label="Eigene Frage" />
+                  <button type="submit" className="b-btn" disabled={busy || !question.trim()}>Fragen</button>
+                </form>
+              </>
+            ) : (
+              <form
+                className="ai-topic"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (topic.trim() && kinds.length) void generate(kinds, topic.trim(), useNote && !!note);
+                }}
+              >
+                <div className="ai-ask">
+                  <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Thema, z. B. „OSI-Modell, 11. Klasse“" aria-label="Thema" />
+                  <select value={count} onChange={(e) => setCount(Number(e.target.value))} aria-label="Anzahl je Art">
+                    {[3, 6, 10, 15].map((n) => (
+                      <option key={n} value={n}>{n} je Art</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="ai-actions">
+                  {(Object.keys(KINDS) as Kind[]).map((k) => (
+                    <label key={k} className="ai-kind">
+                      <input type="checkbox" checked={kinds.includes(k)} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} />
+                      {KINDS[k].label}
+                    </label>
+                  ))}
+                </div>
+                {note && (
+                  <label className="ai-kind">
+                    <input type="checkbox" checked={useNote} onChange={(e) => setUseNote(e.target.checked)} />
+                    Material dieser Notiz einbeziehen
+                  </label>
+                )}
+                <button type="submit" className="b-btn" disabled={busy || !topic.trim() || !kinds.length}>Erstellen</button>
+              </form>
+            )}
             {preview && <div className="ai-preview">{preview}</div>}
             {(status || busy) && <span className="ai-meta" role="status">{status || 'Arbeitet …'}</span>}
-            <div className="ai-actions ai-other">
-              <button type="button" className="b-btn" disabled={busy} onClick={() => void anki(false)}>Karten an Anki</button>
-              <button type="button" className="b-btn" disabled={busy} onClick={() => void anki(true)}>Alle Karten an Anki</button>
-              <button type="button" className="b-btn" disabled={busy} onClick={() => void github()}>Meine GitHub-Issues</button>
-            </div>
+            {note && tab === 'note' && (
+              <div className="ai-actions ai-other">
+                <button type="button" className="b-btn" disabled={busy} onClick={() => void anki(false)}>Karten an Anki</button>
+                <button type="button" className="b-btn" disabled={busy} onClick={() => void anki(true)}>Alle Karten an Anki</button>
+                <button type="button" className="b-btn" disabled={busy} onClick={() => void github()}>Meine GitHub-Issues</button>
+              </div>
+            )}
             <div className="dialog-actions">
               <button type="button" className="b-btn" onClick={busy ? reset : close}>{busy ? 'Abbrechen' : 'Schließen'}</button>
-              <button type="button" className="b-btn b-btn-primary" disabled={!nodes || busy} onClick={() => void insert()}>In Notiz einfügen</button>
+              <button type="button" className="b-btn b-btn-primary" disabled={!nodes || busy} onClick={() => void insert()}>{note ? 'In Notiz einfügen' : 'Als neue Notiz'}</button>
             </div>
           </motion.div>
         </motion.div>
