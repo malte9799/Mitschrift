@@ -697,3 +697,28 @@ body.is-dragging-blocks,body.is-dragging-blocks *{cursor:grabbing !important}
 .c-outline-actions button:disabled { opacity: .25; cursor: default; }
 .c-outline-actions svg { width: 13px; height: 13px; }
 .c-outline-empty { font-size: 13px; color: var(--ink-soft); padding: 8px; margin: 0; }
+
+/* Cursor anderer Geräte/Personen (Sync): dünner Strich plus kleines Namensschild darüber. */
+.collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline: 1px solid;
+  pointer-events: none;
+  word-break: normal;
+}
+.collaboration-carets__label {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  padding: 1px 5px;
+  border-radius: 4px 4px 4px 0;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  user-select: none;
+}
+.collaboration-carets__selection {
+  opacity: 0.25;
+}

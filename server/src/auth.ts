@@ -8,12 +8,17 @@ export const PROD_ORIGIN = 'https://notes.maltee.dev';
 /** Seiten, die die API mit Anmeldung aufrufen dürfen (CSRF-Prüfung von Better Auth und CORS nutzen dieselbe Liste). */
 export function trustedOrigins(env: Pick<Env, 'ALLOW_LOCAL_ORIGINS'>): string[] {
   const list = [PROD_ORIGIN, 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
-  if (env.ALLOW_LOCAL_ORIGINS === '1') list.push('http://localhost:*', 'http://127.0.0.1:*');
+  // `*.localhost` (z. B. geraet2.localhost): eigener Ursprung mit eigenem Speicher – so lassen sich lokal zwei Geräte simulieren.
+  if (env.ALLOW_LOCAL_ORIGINS === '1') list.push('http://localhost:*', 'http://127.0.0.1:*', 'http://*.localhost:*');
   return list;
 }
 
 export function originAllowed(origin: string, env: Pick<Env, 'ALLOW_LOCAL_ORIGINS'>): boolean {
-  return trustedOrigins(env).some((o) => (o.endsWith(':*') ? new RegExp(`^${o.slice(0, -2).replace(/[.]/g, '\\.')}:\\d+$`).test(origin) : o === origin));
+  return trustedOrigins(env).some((o) => {
+    if (!o.includes('*')) return o === origin;
+    const pattern = o.replace(/[.]/g, '\\.').replace(':*', ':\\d+').replace('//*\\.', '//[a-z0-9-]+\\.');
+    return new RegExp(`^${pattern}$`).test(origin);
+  });
 }
 
 /** Anbieter, deren Secrets gesetzt sind. */

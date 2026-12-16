@@ -6,6 +6,7 @@ import { noteExtensions, collabNoteExtensions } from './extensions';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import type { NoteCollab } from '@/sync/useNoteCollab';
+import { useSession, type AccountUser } from '@/account';
 import { getPrefs } from '@/app/prefs';
 import { SlashCommand } from './SlashCommand';
 import { NoteLink } from './NoteLink';
@@ -78,13 +79,18 @@ const SERIALIZE_DELAY = 300;
 
 /** Blockbasierter Rich-Text-Editor: Tiptap-Kern + Slash-Menü, Bubble-Toolbar, Drag-Handle. */
 /** Farbe und Name des eigenen Cursors für andere (nur lokal ausgedacht, nicht verschlüsselt gespeichert). */
-function cursorUser(clientId: number) {
+/** Name und Farbe am Cursor für die anderen: Konto-Name (sonst E-Mail vor dem @), Farbe fest je Konto. */
+function cursorUser(clientId: number, user?: AccountUser | null) {
   const colors = ['#5B5BD6', '#E5484D', '#30A46C', '#F76B15', '#0091FF', '#AB4ABA', '#E93D82'];
-  return { name: `Gast ${clientId % 100}`, color: colors[clientId % colors.length] };
+  if (!user) return { name: `Gast ${clientId % 100}`, color: colors[clientId % colors.length] };
+  let h = 0;
+  for (const ch of user.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return { name: user.name?.trim() || user.email.split('@')[0], color: colors[h % colors.length] };
 }
 
 export function NoteEditor({ noteId, content, onChange, learning, onEditorReady, collab }: NoteEditorProps) {
   const { snippets } = useSnippets();
+  const { user } = useSession();
   const snippetsRef = useRef(snippets);
   snippetsRef.current = snippets;
   const lastJson = useRef(content);
@@ -127,7 +133,7 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady,
         ? [
             ...collabNoteExtensions,
             Collaboration.configure({ document: collab.doc, field: 'default' }),
-            CollaborationCaret.configure({ provider: { awareness: collab.awareness }, user: cursorUser(collab.doc.clientID) }),
+            CollaborationCaret.configure({ provider: { awareness: collab.awareness }, user: cursorUser(collab.doc.clientID, user) }),
           ]
         : noteExtensions),
       SideNotes.configure({ initial: parseSideNotes(initial?.sideNotes) }), SlashCommand.configure({}),
@@ -187,6 +193,13 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady,
   useEffect(() => {
     if (editor) editor.storage.noteLink.currentId = noteId ?? null;
   }, [editor, noteId]);
+
+  // Die Sitzung lädt evtl. erst nach dem Editor: Name am Cursor dann nachziehen.
+  const userKey = user ? `${user.id}|${user.name}|${user.email}` : '';
+  useEffect(() => {
+    if (editor && collab && user) editor.commands.updateUser(cursorUser(collab.doc.clientID, user));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, collab, userKey]);
 
   useEffect(() => {
     const editable = !learning && !locked;
