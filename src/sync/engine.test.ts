@@ -159,6 +159,12 @@ describe('Sync-Engine', () => {
     await editText(a, 'n1', 'Drei');
     const rows = () => server.store.list(0, 500).updates;
     await until(() => rows().length >= 4 && drained(a));
+    // Warten, bis nichts mehr nachkommt (Metadaten-Updates laufen leicht verzögert hinterher).
+    let stable = -1;
+    for (let i = 0; i < 50 && stable !== rows().length; i++) {
+      stable = rows().length;
+      await new Promise((r) => setTimeout(r, 30));
+    }
     const docIds = (r: { docId: string }[]) => r.length;
     const before = docIds(rows());
     await a.engine.compact('n:n1');
