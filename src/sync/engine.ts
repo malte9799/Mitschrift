@@ -75,11 +75,31 @@ export function contentToDocJson(content: string): { type: 'doc'; content?: unkn
   if (!content) return null;
   try {
     const doc = JSON.parse(content);
-    if (doc && typeof doc === 'object' && doc.type === 'doc') return doc;
+    if (doc && typeof doc === 'object' && doc.type === 'doc') return dropEmptyText(doc);
   } catch {
     /* unten als Text */
   }
   return { type: 'doc', content: content.split(/\n/).map((l) => (l ? { type: 'paragraph', content: [{ type: 'text', text: l }] } : { type: 'paragraph' })) };
+}
+
+/** Leere Textknoten (`{type:'text', text:''}`) entfernen – ältere Notizen enthalten sie, ProseMirror lehnt sie ab. */
+function dropEmptyText<T>(node: T): T {
+  if (!node || typeof node !== 'object') return node;
+  const n = node as { content?: unknown[] };
+  if (!Array.isArray(n.content)) return node;
+  const content = n.content
+    .filter((c) => !(c && typeof c === 'object' && (c as { type?: string }).type === 'text' && !(c as { text?: string }).text))
+    .map(dropEmptyText);
+  return { ...node, content };
+}
+
+/** JSON in ein Y-Fragment schreiben; eine kaputte Notiz darf das Hochladen der übrigen nie aufhalten. */
+function fillFragment(schema: Schema, json: object, frag: Y.XmlFragment, id: string) {
+  try {
+    prosemirrorJSONToYXmlFragment(schema, json, frag);
+  } catch (err) {
+    console.warn(`[Sync] Inhalt der Notiz ${id} ließ sich nicht übernehmen`, err);
+  }
 }
 
 export class SyncEngine {
@@ -170,6 +190,8 @@ export class SyncEngine {
       d.doc.destroy();
     }
     this.docs.clear();
+    // Offene Verbindung zur lokalen Sync-Datenbank schließen – sonst blockiert ihr Löschen (Sync trennen) für immer.
+    this.o.db.close();
     this.set({ conn: 'off' });
   }
 
@@ -293,7 +315,7 @@ export class SyncEngine {
     const e = await this.loadDoc(noteKey(id));
     const frag = e.doc.getXmlFragment(FIELD);
     const json = contentToDocJson(content);
-    if (!frag.length && json) prosemirrorJSONToYXmlFragment(await this.o.schema(), json, frag);
+    if (!frag.length && json) fillFragment(await this.o.schema(), json, frag, id);
     this.dropIfUnused(noteKey(id));
   }
 
@@ -329,7 +351,7 @@ export class SyncEngine {
       for (const n of batch) {
         const doc = new Y.Doc();
         const json = contentToDocJson(n.content);
-        if (json) prosemirrorJSONToYXmlFragment(schema, json, doc.getXmlFragment(FIELD));
+        if (json) fillFragment(schema, json, doc.getXmlFragment(FIELD), n.id);
         items.push({ docKey: noteKey(n.id), state: Y.encodeStateAsUpdate(doc) });
         doc.destroy();
       }

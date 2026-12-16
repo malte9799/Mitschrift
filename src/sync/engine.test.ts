@@ -36,7 +36,8 @@ let n = 0;
 async function client(server: FakeServer, keys: SpaceKeys, local: Note[] = []) {
   const net = server.client();
   const metaIds: string[] = [];
-  const db = await SyncDb.open(`test-${n++}`);
+  const dbName = `test-${n++}`;
+  const db = await SyncDb.open(dbName);
   const engine = new SyncEngine({
     keys,
     db,
@@ -48,7 +49,7 @@ async function client(server: FakeServer, keys: SpaceKeys, local: Note[] = []) {
   });
   engines.push(engine);
   await engine.start();
-  return { engine, net, metaIds, db };
+  return { engine, net, metaIds, db, dbName };
 }
 
 async function until(cond: () => boolean | Promise<boolean>, ms = 3000) {
@@ -76,6 +77,28 @@ afterEach(() => {
 });
 
 describe('Sync-Engine', () => {
+  it('Sync trennen: nach stop() lässt sich die lokale Sync-Datenbank löschen (blockiert nicht)', async () => {
+    const server = new FakeServer();
+    const a = await client(server, await deriveKeys(generateSecret()), [note('n1', doc('Eins'))]);
+    await until(() => online(a) && drained(a));
+    a.engine.stop();
+    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Löschen blockiert')), 1000));
+    await Promise.race([SyncDb.destroy(a.dbName), timeout]);
+  });
+
+  it('Seeding: leere Textknoten werden bereinigt, eine kaputte Notiz hält die übrigen nicht auf', async () => {
+    const server = new FakeServer();
+    const keys = await deriveKeys(generateSecret());
+    const empty = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '' }, { type: 'text', text: 'Rest' }] }] });
+    const broken = JSON.stringify({ type: 'doc', content: [{ type: 'gibtsnicht' }] });
+    const a = await client(server, keys, [note('leer', empty), note('kaputt', broken), note('gut', doc('Gut'))]);
+    await until(() => online(a) && drained(a));
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.hasNote('gut') && b.engine.hasNote('leer') && b.engine.hasNote('kaputt'));
+    await until(async () => texts(await b.engine.readContent('gut')).join() === 'Gut');
+    await until(async () => texts(await b.engine.readContent('leer')).join() === 'Rest');
+  });
+
   it('Gerät B bekommt Notizen und Inhalt von Gerät A (Seeding + Catch-up)', async () => {
     const server = new FakeServer();
     const keys = await deriveKeys(generateSecret());
