@@ -6,7 +6,9 @@ const page: HandbuchPage = {
   title: 'Verknüpfen & Graph',
   parent: 'main',
   order: 60,
-  section: 'Ordnung halten',
+  section: 'order',
+  art: 'graph',
+  blurb: 'Notiz-Links, Rückverweise und der Graph.',
   doc: () => ({
     type: 'doc',
     content: [

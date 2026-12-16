@@ -1,45 +1,36 @@
-import { Fragment } from 'react';
 import { NavLink } from 'react-router-dom';
-import { childPagesOf, handbuchPages, type HandbuchPage } from './registry';
+import { handbuchPages } from './registry';
 import { handbuchHref } from './blocks';
+import { SECTIONS, type SectionId } from './sections';
+import { Icon } from '@/ui/Icon';
 
-function NavNode({ page }: { page: HandbuchPage }) {
-  const children = childPagesOf(page.key);
-  return (
-    <li>
-      <NavLink to={handbuchHref(page.key)} end className={({ isActive }) => (isActive ? 'active' : '')}>
-        {page.title}
-      </NavLink>
-      {children.length > 0 && (
-        <ul>
-          {children.map((child) => (
-            <NavNode key={child.key} page={child} />
-          ))}
-        </ul>
-      )}
-    </li>
-  );
-}
-
-/** Eigene, feste Navigation für Handbuch-Seiten – ersetzt die normale App-Sidebar unter /handbuch. */
+/** Eigene, feste Navigation für Handbuch-Seiten – nach Abschnitten gegliedert. */
 export function HandbuchNav() {
   const main = handbuchPages.find((p) => p.parent === null);
-  const topLevel = childPagesOf(main?.key ?? '');
   return (
     <nav className="handbuch-nav" aria-label="Handbuch">
       <NavLink to="/handbuch" end className={({ isActive }) => `handbuch-nav-home${isActive ? ' active' : ''}`}>
         {main?.title ?? 'Handbuch'}
       </NavLink>
-      {topLevel.length > 0 && (
-        <ul>
-          {topLevel.map((page, i) => (
-            <Fragment key={page.key}>
-              {page.section && page.section !== topLevel[i - 1]?.section && <li className="handbuch-nav-section">{page.section}</li>}
-              <NavNode page={page} />
-            </Fragment>
-          ))}
-        </ul>
-      )}
+      {(Object.keys(SECTIONS) as SectionId[]).map((id) => (
+        <div key={id} className="handbuch-nav-group" data-tone={SECTIONS[id].tone}>
+          <h2 className="handbuch-nav-section">
+            <Icon name={SECTIONS[id].icon} />
+            {SECTIONS[id].title}
+          </h2>
+          <ul>
+            {handbuchPages
+              .filter((p) => p.section === id)
+              .map((p) => (
+                <li key={p.key}>
+                  <NavLink to={handbuchHref(p.key)} end className={({ isActive }) => (isActive ? 'active' : '')}>
+                    {p.title}
+                  </NavLink>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }

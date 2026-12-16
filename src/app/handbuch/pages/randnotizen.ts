@@ -6,7 +6,9 @@ const page: HandbuchPage = {
   title: 'Randnotizen & Kommentare',
   parent: 'main',
   order: 70,
-  section: 'Ordnung halten',
+  section: 'order',
+  art: 'comments',
+  blurb: 'Anmerkungen neben dem Text.',
   doc: () => ({
     type: 'doc',
     content: [

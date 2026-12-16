@@ -1,0 +1,63 @@
+import type { HandbuchPage } from '@/app/handbuch/registry';
+import { b, code, h2, h3, kbd, note, p, table, ul } from '@/app/handbuch/blocks';
+
+const page: HandbuchPage = {
+  key: 'suchen',
+  title: 'Suchen & Tabs',
+  parent: 'main',
+  order: 52,
+  section: 'order',
+  art: 'search',
+  blurb: 'Finden, filtern und zwei Notizen nebeneinander.',
+  doc: () => ({
+    type: 'doc',
+    content: [
+      p('Irgendwo stand das doch … Mit der Suche findest du es wieder, und mit Tabs legst du zwei Notizen nebeneinander.'),
+
+      h2('Suchen'),
+      table(
+        ['Wo', 'Was es durchsucht'],
+        [[b('Seitenleiste'), ' (', kbd('⌘F'), ')'], 'Titel, Inhalt und Tags – die Liste filtert sich beim Tippen.'],
+        [[b('Suchen & Befehle'), ' (', kbd('⌘K'), ')'], 'Notizen mit Textausschnitt, dazu Blöcke, Befehle, Glossar und Handbuch.'],
+        [b('Übersicht'), 'Titel und Inhalt, kombinierbar mit Tag-Filter und Sortierung.'],
+      ),
+
+      h3('Suchen mit Operatoren'),
+      p('Alle drei Suchfelder verstehen dieselben Kürzel. Mehrere Bedingungen verknüpfst du einfach durch Leerzeichen – es müssen alle passen.'),
+      table(
+        ['Du tippst', 'Du findest'],
+        [[code('"genaue Wortfolge"')], 'Notizen mit genau dieser Folge'],
+        [[code('-wort')], 'Notizen ohne dieses Wort (das Minus geht vor jeder Bedingung)'],
+        [[code('tag:mathe'), ' oder ', code('#mathe')], 'Notizen mit dem Tag'],
+        [[code('titel:'), ' / ', code('text:')], 'nur im Titel bzw. nur im Inhalt'],
+        [[code('hat:aufgabe'), ', ', code('hat:offen')], 'Notizen mit Aufgaben bzw. mit offenen Aufgaben'],
+        [[code('hat:bild'), ', ', code('link'), ', ', code('tabelle'), ', ', code('code'), ', ', code('formel'), ', ', code('anhang')], 'Notizen, die so etwas enthalten'],
+        [[code('ist:favorit'), ', ', code('vorlage'), ', ', code('unterseite'), ', ', code('leer')], 'nach Eigenschaften der Notiz'],
+        [[code('erstellt:2026'), ', ', code('geändert:heute'), ', ', code('geändert:>2026-11-01')], 'nach Datum: heute, gestern, woche, monat, Jahr, Monat oder Tag; mit > < davor'],
+        [[code('status:offen'), ', ', code('punkte:>5'), ', ', code('fällig:<heute')], ['jede Eigenschaft unter ihrem Namen – bei Zahlen und Daten mit Vergleich, ', code('leer'), ' für nicht gesetzt']],
+      ),
+      p('Akzente und Groß-/Kleinschreibung spielen keine Rolle: „Übung“ findest du auch mit „ubung“.'),
+      h3('Gespeicherte Suchen'),
+      p('Taucht in der Seitenleiste neben dem Suchfeld ein ', b('Stern'), ' auf, merkst du dir die aktuelle Suche damit unter einem Namen. Sie steht dann unter „Gespeicherte Suchen“ – ein Klick führt sie aus, das × beim Darüberfahren löscht sie. So wird aus ', code('tag:klausur hat:offen'), ' ein Knopf „Offene Klausur-Aufgaben“.'),
+
+      h2('Tabs und geteilte Ansicht'),
+      p('Wenn du beim Mitschreiben aus einem Skript oder einer anderen Notiz abschreibst, willst du beide gleichzeitig sehen.'),
+      h3('Tabs'),
+      ul(
+        [kbd('⌘'), '-Klick (Windows: ', kbd('Strg'), '-Klick) oder Klick mit dem Mausrad auf eine Notiz in der Seitenleiste öffnet sie in einem neuen Tab. Ab dem zweiten Tab erscheint die Tab-Leiste über der Notiz.'],
+        'Ein normaler Klick auf eine andere Notiz ersetzt den aktiven Tab – wie ein Link im Browser. Wer eine Notiz festhalten will, öffnet die nächste in einem neuen Tab.',
+        ['Das ', b('×'), ' am Tab (oder ein Mausrad-Klick darauf) schließt ihn, das ', b('+'), ' legt eine neue Notiz in einem neuen Tab an. Bleibt nur ein Tab übrig, verschwindet die Leiste.'],
+        'Die offenen Tabs bleiben auch nach einem Neustart erhalten (pro Gerät).',
+      ),
+      h3('Geteilte Ansicht'),
+      ul(
+        ['Das Symbol mit den zwei Hälften oben rechts in der Notiz öffnet eine Auswahl: Wähle die Notiz, die ', b('rechts daneben'), ' erscheinen soll. Schneller geht es mit ', kbd('⌥'), '-Klick auf eine Notiz in der Seitenleiste.'],
+        'Beide Notizen lassen sich ganz normal bearbeiten, jede mit eigenem Bearbeiten-/Lernmodus. Menü und Tastenkürzel gelten für die Notiz, in die du zuletzt geklickt hast.',
+        ['Mit dem ', b('×'), ' oben rechts in der rechten Hälfte (oder dem Symbol links davon) schließt du die Teilung wieder.'],
+      ),
+      note('In der geteilten Ansicht ist die Block-Leiste ausgeblendet, damit beide Hälften genug Platz haben. Blöcke fügst du mit ', b('/'), ' ein.'),
+    ],
+  }),
+};
+
+export default page;

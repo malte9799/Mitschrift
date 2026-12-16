@@ -42,6 +42,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/editor.css';
 import './styles/blocks.css';
+import './styles/handbuch.css';
 import './styles/codeWorkspace.css';
 import './styles/codeThemes.css';
 import './styles/menubar.css';

@@ -14,7 +14,9 @@ const page: HandbuchPage = {
   title: 'Tastenkürzel',
   parent: 'main',
   order: 140,
-  section: 'Daten & Einstellungen',
+  section: 'data',
+  art: 'keys',
+  blurb: 'Alle Abkürzungen auf einen Blick.',
   doc: () => ({
     type: 'doc',
     content: [

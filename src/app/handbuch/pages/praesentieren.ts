@@ -5,8 +5,10 @@ const page: HandbuchPage = {
   key: 'praesentieren',
   title: 'Präsentieren',
   parent: 'main',
-  order: 100,
-  section: 'Werkzeuge',
+  order: 44,
+  section: 'learn',
+  art: 'present',
+  blurb: 'Deine Notiz als Folien im Vollbild.',
   doc: () => ({
     type: 'doc',
     content: [

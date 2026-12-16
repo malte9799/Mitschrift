@@ -1,16 +1,20 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, codeBlock, h2, h3, note, noteLink, ol, p, tip, ul, warning } from '@/app/handbuch/blocks';
+import { figure, b, codeBlock, h2, h3, note, noteLink, ol, p, tip, ul, warning } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'speicher',
   title: 'Speicherort & Datensicherheit',
   parent: 'main',
   order: 120,
-  section: 'Daten & Einstellungen',
+  section: 'data',
+  art: 'storage',
+  blurb: 'Wo deine Notizen liegen und wie sie sicher bleiben.',
   doc: () => ({
     type: 'doc',
     content: [
       p('Mitschrift ist „local-first“: Deine Notizen liegen auf deinem Gerät – nicht auf einem fremden Server. Es gibt kein Konto, kein Passwort und niemanden, der mitliest. Das bedeutet aber auch: Du bist selbst dafür verantwortlich, deine Daten zu sichern. Dieses Kapitel erklärt, wo sie liegen und wie du sie schützt.'),
+
+      figure('places'),
 
       h2('Zwei Speicherorte'),
       p('Unter ', b('Mitschrift → Speicherort'), ' in der Menüleiste wählst du, wo deine Notizen liegen:'),

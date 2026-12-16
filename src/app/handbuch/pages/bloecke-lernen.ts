@@ -4,8 +4,11 @@ import { b, cloze, h2, h3, kbd, note, noteLink, ol, p, tip, ul } from '@/app/han
 const page: HandbuchPage = {
   key: 'bloecke-lernen',
   title: 'Lernblöcke',
-  parent: 'bloecke',
+  parent: 'main',
   order: 32,
+  section: 'blocks',
+  art: 'cards',
+  blurb: 'Lückentext, Karteikarten und Quiz.',
   doc: () => ({
     type: 'doc',
     content: [

@@ -1,12 +1,14 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, cloze, h2, h3, kbd, note, noteLink, ol, p, table, tip, toggle, ul } from '@/app/handbuch/blocks';
+import { b, cloze, figure, h2, h3, kbd, note, noteLink, ol, p, table, tip, toggle, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'lernmodus',
   title: 'Lernmodus',
   parent: 'main',
   order: 40,
-  section: 'Grundlagen',
+  section: 'learn',
+  art: 'learn',
+  blurb: 'Aus Notizen wird Übung – mit Wiederholungsplan.',
   doc: () => ({
     type: 'doc',
     content: [
@@ -40,13 +42,14 @@ const page: HandbuchPage = {
 
       h2('So lernst du mit Mitschrift'),
       p('Ein Vorschlag, wie du aus einer Mitschrift eine Lernnotiz machst:'),
+      figure('cycle'),
       ol(
         [b('Mitschreiben'), ' – im Unterricht einfach tippen, ohne an das Lernen zu denken.'],
         [b('Aufbereiten'), ' – zu Hause die wichtigsten Begriffe als Lücken markieren (', kbd('⇧⌘L'), '), Fragen in Toggle-Listen packen und Fachbegriffe als Karteikarten sammeln.'],
         [b('Abfragen'), ' – in den Lernmodus wechseln und versuchen, alles aus dem Kopf zu beantworten, bevor du nachschaust.'],
         [b('Wiederholen'), ' – nach ein paar Tagen erneut abfragen. Was sitzt, kannst du seltener wiederholen; was nicht sitzt, öfter.'],
       ),
-      tip('Die Vorlage ', b('Klausur-Vorbereitung'), ' bringt eine Sammlung mit, in der du für jedes Thema den Status („Offen“, „Lerne ich gerade“, „Sitzt“) und ein Datum „Wiederholen am“ festhältst – samt Board- und Kalender-Ansicht. Du findest sie über den Pfeil neben ', b('Neue Notiz'), ' (', noteLink('organisieren', 'Notizen organisieren'), ').'),
+      tip('Die Vorlage ', b('Klausur-Vorbereitung'), ' bringt eine Sammlung mit, in der du für jedes Thema den Status („Offen“, „Lerne ich gerade“, „Sitzt“) und ein Datum „Wiederholen am“ festhältst – samt Board- und Kalender-Ansicht. Du findest sie über den Pfeil neben ', b('Neue Notiz'), ' (', noteLink('vorlagen', 'Vorlagen & Schnellerfassung'), ').'),
 
       h3('Lernen mit dem Glossar'),
       p('Auch dein ', noteLink('glossar', 'Glossar'), ' hat eine Abfrage: Mitschrift zeigt dir eine Abkürzung, und du überlegst, wofür sie steht – oder umgekehrt.'),
@@ -55,6 +58,7 @@ const page: HandbuchPage = {
       note('Der Lernmodus in der Notiz speichert keinen Lernstand: Wenn du die Notiz neu öffnest, beginnen Lücken, Karten und Quiz wieder von vorn. Für Karteikarten gibt es dafür die Wiederholung unten.'),
 
       h2('Karten wiederholen'),
+      figure('curve', 'Jede Wiederholung zur rechten Zeit flacht das Vergessen ab (schematisch).'),
       p('Unter ', b('Mehr → Lernen'), ' (', kbd('⌃⌘R'), ') sammelt Mitschrift die Karteikarten ', b('aller'), ' Notizen und sagt dir, welche heute dran sind. Das Verfahren heißt ', b('Spaced Repetition'), ': Eine Karte, die sitzt, kommt erst nach Tagen oder Wochen wieder; eine, die du vergisst, früher. So lernst du mit wenig Zeit am meisten.'),
       ol(
         ['Öffne ', b('Lernen'), '. Oben stehen die fälligen und neuen Karten, deine Serie (Tage in Folge) und eine Vorschau auf die nächsten sieben Tage.'],

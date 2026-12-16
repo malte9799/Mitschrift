@@ -5,8 +5,10 @@ const page: HandbuchPage = {
   key: 'glossar',
   title: 'Glossar',
   parent: 'main',
-  order: 80,
-  section: 'Werkzeuge',
+  order: 42,
+  section: 'learn',
+  art: 'glossary',
+  blurb: 'Abkürzungen und Fachbegriffe an einem Ort.',
   doc: () => ({
     type: 'doc',
     content: [

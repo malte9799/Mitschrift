@@ -7,7 +7,9 @@ const page: HandbuchPage = {
   title: 'Mit Blöcken arbeiten',
   parent: 'main',
   order: 30,
-  section: 'Grundlagen',
+  section: 'start',
+  art: 'blocks',
+  blurb: 'Einfügen, verschieben, markieren und anordnen.',
   doc: () => ({
     type: 'doc',
     content: [

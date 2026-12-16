@@ -5,8 +5,10 @@ const page: HandbuchPage = {
   key: 'kalender',
   title: 'Kalender & Aufgaben',
   parent: 'main',
-  order: 90,
-  section: 'Werkzeuge',
+  order: 75,
+  section: 'order',
+  art: 'calendar',
+  blurb: 'Termine, Klausuren und Aufgaben mit Datum.',
   doc: () => ({
     type: 'doc',
     content: [

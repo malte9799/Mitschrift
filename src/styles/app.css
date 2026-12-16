@@ -608,47 +608,6 @@ button.tag-main{cursor:pointer}
   .lib-grid{gap:18px 12px}
 }
 
-/* ---------- Handbuch ---------- */
-.handbuch-screen{height:calc(100vh - var(--menubar-h));overflow-y:auto;display:flex}
-.handbuch-nav{
-  flex:none;width:220px;padding:24px 12px;border-right:1px solid var(--line);
-  display:flex;flex-direction:column;gap:2px;overflow-y:auto;
-}
-.handbuch-nav a{
-  display:block;padding:6px 10px;border-radius:var(--radius-xs);color:var(--ink-soft);text-decoration:none;
-  font-size:14px;transition:background .15s,color .15s;
-}
-.handbuch-nav a:hover{background:var(--hover);color:var(--ink)}
-.handbuch-nav a.active{background:var(--card);color:var(--ink);box-shadow:var(--shadow-sm),inset 0 0 0 1px var(--line)}
-.handbuch-nav-home{font-weight:600;margin-bottom:6px}
-.handbuch-nav ul{list-style:none;margin:0;padding-left:12px;display:flex;flex-direction:column;gap:2px}
-@media (max-width:860px){.handbuch-nav{display:none}}
-
-.handbuch-main{flex:1;min-width:0}
-.handbuch-bar{
-  position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;
-  height:52px;padding:0 24px;background:color-mix(in srgb,var(--paper) 82%,transparent);
-  backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);
-}
-.handbuch-bar .note-crumbs{flex:1;min-width:0;margin:0}
-.handbuch-page{max-width:var(--page-w);margin:0 auto;padding:16px 24px 30vh}
-@media (max-width:640px){.handbuch-page{padding:16px 16px 30vh}}
-.handbuch-title{margin-bottom:24px}
-.handbuch-nav .handbuch-nav-section{
-  margin:14px 0 2px;padding:0 10px;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-faint);
-}
-.handbuch-nav > ul{padding-left:0}
-.handbuch-pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:56px;padding-top:24px;border-top:1px solid var(--line)}
-.handbuch-pager-link{
-  display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:var(--radius-sm,10px);
-  border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;
-  transition:border-color .15s,background .15s;
-}
-.handbuch-pager-link:hover{background:var(--hover)}
-.handbuch-pager-link small{font-weight:400;font-size:12.5px;color:var(--ink-faint)}
-.handbuch-pager-link.is-next{text-align:right;grid-column:2}
-@media (max-width:640px){.handbuch-pager{grid-template-columns:1fr}.handbuch-pager-link.is-next{grid-column:1}}
-
 /* Navigation: oben mit Text untereinander (.side-nav), beim Scrollen als Icon-Zeile im Kopf (.side-icons). */
 .side-nav{display:flex;flex-direction:column;gap:1px;flex:none}
 .side-ico{

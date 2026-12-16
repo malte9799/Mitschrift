@@ -4,8 +4,11 @@ import { b, code, h2, h3, kbd, note, ol, p, table, tip, ul } from '@/app/handbuc
 const page: HandbuchPage = {
   key: 'bloecke-medien',
   title: 'Bilder, Medien & Dateien',
-  parent: 'bloecke',
+  parent: 'main',
   order: 35,
+  section: 'blocks',
+  art: 'media',
+  blurb: 'Bilder, Whiteboard, Dateien und Links.',
   doc: () => ({
     type: 'doc',
     content: [

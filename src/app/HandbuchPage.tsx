@@ -6,6 +6,8 @@ import { handbuchHref } from './handbuch/blocks';
 import { HandbuchNav } from './handbuch/HandbuchNav';
 import { HandbuchContent } from './handbuch/HandbuchContent';
 import { Icon } from '@/ui/Icon';
+import { Cover } from './handbuch/art';
+import { SECTIONS } from './handbuch/sections';
 
 /**
  * `/handbuch` und `/handbuch/:key`: statische Hilfeseiten – bewusst keine echten Notizen (siehe
@@ -26,6 +28,7 @@ export function HandbuchPage() {
   const crumbs = ancestorsOf(page.key);
   const { prev, next } = neighboursOf(page.key);
   const hrefOf = (key: string, parent: string | null) => (parent === null ? '/handbuch' : handbuchHref(key));
+  const section = page.section ? SECTIONS[page.section] : undefined;
 
   return (
     <div className="handbuch-screen">
@@ -47,8 +50,15 @@ export function HandbuchPage() {
           )}
         </header>
         <main className="handbuch-page">
-          <h1 className="note-title handbuch-title">{page.title}</h1>
-          <HandbuchContent key={page.key} doc={page.doc(pageIds)} />
+          <article className="handbuch-sheet" data-tone={section?.tone ?? 'blue'}>
+            <div className="handbuch-hero">
+              <Cover name={page.art ?? 'start'} />
+            </div>
+            {section && <p className="handbuch-kicker">{section.title}</p>}
+            <h1 className="note-title handbuch-title">{page.title}</h1>
+            {page.blurb && <p className="handbuch-blurb">{page.blurb}</p>}
+            <HandbuchContent key={page.key} doc={page.doc(pageIds)} />
+          </article>
           {(prev || next) && (
             <nav className="handbuch-pager" aria-label="Weiterblättern">
               {prev ? (

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useNavigate } from 'react-router-dom';
 import { noteExtensions } from '@/editor/extensions';
+import { HandbuchCards, HandbuchFigure } from './nodes';
 import { GlossaryHover } from '@/glossary/GlossaryHover';
 
 /** Gesamten Seiteninhalt als gesperrten Bereich (ohne Rahmen): eigene Änderungen sind darin markiert. */
@@ -22,7 +23,7 @@ export function HandbuchContent({ doc }: { doc: object }) {
     {
       editable: true,
       immediatelyRender: true,
-      extensions: noteExtensions,
+      extensions: [...noteExtensions, HandbuchCards, HandbuchFigure],
       content: locked(doc),
     },
     [doc],

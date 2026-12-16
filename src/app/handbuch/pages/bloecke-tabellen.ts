@@ -4,8 +4,11 @@ import { b, code, h2, h3, kbd, note, ol, p, table, tip, ul } from '@/app/handbuc
 const page: HandbuchPage = {
   key: 'bloecke-tabellen',
   title: 'Tabellen & Sammlungen',
-  parent: 'bloecke',
+  parent: 'main',
   order: 34,
+  section: 'blocks',
+  art: 'table',
+  blurb: 'Vom einfachen Raster zur kleinen Datenbank.',
   doc: () => ({
     type: 'doc',
     content: [

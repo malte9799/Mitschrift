@@ -1,19 +1,22 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, figure, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'erste-schritte',
   title: 'Erste Schritte',
   parent: 'main',
   order: 10,
-  section: 'Grundlagen',
+  section: 'start',
+  art: 'start',
+  blurb: 'Die Oberfläche, deine erste Notiz und die beiden Modi.',
   doc: () => ({
     type: 'doc',
     content: [
       p('In diesem Kapitel lernst du die Oberfläche von Mitschrift kennen und legst deine erste Notiz an. Danach weißt du, wo was ist – alles Weitere findest du in den folgenden Kapiteln.'),
 
       h2('Die Oberfläche im Überblick'),
-      p('Mitschrift besteht aus drei Bereichen:'),
+      figure('anatomy', 'Die Block-Leiste rechts öffnest du bei Bedarf.'),
+      p('Das Wichtigste sind diese drei Bereiche:'),
       ul(
         [b('Menüleiste'), ' ganz oben – wie in einem Desktop-Programm, mit den Menüs Mitschrift, Ablage, Bearbeiten, Format, Einfügen, Darstellung und Hilfe. Hier findest du jeden Befehl samt Tastenkürzel.'],
         [b('Seitenleiste'), ' links – deine Notizen, die Suche und der Weg zu Graph, Kalender, Glossar, Papierkorb und diesem Handbuch.'],

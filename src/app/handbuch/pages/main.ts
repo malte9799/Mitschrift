@@ -1,6 +1,7 @@
-/** Startseite des Handbuchs: bewusst kurz und einladend – die Tiefe steckt in den Kapiteln. */
+/** Startseite des Handbuchs: kurz und einladend, darunter je Abschnitt die Themenkarten. */
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, code, h2, kbd, p, pageLink, tip } from '@/app/handbuch/blocks';
+import { b, cards, columns, h2, h3, hr, kbd, mark, p, quote, tip } from '@/app/handbuch/blocks';
+import { SECTIONS, type SectionId } from '@/app/handbuch/sections';
 
 const page: HandbuchPage = {
   key: 'main',
@@ -10,24 +11,17 @@ const page: HandbuchPage = {
   doc: () => ({
     type: 'doc',
     content: [
-      p('Schön, dass du hier bist! Mitschrift ist ein ruhiger Ort für deine Notizen – zum Mitschreiben im Unterricht, zum Sortieren von Gedanken und vor allem zum Lernen. Dieses Handbuch erklärt dir Schritt für Schritt, was alles geht. Du musst nichts davon auswendig können: Lies einfach das Kapitel, das du gerade brauchst.'),
-
-      h2('Du kannst nichts kaputt machen'),
-      p('Alles, was du schreibst, wird automatisch gespeichert. Jede Änderung lässt sich mit ', kbd('⌘Z'), ' rückgängig machen, und gelöschte Notizen liegen noch 30 Tage im Papierkorb. Probier also ruhig alles aus.'),
-
-      h2('Wo fange ich an?'),
-      ...pageLink('erste-schritte', 'Erste Schritte', 'Die Oberfläche in fünf Minuten: Seitenleiste, Übersicht, deine erste Notiz und die beiden Modi.'),
-      ...pageLink('schreiben', 'Schreiben & Formatieren', 'Überschriften, Listen, Fett & Co., Links und die Markdown-Abkürzungen, mit denen du schneller tippst.'),
-      ...pageLink('bloecke', 'Mit Blöcken arbeiten', 'Alles, was über reinen Text hinausgeht – von Tabellen über Karteikarten bis zum Whiteboard.'),
-      ...pageLink('lernmodus', 'Lernmodus', 'Aus deinen Notizen wird eine Übung: Lücken ausfüllen, Karten umdrehen, Quiz lösen.'),
-
-      h2('Wenn du tiefer einsteigen willst'),
-      p('In der Navigation links findest du alle Kapitel – vom Organisieren mit Tags und Unterseiten über Glossar, Kalender und Präsentationsmodus bis zu Export, Backup und allen Tastenkürzeln. Unten auf jeder Seite geht es mit ', b('Weiter'), ' zum nächsten Kapitel, falls du das Handbuch lieber von vorne bis hinten liest.'),
-
-      tip(
-        'Die Beispiele im Handbuch sind echt: Karteikarten lassen sich umdrehen, Quiz beantworten und Diagramme bewegen. Du kannst auch direkt im Text herumprobieren – alles, was du änderst, wird markiert. Gespeichert wird nichts: Beim Verlassen der Seite ist wieder der Originaltext da.',
+      p('Schön, dass du hier bist! Mitschrift ist ein ruhiger Ort für ', mark('Notizen'), ', ', mark('Aufgaben', 'Grün'), ' und ', mark('Lernen', 'Lila'), ' – alles an einem Platz.'),
+      columns(
+        [h3('✍️  Einfach schreiben'), p('Klick irgendwo hin und leg los. ', b('/'), ' holt Blöcke, ', kbd('⌘K'), ' findet alles.')],
+        [h3('🛟  Nichts geht kaputt'), p('Alles speichert sich selbst, ', kbd('⌘Z'), ' nimmt jede Änderung zurück, Gelöschtes bleibt 30 Tage.')],
+        [h3('🎓  Daraus lernen'), p('Im Lernmodus wird aus deiner Mitschrift eine Übung.')],
       ),
-      p('Du findest das Handbuch jederzeit wieder in der Seitenleiste unter ', b('Mehr → Handbuch'), ', über die Suche mit ', kbd('⌘K'), ' oder direkt unter ', code('/handbuch'), '.'),
+      hr('dots'),
+      ...(Object.keys(SECTIONS) as SectionId[]).flatMap((id) => [h2(SECTIONS[id].title), cards(id)]),
+      hr('dots'),
+      quote('Du musst nichts auswendig können. Lies das Kapitel, das du gerade brauchst – oder blättere unten auf jeder Seite mit „Weiter“ durch alles.'),
+      tip('Die Beispiele sind echt: Karten lassen sich umdrehen, Diagramme bewegen, Text bearbeiten. Gespeichert wird nichts – beim Verlassen der Seite ist alles wieder wie vorher.'),
     ],
   }),
 };

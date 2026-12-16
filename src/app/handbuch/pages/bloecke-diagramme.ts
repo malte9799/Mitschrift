@@ -4,8 +4,11 @@ import { b, code, codeBlock, ext, h2, h3, kbd, note, ol, p, table, tip, ul } fro
 const page: HandbuchPage = {
   key: 'bloecke-diagramme',
   title: 'Diagramme & Zeitstrahl',
-  parent: 'bloecke',
+  parent: 'main',
   order: 33,
+  section: 'blocks',
+  art: 'diagram',
+  blurb: 'Abläufe, Balken, Zeitstrahl und Plotter.',
   doc: () => ({
     type: 'doc',
     content: [

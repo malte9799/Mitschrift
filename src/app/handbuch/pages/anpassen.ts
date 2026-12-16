@@ -6,7 +6,9 @@ const page: HandbuchPage = {
   title: 'Darstellung anpassen',
   parent: 'main',
   order: 130,
-  section: 'Daten & Einstellungen',
+  section: 'data',
+  art: 'theme',
+  blurb: 'Farbschema, Schrift und Größe.',
   doc: () => ({
     type: 'doc',
     content: [

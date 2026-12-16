@@ -5,6 +5,9 @@
  *   p('Drücke ', kbd('⌘K'), ' und tippe ', b('Kalender'), '.')
  */
 import { formatShortcut } from '@/ui/shortcut';
+import { HIGHLIGHTS, MORE_HIGHLIGHTS } from '@/editor/highlight';
+import type { FigureName } from './art';
+import type { SectionId } from './sections';
 
 export type Inline = string | object;
 /** Ein Listenpunkt bzw. eine Tabellenzelle: ein String, ein Knoten oder mehrere davon. */
@@ -22,6 +25,12 @@ export const code = (text: string) => t(text, ['code']);
 /** Tastenkürzel in Mac-Schreibweise – wird auf Windows/Linux automatisch zu „Strg+…“. */
 export const kbd = (text: string) => t(formatShortcut(text), ['kbd']);
 export const cloze = (text: string) => t(text, ['cloze']);
+/** Begriff mit Textmarker – für die wichtigen Wörter einer Seite. */
+export const mark = (text: string, color: 'Gelb' | 'Blau' | 'Grün' | 'Lila' | 'Orange' | 'Türkis' = 'Gelb') => ({
+  type: 'text',
+  text,
+  marks: [{ type: 'bold' }, { type: 'highlight', attrs: { color: [...HIGHLIGHTS, ...MORE_HIGHLIGHTS].find((h) => h.label === color)!.value } }],
+});
 export const math = (latex: string) => ({ type: 'mathInline', attrs: { latex } });
 export const footnote = (text: string) => ({ type: 'footnote', attrs: { text } });
 export const ext = (href: string, text = href) => ({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] });
@@ -69,6 +78,16 @@ export const table = (head: InlineGroup[], ...rows: InlineGroup[][]) => ({
     ...rows.map((r) => ({ type: 'tableRow', content: r.map((c) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: group(c) }] })) })),
   ],
 });
+
+/** Spalten nebeneinander; jedes Argument ist der Inhalt einer Spalte. */
+export const columns = (...cols: object[][]) => ({ type: 'columns', content: cols.map((content) => ({ type: 'column', content })) });
+
+// ---------- Nur im Handbuch ----------
+
+/** Themenkarten aller Kapitel eines Abschnitts. */
+export const cards = (section: SectionId) => ({ type: 'hbCards', attrs: { section } });
+/** Erklärbild (siehe `art.tsx`). */
+export const figure = (name: FigureName, caption = '') => ({ type: 'hbFigure', attrs: { name, caption } });
 
 // ---------- Verweise zwischen Handbuch-Seiten ----------
 
