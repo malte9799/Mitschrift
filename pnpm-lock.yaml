@@ -186,6 +186,9 @@ importers:
       vitest:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@26.6.6)(sass@1.51.0)(terser@5.51.2)
+      workbox-window:
+        specifier: ^7.4.1
+        version: 7.4.1
 
   server:
     dependencies:
