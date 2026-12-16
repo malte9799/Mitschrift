@@ -6,6 +6,7 @@ import { Popover } from '@/blocks/collection/Popover';
 import { EDIT_INLINE_EVENT, openInlineEditor, type EditInlineDetail } from './inlineEdit';
 import { listFootnotes } from './Footnote';
 import { LazyMathEditor } from './math/lazyMathEditor';
+import { mathToBlock } from './math/convert';
 import { formatShortcut } from '@/ui/shortcut';
 
 /** Welches Attribut der Popover bearbeitet. */
@@ -79,6 +80,19 @@ export function InlineAtomEditor({ editor }: { editor: Editor }) {
     <Popover key={pos} anchor={anchor} onClose={() => close()} className={`c-inline-edit${isMath ? ' is-math' : ''}`}>
       <div className="c-inline-edit-head">
         <span>{isMath ? 'Formel (LaTeX)' : `Fußnote ${number}`}</span>
+        {isMath && (
+          <button
+            type="button"
+            className="c-inline-edit-mode"
+            title="Als eigenen Block darstellen"
+            onClick={() => {
+              setPos(null);
+              mathToBlock(editor, pos);
+            }}
+          >
+            Eigener Block
+          </button>
+        )}
         <button type="button" aria-label="Entfernen" title="Entfernen" onClick={() => close(true)}>
           <Icon name="trash" />
         </button>

@@ -23,10 +23,15 @@ import { GlossaryHighlight } from '@/glossary/GlossaryHighlight';
 import { FocusMode } from './FocusMode';
 import { CommentMark } from './sideNotes/CommentMark';
 import { Column, Columns } from './columns/Columns';
+import { AiAnswer } from './AiAnswer';
+import { Caret } from './Caret';
+import { HighlightMark, TextColors } from './highlight';
+import { isTauri } from '@/platform';
 
 /** `collab`: Undo/Redo übernimmt die Collaboration-Erweiterung (Yjs), StarterKit darf keine eigene mitbringen. */
 function buildExtensions(collab: boolean) {
   return [
+  ...(isTauri ? [AiAnswer] : []),
   StarterKit.configure({
     ...(collab ? { undoRedo: false as const } : {}),
     heading: { levels: [1, 2, 3] },
@@ -46,6 +51,9 @@ function buildExtensions(collab: boolean) {
   TaskDueItem.configure({ nested: true }),
   TextStyle,
   Color,
+  HighlightMark,
+  TextColors,
+  Caret,
   TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
   TextVariantExtension,
   StoredImage,

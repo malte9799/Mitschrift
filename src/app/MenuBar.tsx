@@ -34,6 +34,7 @@ import { syncNativeMenu, type NativeEntry, type NativeMenu } from '@/platform/na
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
 import { SettingsDialog } from './SettingsDialog';
+import { openAiDialog } from '@/connectors/events';
 import { pasteInto } from '@/ui/clipboard';
 import { ContextMenuHost } from '@/ui/contextMenu';
 import { checkForUpdates } from './appUpdate';
@@ -401,6 +402,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
         { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
+        ...(isTauri ? [{ label: 'KI-Assistent & Konnektoren …', shortcut: '⌥⌘A', bind: true, action: openAiDialog }, { label: 'Frage an der Schreibmarke beantworten', shortcut: '⌥⌘↩', disabled: !ed, action: () => ed && void import('@/connectors/answer').then((m) => m.answerAtCursor(ed)) }] : []),
         { label: 'Notiz löschen …', disabled: !note, action: () => active?.remove() },
       ],
     },

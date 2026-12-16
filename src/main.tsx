@@ -41,6 +41,7 @@ import './styles/codeThemes.css';
 import './styles/menubar.css';
 import './styles/tools.css';
 import './styles/images.css';
+import './styles/connectors.css';
 
 // Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
 initBeta();

@@ -12,6 +12,8 @@ import { getBlockSelection, setBlockSelection } from './BlockSelection';
 import { deleteUnits, outermost } from './blockUnits';
 import { convertToGallery, mergeGalleries } from './convertToGallery';
 import { DividerOptions } from './DividerOptions';
+import { openInlineEditor } from './inlineEdit';
+import { mathToBlock } from './math/convert';
 
 /**
  * Einheitliche Optionsleiste für Blöcke: mittig unter dem markierten Block bzw. dem Block,
@@ -27,7 +29,7 @@ interface Reg {
   getPos: () => number | undefined;
 }
 
-type BuiltIn = 'table' | 'divider' | 'gallerySource';
+type BuiltIn = 'table' | 'divider' | 'gallerySource' | 'mathInline';
 
 /** Blöcke, aus denen sich mehrere zusammen zu einer Galerie umwandeln lassen. */
 const GALLERY_SOURCE_TYPES = new Set(['image', 'svg']);
@@ -245,6 +247,12 @@ function resolve(editor: Editor, store: BarStore): Target | null {
     return { pos: first.pos, reg: first.reg, builtIn: first.builtIn, via: 'selected', group: units.map((u) => u.pos), groupType: type.name };
   }
 
+  // Markierte Formel im Text: eigene Leiste, obwohl sie kein Block ist.
+  if (view.hasFocus() && state.selection instanceof NodeSelection && state.selection.node.type.name === 'mathInline') {
+    const pos = state.selection.from;
+    return { pos, reg: null, builtIn: 'mathInline', via: 'inside', group: [pos], groupType: null };
+  }
+
   const ae = document.activeElement;
   if (ae && ae !== view.dom && view.dom.contains(ae)) {
     const hit = pick((c) => !!view.nodeDOM(c.pos)?.contains(ae), 'inside');
@@ -460,7 +468,9 @@ export function BlockBar({ editor }: { editor: Editor }) {
       const r = new DOMRect(first.left, first.top, first.width, last.bottom - first.top);
       const w = bar.offsetWidth;
       const h = bar.offsetHeight;
-      const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+      // Mittig zum Dokument wie bei Blöcken – eine Formel im Text gibt nur vor, ob die Leiste sichtbar ist.
+      const across = t.builtIn === 'mathInline' ? editor.view.dom.getBoundingClientRect() : r;
+      const left = Math.max(8, Math.min(across.left + across.width / 2 - w / 2, window.innerWidth - w - 8));
       bar.style.left = `${Math.round(left)}px`;
       // bar.style.top = `${Math.round(Math.min(r.bottom + 10, window.innerHeight - h - 14))}px`;
       // Block ganz aus dem Bild gescrollt: Leiste ausblenden.
@@ -485,6 +495,11 @@ export function BlockBar({ editor }: { editor: Editor }) {
   function duplicate() {
     const t = targetRef.current;
     if (!t) return;
+    if (t.builtIn === 'mathInline') {
+      const node = editor.state.doc.nodeAt(t.pos);
+      if (node) editor.view.dispatch(editor.state.tr.insert(t.pos + node.nodeSize, node.copy()));
+      return;
+    }
     const tr = editor.state.tr;
     const copies: number[] = [];
     for (const p of t.group) {
@@ -503,6 +518,7 @@ export function BlockBar({ editor }: { editor: Editor }) {
     const t = targetRef.current;
     if (!t) return;
     setBarSticky(editor, null);
+    if (t.builtIn === 'mathInline') return void editor.commands.deleteSelection();
     setBlockSelection(editor, []);
     editor.view.dispatch(deleteUnits(editor.state.tr, t.group));
   }
@@ -534,7 +550,7 @@ export function BlockBar({ editor }: { editor: Editor }) {
         if (!(e.target as Element).closest('input,select,textarea')) e.preventDefault();
         // Menüs aus der Leiste nehmen den Fokus mit – der Block bleibt trotzdem aktiv.
         const t = targetRef.current;
-        if (t && t.via === 'inside') setBarSticky(editor, t.pos);
+        if (t && t.via === 'inside' && t.builtIn !== 'mathInline') setBarSticky(editor, t.pos);
       }}
     >
       {showPanel && (
@@ -547,6 +563,12 @@ export function BlockBar({ editor }: { editor: Editor }) {
         {target && target.group.length > 1 && <span className="c-bar-count">{target.group.length} Blöcke</span>}
         <div ref={setSlot} className="c-block-bar-slot" />
         {target?.builtIn === 'table' && <TableOptions editor={editor} pos={target.pos} inCell={target.via === 'inside'} />}
+        {target?.builtIn === 'mathInline' && (
+          <>
+            <BarButton icon="formula" label="Formel bearbeiten" text="Bearbeiten" onClick={() => openInlineEditor(editor, target.pos)} />
+            <BarButton icon="paragraph" label="Als eigenen Block darstellen" text="Eigener Block" onClick={() => mathToBlock(editor, target.pos)} />
+          </>
+        )}
         {target?.builtIn === 'divider' && <DividerOptions editor={editor} pos={target.pos} />}
         {target?.builtIn === 'gallerySource' && <BarButton icon="gallery" label="Markierte in Galerie umwandeln" onClick={toGallery} />}
         {target?.groupType === 'gallery' && target.group.length > 1 && <BarButton icon="gallery" label="Galerien zusammenführen" onClick={mergeSelectedGalleries} />}

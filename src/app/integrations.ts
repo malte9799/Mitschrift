@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { CalendarSource } from '@/storage';
+import { isTauri } from '@/platform';
 
 /** Integrationsquellen für den Kalender, je mit Anzeigename und ob sie schon nutzbar ist. */
 export interface IntegrationMeta {
@@ -12,6 +13,7 @@ export interface IntegrationMeta {
 }
 
 export const INTEGRATIONS: IntegrationMeta[] = [
+  ...(isTauri ? [{ source: 'ical' as const, label: 'Abos', hint: 'Einrichten unter Einstellungen → Konnektoren.' }] : []),
   { source: 'itslearning', label: 'itslearning', hint: 'Folgt später.', comingSoon: true },
 ];
 
@@ -24,7 +26,7 @@ function loadVisible(): Set<CalendarSource> {
   } catch {
     /* ignorieren */
   }
-  return new Set(['manual', 'itslearning']);
+  return new Set(['manual', 'itslearning', 'ical']);
 }
 
 let visible = loadVisible();
@@ -44,6 +46,11 @@ function persist() {
 
 export function isSourceVisible(source: CalendarSource) {
   return visible.has(source);
+}
+
+/** Blendet eine Quelle ein, z. B. nachdem sie neu eingerichtet wurde. */
+export function showSource(source: CalendarSource) {
+  if (!visible.has(source)) toggleSource(source);
 }
 
 export function toggleSource(source: CalendarSource) {

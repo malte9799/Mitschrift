@@ -96,8 +96,10 @@ class RtfWriter {
       else if (m.type === 'kbd') s += `\\f1\\fs19\\cbpat${C.head}`;
       else if (m.type === 'subscript') s += '\\sub';
       else if (m.type === 'superscript') s += '\\super';
+      else if (m.type === 'highlight') s += `\\cbpat${C.head}`;
       else if (m.type === 'textStyle') {
-        const c = this.color(m.attrs?.color);
+        // RTF kennt keine Verläufe: die erste Farbe.
+        const c = this.color(m.attrs?.color ?? String(m.attrs?.gradient ?? '').match(/#[0-9a-f]{6}/i)?.[0]);
         if (c) s += `\\cf${c}`;
       }
     }
