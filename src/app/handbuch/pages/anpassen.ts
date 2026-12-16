@@ -56,7 +56,7 @@ const page: HandbuchPage = {
       h2('Leisten ein- und ausblenden'),
       table(
         ['Was', 'Wie'],
-        [b('Seitenleiste'), [kbd('⌘B'), ' (wenn kein Text markiert ist) oder das Menü-Symbol oben links']],
+        [b('Seitenleiste'), [kbd('⌘B'), ' (wenn kein Text markiert ist) oder das Seitenleisten-Symbol oben in der Seitenleiste']],
         [b('Block-Leiste'), [kbd('⇧⌘B'), ' (wenn kein Text markiert ist) oder ', b('Blöcke & Format'), ' oben rechts']],
         [b('Vollbild'), [kbd('⌃⌘F'), ' oder ', b('Darstellung → Vollbildmodus')]],
         [b('Glossar-Unterstreichung'), b('Darstellung → Begriffe hervorheben')],

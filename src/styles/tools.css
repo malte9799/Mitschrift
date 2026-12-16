@@ -215,7 +215,7 @@
 .b-glossary-row dd em{color:var(--ink-faint)}
 
 /* ---------- Glossar-Seite ---------- */
-.gl-screen{min-height:calc(100vh - var(--menubar-h))}
+.gl-screen{min-height:100%}
 .gl-page{max-width:860px;margin:0 auto;padding:22px 28px 80px}
 .gl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .gl-search{flex:1;min-width:220px;height:34px}
@@ -356,7 +356,7 @@
 }
 
 /* ---------- Kalender ---------- */
-.cal-screen{min-height:calc(100vh - var(--menubar-h))}
+.cal-screen{min-height:100%}
 .cal-page{max-width:960px;margin:0 auto;padding:22px 28px 80px}
 .cal-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .cal-nav{display:flex;align-items:center;gap:4px}

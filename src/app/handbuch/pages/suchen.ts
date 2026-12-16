@@ -19,7 +19,7 @@ const page: HandbuchPage = {
         ['Wo', 'Was es durchsucht'],
         [[b('Seitenleiste'), ' (', kbd('⌘F'), ')'], 'Titel, Inhalt und Tags – die Liste filtert sich beim Tippen.'],
         [[b('Suchen & Befehle'), ' (', kbd('⌘K'), ')'], 'Notizen mit Textausschnitt, dazu Blöcke, Befehle, Glossar und Handbuch.'],
-        [b('Übersicht'), 'Titel und Inhalt, kombinierbar mit Tag-Filter und Sortierung.'],
+        [b('Alle Dokumente'), 'Titel und Inhalt, kombinierbar mit Tag-Filter und Sortierung.'],
       ),
 
       h3('Suchen mit Operatoren'),
@@ -44,7 +44,7 @@ const page: HandbuchPage = {
       p('Wenn du beim Mitschreiben aus einem Skript oder einer anderen Notiz abschreibst, willst du beide gleichzeitig sehen.'),
       h3('Tabs'),
       ul(
-        [kbd('⌘'), '-Klick (Windows: ', kbd('Strg'), '-Klick) oder Klick mit dem Mausrad auf eine Notiz in der Seitenleiste öffnet sie in einem neuen Tab. Ab dem zweiten Tab erscheint die Tab-Leiste über der Notiz.'],
+        [kbd('⌘'), '-Klick (Windows: ', kbd('Strg'), '-Klick) oder Klick mit dem Mausrad auf eine Notiz in der Seitenleiste öffnet sie in einem neuen Tab. Die offenen Dokumente stehen als Tabs oben über dem Blatt; das Haus davor führt zurück zu Alle Dokumente, Aufgaben, Kalender und den anderen Ansichten.'],
         'Ein normaler Klick auf eine andere Notiz ersetzt den aktiven Tab – wie ein Link im Browser. Wer eine Notiz festhalten will, öffnet die nächste in einem neuen Tab.',
         ['Das ', b('×'), ' am Tab (oder ein Mausrad-Klick darauf) schließt ihn, das ', b('+'), ' legt eine neue Notiz in einem neuen Tab an. Bleibt nur ein Tab übrig, verschwindet die Leiste.'],
         'Die offenen Tabs bleiben auch nach einem Neustart erhalten (pro Gerät).',

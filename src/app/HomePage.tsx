@@ -398,7 +398,7 @@ export function HomePage() {
       <main className="lib">
         <div className="lib-head">
           <div>
-            <h1>Übersicht</h1>
+            <h1>Alle Dokumente</h1>
             <p className="lib-sub">
               {count === notes.length ? plural(notes.length, 'Notiz', 'Notizen') : `${count} von ${plural(notes.length, 'Notiz', 'Notizen')}`}
               {tagList.length > 0 && ` · ${plural(tagList.length, 'Tag', 'Tags')}`}

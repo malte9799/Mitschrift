@@ -20,7 +20,7 @@ const page: HandbuchPage = {
   doc: () => ({
     type: 'doc',
     content: [
-      p('Alle Tastenkürzel auf einen Blick. Die meisten stehen auch in der Menüleiste neben dem jeweiligen Befehl – schau dort nach, wenn du eins vergessen hast.'),
+      p('Alle Tastenkürzel auf einen Blick. Die meisten stehen auch in der Suche (⌘K) neben dem jeweiligen Befehl – schau dort nach, wenn du eins vergessen hast.'),
       note(
         isMac
           ? 'Die Kürzel sind in Mac-Schreibweise angegeben: ⌘ = Befehl, ⌥ = Option, ⌃ = Control, ⇧ = Umschalt.'

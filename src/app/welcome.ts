@@ -54,7 +54,7 @@ export function welcomeNote(): NotePatch {
       callout(
         'tip',
         p('👋 ', b('Spiel ruhig mit dieser Notiz herum'), ' – ändere sie oder lösch sie, sie ist nur dafür da.'),
-        p('Alles Weitere steht im ', t('Handbuch', [{ type: 'link', attrs: { href: '/handbuch' } }]), ' (in der Seitenleiste unter ', b('Mehr → Handbuch'), ').'),
+        p('Alles Weitere steht im ', t('Handbuch', [{ type: 'link', attrs: { href: '/handbuch' } }]), ' (in der Seitenleiste unter ', b('Handbuch'), ').'),
       ),
     ],
   };

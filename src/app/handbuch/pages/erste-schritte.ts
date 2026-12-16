@@ -18,26 +18,28 @@ const page: HandbuchPage = {
       figure('anatomy', 'Die Block-Leiste rechts öffnest du bei Bedarf.'),
       p('Das Wichtigste sind diese drei Bereiche:'),
       ul(
-        [b('Menüleiste'), ' ganz oben – wie in einem Desktop-Programm, mit den Menüs Mitschrift, Ablage, Bearbeiten, Format, Einfügen, Darstellung und Hilfe. Hier findest du jeden Befehl samt Tastenkürzel.'],
-        [b('Seitenleiste'), ' links – deine Notizen, die Suche und der Weg zu Graph, Kalender, Glossar, Papierkorb und diesem Handbuch.'],
-        [b('Arbeitsfläche'), ' in der Mitte – die geöffnete Notiz oder eine der Ansichten (Übersicht, Kalender, Graph …).'],
+        [b('Befehle'), ' – ', kbd('⌘K'), ' findet jeden Befehl samt Tastenkürzel, auch die Einstellungen. In der Mac-App stehen sie zusätzlich in der Menüleiste.'],
+        [b('Seitenleiste'), ' links – neue Dokumente, die wichtigsten Ansichten und deine Notizen.'],
+        [b('Arbeitsfläche'), ' in der Mitte – ein eigenes Blatt mit der geöffneten Notiz oder Ansicht. Darüber liegen die Tabs.'],
       ),
 
       h3('Die Seitenleiste'),
       p('Von oben nach unten findest du in der Seitenleiste:'),
       ul(
-        [b('Mitschrift'), ' – ein Klick auf das Logo bringt dich zur Übersicht. Daneben wechselt der kleine farbige Punkt reihum das Farbschema.'],
-        [b('Suchen'), ' – filtert die Notizliste nach Titel, Inhalt und Tags, während du tippst (', kbd('⌘F'), ').'],
-        [b('Neue Notiz'), ' – legt eine leere Notiz an. Der kleine Pfeil daneben öffnet die Vorlagen.'],
-        [b('Graph-Ansicht'), ' und ', b('Kalender'), ' – zwei eigene Ansichten, mehr dazu in ', noteLink('verknuepfen', 'Verknüpfen & Graph'), ' und ', noteLink('kalender', 'Kalender & Aufgaben'), '.'],
-        [b('Mehr'), ' – Übersicht, Handbuch, Glossar und Papierkorb.'],
+        [b('Mitschrift'), ' – ein Klick auf das Logo zeigt alle Dokumente. Daneben öffnet die Lupe die Suche (', kbd('⌘F'), '), der farbige Punkt wechselt das Farbschema.'],
+        [b('Neues Dokument'), ' – legt eine leere Notiz an. Fährst du mit der Maus darüber, öffnet der Pfeil die Vorlagen.'],
+        [b('Alle Dokumente'), ' – die Startseite mit allen Notizen. Beim Überfahren erscheint der Knopf für den ', noteLink('verknuepfen', 'Graphen'), '.'],
+        [b('Aufgaben'), ' – alle Aufgabenlisten aus deinen Notizen an einem Ort, direkt zum Abhaken.'],
+        [b('Kalender'), ' – mehr dazu in ', noteLink('kalender', 'Kalender & Aufgaben'), '. Beim Überfahren erscheint der Knopf für die heutige Notiz.'],
+        [b('Lernen'), ', ', b('Glossar'), ' und ', b('Handbuch'), ' – deine fälligen Karteikarten, deine Begriffe und diese Anleitung.'],
+        [b('Symbole unten'), ' – Dateien und Papierkorb.'],
         [b('Favoriten'), ' – Notizen, die du mit einem Stern markiert hast, stehen ganz oben.'],
-        [b('Alle Notizen'), ' – deine Notizen als Baum. Unterseiten klappst du mit dem kleinen Pfeil auf und zu. Rechts neben der Überschrift filterst du nach einem Tag.'],
+        [b('Dokumente'), ' – deine Notizen als Baum. Unterseiten klappst du mit dem kleinen Pfeil auf und zu. Rechts neben der Überschrift filterst du nach einem Tag.'],
       ),
-      p('Wenn du in der Seitenleiste nach unten scrollst, schrumpfen die Knöpfe zu einer kompakten Symbolzeile im Kopf – so bleibt mehr Platz für deine Notizen. Mit ', kbd('⌘B'), ' blendest du die ganze Seitenleiste aus und wieder ein (solange kein Text markiert ist – sonst macht ', kbd('⌘B'), ' den Text fett).'),
+      p('Mit ', kbd('⌘B'), ' oder dem Symbol oben rechts in der Seitenleiste blendest du die Seitenleiste aus und wieder ein (', kbd('⌘B'), ' nur, solange kein Text markiert ist – sonst macht es den Text fett).'),
 
-      h3('Die Übersicht'),
-      p('Die Übersicht ist deine Startseite: alle Notizen als Kacheln mit Titel und Textanfang. Oben kannst du sie anpassen:'),
+      h3('Alle Dokumente'),
+      p('„Alle Dokumente“ ist deine Startseite: alle Notizen als Kacheln mit Titel und Textanfang. Oben kannst du sie anpassen:'),
       table(
         ['Einstellung', 'Was sie bewirkt'],
         [b('Suche'), 'Durchsucht Titel und Inhalt aller Notizen.'],
@@ -51,7 +53,7 @@ const page: HandbuchPage = {
 
       h2('Deine erste Notiz'),
       ol(
-        ['Klicke in der Seitenleiste auf ', b('Neue Notiz'), ' oder drücke ', kbd('⌥⌘N'), '.'],
+        ['Klicke in der Seitenleiste auf ', b('Neues Dokument'), ' oder drücke ', kbd('⌥⌘N'), '.'],
         ['Tippe einen Titel, zum Beispiel „Biologie – Zellaufbau“.'],
         ['Drücke ', kbd('↵'), ' – der Cursor springt in den Text darunter.'],
         ['Schreib einfach los. Tippe ', b('/'), ' in einer leeren Zeile, um einen Block wie eine Liste, Tabelle oder Karteikarten einzufügen.'],
@@ -62,7 +64,7 @@ const page: HandbuchPage = {
       h3('Die Kopfleiste einer Notiz'),
       p('Über jeder geöffneten Notiz liegt eine schmale Leiste:'),
       ul(
-        [b('Menü-Symbol'), ' links – blendet die Seitenleiste ein oder aus.'],
+        [b('Seitenleisten-Symbol'), ' oben in der Seitenleiste (ausgeblendet: links neben den Tabs) – blendet sie ein oder aus.'],
         [b('Speicher-Punkt'), ' – zeigt, ob alles gespeichert ist. Fährst du mit der Maus darüber, steht dort „Gespeichert“, „Speichert …“ oder – falls etwas schiefgeht – „Nicht gespeichert – wird erneut versucht“.'],
         [b('Bearbeiten / Lernen'), ' in der Mitte – schaltet zwischen Schreiben und Üben um (siehe unten).'],
         [b('Zoom-Anzeige'), ' – erscheint nur, wenn du das Dokument vergrößert oder verkleinert hast. Ein Klick setzt auf 100 % zurück.'],

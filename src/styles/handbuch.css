@@ -1,5 +1,5 @@
 /* ---------- Handbuch ---------- */
-.handbuch-screen{height:calc(100vh - var(--menubar-h));overflow-y:auto;display:flex;container-type:inline-size}
+.handbuch-screen{height:100%;overflow-y:auto;display:flex;container-type:inline-size}
 .handbuch-screen [data-tone="blue"]{--tone:var(--tag-blue);--tone-bg:var(--tag-blue-bg)}
 .handbuch-screen [data-tone="purple"]{--tone:var(--tag-purple);--tone-bg:var(--tag-purple-bg)}
 .handbuch-screen [data-tone="amber"]{--tone:var(--tag-amber);--tone-bg:var(--tag-amber-bg)}

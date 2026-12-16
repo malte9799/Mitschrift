@@ -1,0 +1,67 @@
+import { Icon } from '@/ui/Icon';
+import { CTX_SEP, showContextMenu, type CtxEntry } from '@/ui/contextMenu';
+import type { ActiveNote } from './activeNote';
+import { toggleFocus, useFocus } from './focusMode';
+import { setShellView, useShellView } from './shellView';
+
+/** Menüzeilen, die man unter „Anpassen“ ausblenden kann. */
+const optional = [
+  ['/aufgaben', 'Aufgaben'],
+  ['/kalender', 'Kalender'],
+  ['/lernen', 'Lernen'],
+  ['/glossar', 'Glossar'],
+  ['/handbuch', 'Handbuch'],
+] as const;
+
+function Caret({ label, entries }: { label: string; entries: () => CtxEntry[] }) {
+  return (
+    <button type="button" className="icon-btn menu-caret" aria-label={label} title={label} aria-haspopup="menu" onClick={(e) => showContextMenu(e, entries())}>
+      <Icon name="chevron" />
+    </button>
+  );
+}
+
+/** Pfeil neben dem Knopf der linken Seitenleiste. */
+export function SidebarMenu() {
+  const { left, hidden } = useShellView();
+  const focus = useFocus();
+  return (
+    <Caret
+      label="Optionen der Seitenleiste"
+      entries={() => [
+        { label: focus.on ? 'Fokusmodus beenden' : 'Fokusmodus aktivieren', action: toggleFocus },
+        CTX_SEP,
+        { label: 'Zeigen', disabled: true },
+        { label: 'Dokumente', checked: left === 'list', action: () => setShellView({ left: 'list' }) },
+        { label: 'Gliederung', checked: left === 'outline', action: () => setShellView({ left: 'outline' }) },
+        CTX_SEP,
+        {
+          label: 'Anpassen',
+          submenu: optional.map(([path, label]) => ({
+            label,
+            checked: !hidden.includes(path),
+            action: () => setShellView({ hidden: hidden.includes(path) ? hidden.filter((p) => p !== path) : [...hidden, path] }),
+          })),
+        },
+      ]}
+    />
+  );
+}
+
+/** Pfeil neben dem Knopf der rechten Leiste: was sie zeigt. */
+export function PanelMenu({ note }: { note: ActiveNote }) {
+  const { right } = useShellView();
+  const show = (view: 'inspector' | 'comments') => {
+    setShellView({ right: view });
+    if (!note.panelOpen) note.togglePanel();
+  };
+  return (
+    <Caret
+      label="Optionen der rechten Leiste"
+      entries={() => [
+        { label: 'Blöcke & Format', checked: right === 'inspector', action: () => show('inspector') },
+        { label: 'Kommentare', checked: right === 'comments', action: () => show('comments') },
+      ]}
+    />
+  );
+}

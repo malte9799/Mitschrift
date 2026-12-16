@@ -553,10 +553,16 @@ const PATHS = {
       <path d="M17 15.3c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.6c0 .5-.3.9-.8 1.3L18 18h2.6" />
     </>
   ),
+  // Gefülltes Haus mit Schornstein und Tür, im Stil von Apples „house.fill“ (eigene Zeichnung).
   home: (
     <>
-      <path d="M3 10.5 12 3l9 7.5" />
-      <path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
+      <path d="M2.75 11.25 12 3.5l9.25 7.75" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path fill="currentColor" stroke="none" d="M16.5 4h2.6v5.4l-2.6-2.2z" />
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="m12 6.9 7 5.85V19.4a1.6 1.6 0 0 1-1.6 1.6h-2.9v-5.2a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1V21H6.6A1.6 1.6 0 0 1 5 19.4v-6.65z"
+      />
     </>
   ),
   layoutGrid: (

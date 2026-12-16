@@ -5,6 +5,7 @@ import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './app/AppLayout';
 import { HomePage } from './app/HomePage';
 import { NotePage } from './app/NotePage';
+import { TasksPage } from './app/TasksPage';
 import { GraphPage } from './app/GraphPage';
 import { ShowcasePage } from './app/ShowcasePage';
 import { HandbuchPage } from './app/HandbuchPage';
@@ -49,6 +50,7 @@ import './styles/menubar.css';
 import './styles/tools.css';
 import './styles/images.css';
 import './styles/connectors.css';
+import './styles/shell.css';
 
 // Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
 initBeta();
@@ -66,6 +68,7 @@ if (shareId) {
   document.head.appendChild(meta);
 } else void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');
+if (isTauri && /Mac/.test(navigator.platform)) document.documentElement.classList.add('is-mac-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
 if (import.meta.env.PROD && !isTauri) initPwaUpdates();
 // Desktop-App: nach neuen Versionen suchen (Hinweis + Aktualisieren per Klick).
@@ -85,6 +88,7 @@ const router = createBrowserRouter(
             { path: '/', element: <HomePage /> },
             { path: '/n/:id', element: <NotePage /> },
             { path: '/graph', element: <GraphPage /> },
+            { path: '/aufgaben', element: <TasksPage /> },
             { path: '/showcase', element: <ShowcasePage /> },
             { path: '/handbuch', element: <HandbuchPage /> },
             { path: '/handbuch/:key', element: <HandbuchPage /> },

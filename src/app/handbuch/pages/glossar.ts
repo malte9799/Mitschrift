@@ -24,7 +24,7 @@ const page: HandbuchPage = {
       tip('Die Unterstreichung stört dich gerade? ', b('Darstellung → Begriffe hervorheben'), ' schaltet sie aus und wieder ein.'),
 
       h2('Das Glossar öffnen'),
-      p('Seitenleiste → ', b('Mehr → Glossar'), ', ', kbd('⌃⌘B'), ' oder über ', kbd('⌘K'), '. Oben siehst du, wie viele Begriffe du gesammelt hast, darunter die Liste – alphabetisch, mit einer A–Z-Leiste zum Springen. Das Suchfeld durchsucht Begriffe, Langformen und Erklärungen; mit den Tags filterst du zum Beispiel nach Fach.'),
+      p('Seitenleiste → ', b('Glossar'), ', ', kbd('⌃⌘B'), ' oder über ', kbd('⌘K'), '. Oben siehst du, wie viele Begriffe du gesammelt hast, darunter die Liste – alphabetisch, mit einer A–Z-Leiste zum Springen. Das Suchfeld durchsucht Begriffe, Langformen und Erklärungen; mit den Tags filterst du zum Beispiel nach Fach.'),
 
       h2('Begriffe hinzufügen'),
       h3('Direkt aus einer Notiz – der schnellste Weg'),

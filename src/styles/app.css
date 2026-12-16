@@ -141,7 +141,7 @@ svg{flex:none}
 .side-empty{font-size:13px;color:var(--ink-faint);padding:4px 10px}
 
 /* ---------- Notiz ---------- */
-.note-screen{height:calc(100vh - var(--menubar-h));overflow-y:auto;transition:margin-right .35s var(--ease),background-color .35s var(--ease)}
+.note-screen{height:100%;overflow-y:auto;transition:margin-right .35s var(--ease),background-color .35s var(--ease)}
 .note-screen.has-panel{margin-right:var(--panel-w)}
 @media (max-width:1100px){.note-screen.has-panel{margin-right:0}}
 
@@ -213,7 +213,7 @@ svg{flex:none}
 .c-note-link-menu{width:280px}
 
 /* ---------- Graph ---------- */
-.graph-screen{height:calc(100vh - var(--menubar-h));display:flex;flex-direction:column}
+.graph-screen{height:100%;display:flex;flex-direction:column}
 .graph-bar{grid-template-columns:1fr;border-bottom:1px solid var(--line)}
 .graph-title{margin:0 0 0 2px;font-size:15px;font-weight:600;letter-spacing:-.01em}
 .graph-stats{font-size:12.5px;color:var(--ink-faint);white-space:nowrap}
@@ -272,7 +272,7 @@ svg{flex:none}
 @media (max-width:1100px){.note-panel{box-shadow:var(--shadow-lg)}}
 
 /* ---------- Leerer Zustand ---------- */
-.home-empty{min-height:calc(100vh - var(--menubar-h));display:grid;place-items:center;text-align:center;padding:24px;position:relative}
+.home-empty{min-height:100%;display:grid;place-items:center;text-align:center;padding:24px;position:relative}
 .home-menu{position:absolute;top:10px;left:14px}
 .home-empty h1{font-size:28px;letter-spacing:-.02em;margin:18px 0 4px}
 .home-empty p{color:var(--ink-soft);margin:0 0 22px}
@@ -412,7 +412,7 @@ button.tag-main{cursor:pointer}
 .dialog-choices .b-btn{justify-content:center;white-space:normal;height:auto;min-height:36px;padding-block:8px;line-height:1.3}
 
 /* ---------- Startseite / Übersicht ---------- */
-.lib-screen{height:calc(100vh - var(--menubar-h));overflow-y:auto}
+.lib-screen{height:100%;overflow-y:auto}
 .lib-bar{grid-template-columns:1fr}
 .lib{max-width:1280px;margin:0 auto;padding:4px 36px 96px}
 .lib-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:8px 0 22px}
@@ -685,7 +685,7 @@ button.tag-main{cursor:pointer}
 .vault-gate-actions{display:flex;flex-direction:column;gap:8px;align-items:stretch;max-width:280px;margin:0 auto 18px}
 .vault-gate-actions .b-btn{justify-content:center}
 .vault-gate-plain{background:transparent;border-color:transparent}
-.app-main .vault-gate{min-height:calc(100vh - var(--menubar-h));background:none}
+.app-main .vault-gate{min-height:100%;background:none}
 .c-editor-locked{margin:0 0 16px;padding:10px 14px;border-radius:var(--radius-xs);background:var(--amber-bg);color:var(--amber);font-size:13.5px;line-height:1.5}
 .error-detail{margin-top:4px;text-align:left;font-size:12.5px;color:var(--ink-faint)}
 .error-detail summary{cursor:pointer;text-align:center}
@@ -839,22 +839,10 @@ button.tag-main{cursor:pointer}
 .learn-exam-info { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-soft); }
 
 /* Tabs und geteilte Ansicht */
-.note-workspace { height: calc(100vh - var(--menubar-h)); display: flex; flex-direction: column; }
+.note-workspace { height: 100%; display: flex; flex-direction: column; }
 .note-split { flex: 1; min-height: 0; display: flex; }
 .note-workspace .note-screen { height: auto; flex: 1 1 0; min-width: 0; min-height: 0; }
 .note-split .note-screen + .note-screen { border-left: 1px solid var(--line); }
-.tab-bar { display: flex; align-items: stretch; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; scrollbar-width: none; }
-.tab { display: flex; align-items: center; min-width: 0; max-width: 220px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--ink-soft); }
-.tab:hover { background: var(--hover); }
-.tab.is-active { background: var(--paper, var(--card)); border-color: var(--line); color: var(--ink); margin-bottom: -1px; }
-.tab-title { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 4px 7px 12px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-.tab-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab-split { width: 13px; height: 13px; flex: none; color: var(--accent); }
-.tab-close, .tab-add { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; align-self: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink-soft); cursor: pointer; flex: none; }
-.tab-close { margin-right: 4px; opacity: 0; }
-.tab:hover .tab-close, .tab.is-active .tab-close, .tab-close:focus-visible { opacity: 1; }
-.tab-close:hover, .tab-add:hover { background: var(--hover); color: var(--ink); }
-.tab-close svg, .tab-add svg { width: 13px; height: 13px; }
 .split-pop { width: 280px; }
 .split-search { width: calc(100% - 16px); margin: 0 8px 6px; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
 .zoom-badge{white-space:nowrap}
@@ -864,9 +852,8 @@ button.tag-main{cursor:pointer}
 .focus-exit:hover, .focus-exit:focus-visible { opacity: 1; color: var(--ink); }
 .app.is-focus:hover .focus-exit { opacity: .55; }
 .app.is-focus { padding-top: 0; }
-.app.is-focus .side, .app.is-focus .side-backdrop, .app.is-focus .tab-bar, .app.is-focus .note-panel { display: none; }
+.app.is-focus .side, .app.is-focus .side-backdrop, .app.is-focus .note-panel { display: none; }
 .app.is-focus.has-sidebar .app-main { padding-left: 0; }
-.app.is-focus .app-main, .app.is-focus .note-workspace, .app.is-focus .note-screen { height: 100vh; min-height: 100vh; }
 .app.is-focus .note-screen { margin-right: 0; }
 /* Menüleiste und Kopfleiste treten zurück und kommen beim Überfahren wieder. */
 .app.is-focus .mb { opacity: 0; transition: opacity .3s; }
@@ -953,9 +940,6 @@ button.tag-main{cursor:pointer}
   .sheet-done { position: absolute; right: 6px; top: 4px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 }
 @supports (height: 100dvh) {
-  .note-screen { height: calc(100dvh - var(--menubar-h)); }
-  .note-workspace { height: calc(100dvh - var(--menubar-h)); }
-  .app-main { min-height: calc(100dvh - var(--menubar-h)); }
 }
 
 /* Menü-Blatt (Handy) */

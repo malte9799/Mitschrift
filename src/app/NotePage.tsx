@@ -4,6 +4,8 @@ import { Navigate, useNavigate, useOutletContext, useParams } from 'react-router
 import { AnimatePresence, motion } from 'motion/react';
 import { NoteEditor } from '@/editor/NoteEditor';
 import { EditorSidebar } from '@/editor/EditorSidebar';
+import { CommentsPanel } from './CommentsPanel';
+import { useShellView } from './shellView';
 import { useNote } from '@/hooks/useNote';
 import { useNoteCollab } from '@/sync/useNoteCollab';
 import { Icon } from '@/ui/Icon';
@@ -14,9 +16,8 @@ import { NoteProperties } from './NoteProperties';
 import { NoteBreadcrumbs, NoteRelations } from './NoteRelations';
 import type { LayoutContext } from './AppLayout';
 import { setActiveNote } from './activeNote';
-import { TabBar } from './TabBar';
 import { SplitPicker } from './SplitPicker';
-import { pruneTabs, setActivePane, setSplit, useActivePane, useTabs, visitNote } from './tabs';
+import { pruneTabs, setActivePane, setSplit, useActivePane, useTabs } from './tabs';
 import { useNotes } from '@/hooks/useNotes';
 import { useIsMobile } from '@/hooks/useMedia';
 import { Popover } from '@/blocks/collection/Popover';
@@ -41,12 +42,11 @@ export function NotePage() {
   const { id = '' } = useParams<{ id: string }>();
   const { split, tabs } = useTabs();
   const notes = useNotes();
-  useEffect(() => visitNote(id), [id]);
   // Gelöschte Notizen aus Tabs und Teilung nehmen (nur, wenn sie auch im Speicher wirklich fehlen).
   useEffect(() => {
     if (!notes) return;
     const known = new Set(notes.map((n) => n.id));
-    const missing = [...tabs, ...(split ? [split] : [])].filter((t) => !known.has(t));
+    const missing = [...tabs.map((t) => t.slice(3)), ...(split ? [split] : [])].filter((t) => !known.has(t));
     if (!missing.length) return;
     void Promise.all(missing.map((m) => storage.getNote(m))).then((found) => {
       const alive = new Set(known);
@@ -57,7 +57,6 @@ export function NotePage() {
   const showSplit = !!split && split !== id;
   return (
     <div className="note-workspace">
-      <TabBar currentId={id} />
       <div className="note-split">
         <NotePane id={id} split={showSplit} />
         {showSplit && <NotePane key={split} id={split} split secondary />}
@@ -111,6 +110,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
 
   // Nur bewusstes Umschalten merken – nicht das automatische Ausblenden auf schmalen Fenstern.
   const mobile = useIsMobile();
+  const { right: rightView } = useShellView();
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
   const shareBtn = useRef<HTMLButtonElement>(null);
@@ -124,7 +124,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
     if (!shareReq || shareReq.noteId !== id || secondary) return;
     clearShareRequest();
     const visible = (el: HTMLElement | null) => (el && el.getClientRects().length ? el : null);
-    setShareAnchor(visible(shareBtn.current) ?? visible(moreBtn.current));
+    setShareAnchor(visible(shareReq.anchor ?? null) ?? visible(shareBtn.current) ?? visible(moreBtn.current));
   }, [shareReq, id, secondary]);
   // Auf dem Handy ist die Block-Leiste ein Blatt von unten und startet immer zu.
   useEffect(() => {
@@ -184,6 +184,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
       remove: onDelete,
       openHistory: () => setHistoryOpen(true),
       present,
+      pickSplit: (anchor) => setPickAnchor((open) => (open ? null : anchor)),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Funktionen ändern sich nur mit diesen Werten
   }, [note, editor, saved, learning, panelOpen, mine]);
@@ -316,17 +317,17 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
 
         <div className="note-bar-right">
           {docZoom !== 1 && (
-            <button type="button" className="zoom-badge desk-only" onClick={resetZoom} title={`Originalgröße (${formatShortcut('⌘0')})`} aria-label={`Zoom ${Math.round(docZoom * 100)} %, zurücksetzen`}>
+            <button type="button" className="zoom-badge desk-only in-topbar" onClick={resetZoom} title={`Originalgröße (${formatShortcut('⌘0')})`} aria-label={`Zoom ${Math.round(docZoom * 100)} %, zurücksetzen`}>
               {Math.round(docZoom * 100)} %
             </button>
           )}
           {/* Teilen, Exportieren, Transferieren: der Reiter „Teilen“ darin braucht den Beta-Schalter. */}
           {!secondary && (
-            <button ref={shareBtn} type="button" className="share-btn desk-only" onClick={(e) => setShareAnchor(shareAnchor ? null : e.currentTarget)} title={beta ? 'Teilen, exportieren, transferieren' : 'Exportieren, transferieren'} aria-haspopup="dialog">
+            <button ref={shareBtn} type="button" className="share-btn desk-only in-topbar" onClick={(e) => setShareAnchor(shareAnchor ? null : e.currentTarget)} title={beta ? 'Teilen, exportieren, transferieren' : 'Exportieren, transferieren'} aria-haspopup="dialog">
               <Icon name={shared && beta ? 'group' : 'link'} /> {beta ? (shared ? 'Geteilt' : 'Teilen') : 'Exportieren'}
             </button>
           )}
-          <button type="button" className="icon-btn desk-only" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
+          <button type="button" className="icon-btn desk-only in-topbar" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
             <Icon name="present" />
           </button>
           {secondary ? (
@@ -336,7 +337,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           ) : (
             <button
               type="button"
-              className={`icon-btn desk-only${split ? ' active' : ''}`}
+              className={`icon-btn desk-only in-topbar${split ? ' active' : ''}`}
               onClick={(e) => (split ? setSplit(null) : setPickAnchor(pickAnchor ? null : e.currentTarget))}
               aria-label={split ? 'Geteilte Ansicht schließen' : 'Geteilte Ansicht: zweite Notiz rechts öffnen'}
               title={split ? 'Geteilte Ansicht schließen' : 'Zweite Notiz rechts öffnen'}
@@ -347,7 +348,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           {!learning && !secondary && !split && (
             <button
               type="button"
-              className={`icon-btn${panelOpen ? ' active' : ''}`}
+              className={`icon-btn in-topbar${panelOpen ? ' active' : ''}`}
               onClick={togglePanel}
               aria-label={panelOpen ? 'Block-Leiste ausblenden' : mobile ? 'Block einfügen oder Text formatieren' : 'Block-Leiste einblenden'}
               title="Blöcke & Format"
@@ -453,7 +454,11 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
                 </button>
               </div>
             )}
-            <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} onOpenHistory={() => setHistoryOpen(true)} />
+            {rightView === 'comments' && !mobile ? (
+              <CommentsPanel editor={editor} />
+            ) : (
+              <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} onOpenHistory={() => setHistoryOpen(true)} />
+            )}
           </motion.div>
           </>
         )}

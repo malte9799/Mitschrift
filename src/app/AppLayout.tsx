@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
 import { MenuBar } from './MenuBar';
 import { dedupeTags, purgeOldTrash } from './actions';
 import { seedDebugDocs } from '@/debug/debugDocs';
@@ -130,14 +131,17 @@ export function AppLayout() {
   return (
     <div className={`app${sidebarOpen ? ' has-sidebar' : ''}${focus.on ? ` is-focus${focus.dim ? ' is-focus-dim' : ''}` : ''}`}>
       <MenuBar sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} onToggle={toggleSidebar} />
       <div className="app-main">
         {focus.on && (
         <button type="button" className="focus-exit" onClick={() => setFocusOn(false)} title="Fokus-Modus beenden (Esc)">
           Fokus beenden · Esc
         </button>
       )}
-      <Outlet context={{ sidebarOpen, toggleSidebar } satisfies LayoutContext} />
+        <TopBar sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
+        <div className="app-page">
+          <Outlet context={{ sidebarOpen, toggleSidebar } satisfies LayoutContext} />
+        </div>
       </div>
       <TermDialogHost />
       <EventDialogHost />

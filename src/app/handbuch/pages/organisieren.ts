@@ -40,8 +40,8 @@ const page: HandbuchPage = {
       p('Über den Stift neben einem Tag änderst du seinen Namen und seine Farbe; dort kannst du ihn auch ganz löschen (die Notizen selbst bleiben natürlich erhalten).'),
       h3('Nach Tags filtern'),
       ul(
-        [b('Seitenleiste:'), ' Rechts neben „Alle Notizen“ auf ', b('Tags'), ' klicken und einen Tag wählen. Die Liste zeigt dann nur noch passende Notizen; das × hebt den Filter auf. Solange ein Filter aktiv ist, bekommt jede neue Notiz diesen Tag automatisch.'],
-        [b('Übersicht:'), ' Tags anklicken, um zu filtern, oder unter „Gruppieren“ nach Tags gruppieren.'],
+        [b('Seitenleiste:'), ' Rechts neben „Dokumente“ auf ', b('Tags'), ' klicken und einen Tag wählen. Die Liste zeigt dann nur noch passende Notizen; das × hebt den Filter auf. Solange ein Filter aktiv ist, bekommt jede neue Notiz diesen Tag automatisch.'],
+        [b('Alle Dokumente:'), ' Tags anklicken, um zu filtern, oder unter „Gruppieren“ nach Tags gruppieren.'],
         [b('Kalender und Glossar'), ' lassen sich ebenfalls nach Tags filtern.'],
       ),
 
@@ -64,13 +64,13 @@ const page: HandbuchPage = {
       h2('Favoriten'),
       p('Notizen, die du ständig brauchst – den Stundenplan, die aktuelle Projektnotiz –, markierst du als Favorit. Sie stehen dann ganz oben in der Seitenleiste. Favorit wirst du über:'),
       ul(
-        ['den Stern auf einer Kachel in der ', b('Übersicht'), ','],
+        ['den Stern auf einer Kachel in der ', b('Übersicht „Alle Dokumente“'), ','],
         [b('Ablage → Zu Favoriten hinzufügen'), ','],
         ['den Reiter ', b('Info'), ' in der Block-Leiste.'],
       ),
 
       h2('Papierkorb'),
-      p('Gelöschte Notizen verschwinden nicht sofort, sondern wandern in den Papierkorb (Seitenleiste → ', b('Mehr → Papierkorb'), '). Dort bleiben sie 30 Tage. Innerhalb dieser Zeit kannst du sie mit einem Klick wiederherstellen; danach löscht Mitschrift sie endgültig.'),
+      p('Gelöschte Notizen verschwinden nicht sofort, sondern wandern in den Papierkorb (Seitenleiste → ', b('Papierkorb-Symbol unten'), '). Dort bleiben sie 30 Tage. Innerhalb dieser Zeit kannst du sie mit einem Klick wiederherstellen; danach löscht Mitschrift sie endgültig.'),
       ul(
         ['Löschen kannst du eine Notiz über das Papierkorb-Symbol in der Seitenleiste, über ', b('Ablage → Notiz löschen …'), ' oder im Reiter ', b('Info'), ' der Block-Leiste.'],
         'Hat die Notiz Unterseiten, bleiben diese erhalten und rücken eine Ebene nach oben.',

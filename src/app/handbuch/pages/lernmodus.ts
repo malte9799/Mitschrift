@@ -49,7 +49,7 @@ const page: HandbuchPage = {
         [b('Abfragen'), ' – in den Lernmodus wechseln und versuchen, alles aus dem Kopf zu beantworten, bevor du nachschaust.'],
         [b('Wiederholen'), ' – nach ein paar Tagen erneut abfragen. Was sitzt, kannst du seltener wiederholen; was nicht sitzt, öfter.'],
       ),
-      tip('Die Vorlage ', b('Klausur-Vorbereitung'), ' bringt eine Sammlung mit, in der du für jedes Thema den Status („Offen“, „Lerne ich gerade“, „Sitzt“) und ein Datum „Wiederholen am“ festhältst – samt Board- und Kalender-Ansicht. Du findest sie über den Pfeil neben ', b('Neue Notiz'), ' (', noteLink('vorlagen', 'Vorlagen & Schnellerfassung'), ').'),
+      tip('Die Vorlage ', b('Klausur-Vorbereitung'), ' bringt eine Sammlung mit, in der du für jedes Thema den Status („Offen“, „Lerne ich gerade“, „Sitzt“) und ein Datum „Wiederholen am“ festhältst – samt Board- und Kalender-Ansicht. Du findest sie über den Pfeil neben ', b('Neues Dokument'), ' (', noteLink('vorlagen', 'Vorlagen & Schnellerfassung'), ').'),
 
       h3('Lernen mit dem Glossar'),
       p('Auch dein ', noteLink('glossar', 'Glossar'), ' hat eine Abfrage: Mitschrift zeigt dir eine Abkürzung, und du überlegst, wofür sie steht – oder umgekehrt.'),
@@ -59,7 +59,7 @@ const page: HandbuchPage = {
 
       h2('Karten wiederholen'),
       figure('curve', 'Jede Wiederholung zur rechten Zeit flacht das Vergessen ab (schematisch).'),
-      p('Unter ', b('Mehr → Lernen'), ' (', kbd('⌃⌘R'), ') sammelt Mitschrift die Karteikarten ', b('aller'), ' Notizen und sagt dir, welche heute dran sind. Das Verfahren heißt ', b('Spaced Repetition'), ': Eine Karte, die sitzt, kommt erst nach Tagen oder Wochen wieder; eine, die du vergisst, früher. So lernst du mit wenig Zeit am meisten.'),
+      p('Unter ', b('Lernen'), ' in der Seitenleiste (', kbd('⌃⌘R'), ') sammelt Mitschrift die Karteikarten ', b('aller'), ' Notizen und sagt dir, welche heute dran sind. Das Verfahren heißt ', b('Spaced Repetition'), ': Eine Karte, die sitzt, kommt erst nach Tagen oder Wochen wieder; eine, die du vergisst, früher. So lernst du mit wenig Zeit am meisten.'),
       ol(
         ['Öffne ', b('Lernen'), '. Oben stehen die fälligen und neuen Karten, deine Serie (Tage in Folge) und eine Vorschau auf die nächsten sieben Tage.'],
         ['Klicke auf ', b('Karten lernen'), ' – oder bei einem einzelnen Stapel auf ', b('Lernen'), '.'],

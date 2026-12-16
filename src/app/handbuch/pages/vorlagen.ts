@@ -15,7 +15,7 @@ const page: HandbuchPage = {
       p('Weniger Gerüst bauen, mehr schreiben: Hier geht es darum, Gedanken schnell festzuhalten und Wiederkehrendes nur einmal anzulegen.'),
 
       h2('Vorlagen'),
-      p('Vorlagen ersparen dir, für wiederkehrende Notizen jedes Mal dasselbe Gerüst zu bauen. Klicke in der Seitenleiste auf den kleinen Pfeil neben ', b('Neue Notiz'), ' oder wähle ', b('Ablage → Neue Notiz aus Vorlage'), '. Mitgeliefert sind:'),
+      p('Vorlagen ersparen dir, für wiederkehrende Notizen jedes Mal dasselbe Gerüst zu bauen. Klicke in der Seitenleiste mit der Maus über ', b('Neues Dokument'), ' und dann auf den Pfeil, oder wähle ', b('Ablage → Neue Notiz aus Vorlage'), '. Mitgeliefert sind:'),
       table(
         ['Vorlage', 'Inhalt'],
         [b('Unterrichts-Mitschrift'), 'Thema, Kernaussagen, offene Fragen.'],
@@ -30,7 +30,7 @@ const page: HandbuchPage = {
       h2('Tagesnotiz'),
       p('Die Tagesnotiz ist deine Notiz für heute – ein fester Ort für Aufgaben und Gedanken des Tages. Der Titel ist das Datum (', code('2026-12-15'), '), dazu bekommt sie den Tag „Tagesnotiz“ und die Abschnitte „Aufgaben“ und „Notizen“.'),
       ul(
-        [b('Heute'), ' in der Seitenleiste oder ', kbd('⌥⌘T'), ' öffnet sie – beim ersten Mal wird sie angelegt, danach landest du immer in derselben.'],
+        [b('Kalender'), ' in der Seitenleiste überfahren und auf die Sonne klicken – oder ', kbd('⌥⌘T'), ' öffnet sie – beim ersten Mal wird sie angelegt, danach landest du immer in derselben.'],
         ['Im ', noteLink('kalender', 'Kalender'), ' öffnet oder legt „Tagesnotiz“ unter dem gewählten Tag die Notiz zu diesem Datum an – auch für vergangene und kommende Tage.'],
         [code('tag:tagesnotiz hat:offen'), ' sammelt alle liegengebliebenen Aufgaben.'],
       ),

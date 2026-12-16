@@ -75,6 +75,9 @@ interface MenuDef {
   search?: boolean;
 }
 
+/** Die eigene Menüleiste im Web wieder zeigen: `true` setzen und `--menubar-h` in tokens.css auf 28px. */
+const SHOW_MENU_BAR: boolean = false;
+
 interface MenuBarProps {
   sidebarOpen: boolean;
   toggleSidebar: () => void;
@@ -702,8 +705,9 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     </>
   );
 
-  // In der App übernimmt die Menüleiste von macOS (s. oben); hier bleiben nur die Dialoge.
-  if (isTauri) return dialogs;
+  // In der App übernimmt die Menüleiste von macOS (s. oben). Im Web ist die eigene Leiste ausgeblendet
+  // (SHOW_MENU_BAR); Kürzel, ⌘K-Befehle und Dialoge laufen weiter. Auf dem Handy bleibt der schmale Kopf.
+  if (isTauri || (!SHOW_MENU_BAR && !mobile)) return dialogs;
 
   // Handy: statt der scrollenden Leiste ein Knopf mit Menü-Blatt.
   if (mobile)

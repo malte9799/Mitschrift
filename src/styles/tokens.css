@@ -16,7 +16,7 @@
   --sans:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
 
-  --menubar-h:28px;
+  --menubar-h:0px;
   --side-w:272px;
   --panel-w:272px;
   --page-w:720px;

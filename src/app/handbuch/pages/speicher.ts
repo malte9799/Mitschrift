@@ -50,7 +50,7 @@ const page: HandbuchPage = {
       tip('Ein Ordner in iCloud Drive, OneDrive oder Dropbox ist eine einfache Möglichkeit, Notizen automatisch zu sichern und auf mehreren Computern zu nutzen.'),
 
       h2('Dateien verwalten'),
-      p('Unter ', b('Mehr → Dateien'), ' (oder ', b('Ablage → Dateien verwalten …'), ') siehst du alles, was du in Notizen hochgeladen hast: Bilder, PDFs, Anhänge.'),
+      p('Unter ', b('Dateien-Symbol unten in der Seitenleiste'), ' (oder ', b('Ablage → Dateien verwalten …'), ') siehst du alles, was du in Notizen hochgeladen hast: Bilder, PDFs, Anhänge.'),
       ul(
         [b('Speicher'), ' – wie viel Platz die Dateien und der Text der Notizen belegen, bei Browser-Speicher auch, wie viel vom Kontingent des Browsers verbraucht ist. Der bunte Balken zeigt die Aufteilung nach Typ; ein Klick auf einen Typ filtert die Liste.'],
         [b('Verwendung'), ' – zu jeder Datei steht, in welchen Notizen sie vorkommt (mit Link). Dateien aus dem Papierkorb zählen als verwendet.'],

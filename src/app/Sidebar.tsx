@@ -20,6 +20,10 @@ import { ensureDailyNote } from './dailyNote';
 import { planFor } from '@/learn/plan';
 import { useEvents } from './eventStore';
 import { openInNewTab, setSplit } from './tabs';
+import { SidebarMenu } from './ShellMenus';
+import { useShellView } from './shellView';
+import { useActiveNote } from './activeNote';
+import { OutlineTab } from '@/editor/OutlineTab';
 import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
 import { useSearch } from '@/search/useSearch';
 import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
@@ -37,6 +41,8 @@ import { useSharedWithMe } from '@/sync/sharing';
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
+  /** Bewusstes Ein-/Ausblenden (wird gemerkt, anders als das Schließen auf schmalen Fenstern). */
+  onToggle: () => void;
 }
 
 const TAG_FILTER_KEY = 'mitschrift-tag-filter';
@@ -59,10 +65,7 @@ function relativeDate(ts: number): string {
 }
 
 /** Linke Leiste: Suche (⌘F), neue Notiz, Favoriten und alle Notizen. */
-/** ID der gerade offenen Notiz aus dem Pfad (`/n/<id>`). */
-const currentNoteIdOf = (path: string) => /^\/n\/([^/]+)/.exec(path)?.[1] ?? null;
-
-export function Sidebar({ open, onClose }: SidebarProps) {
+export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const notes = useNotes();
   const tags = useTags();
   const [query, setQuery] = useState('');
@@ -81,11 +84,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const activeTag = activeFilter ? tagById.get(activeFilter) : undefined;
   const [tagMenu, setTagMenu] = useState<HTMLElement | null>(null);
   const [manageTags, setManageTags] = useState(false);
-  const [moreMenu, setMoreMenu] = useState<HTMLElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const { left, hidden: hiddenItems } = useShellView();
+  const openEditor = useActiveNote()?.editor;
   const [scrolled, setScrolled] = useState(false);
-  const [compact, setCompact] = useState(false);
-  const navRef = useRef<HTMLDivElement>(null);
-  const topRef = useRef<HTMLDivElement>(null);
 
   function setFilter(next: string | null) {
     setTagFilter(next);
@@ -159,19 +161,15 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const sharedOn = betaEnabled() && !!me && keyState === 'ready';
   const shared = useSharedWithMe(sharedOn);
 
-  const moreItems = [
-    { path: '/', label: 'Übersicht', icon: 'home', active: location.pathname === '/' },
-    { path: '/handbuch', label: 'Handbuch', icon: 'sparkle', active: location.pathname.startsWith('/handbuch') },
-    { path: '/lernen', label: learnDue ? `Lernen · ${learnDue} fällig` : 'Lernen', icon: 'cards', active: location.pathname === '/lernen' },
-    { path: '/glossar', label: 'Glossar', icon: 'book', active: location.pathname === '/glossar' },
-    { path: '/dateien', label: 'Dateien', icon: 'file', active: location.pathname === '/dateien' },
-    { path: '/papierkorb', label: 'Papierkorb', icon: 'trash', active: location.pathname === '/papierkorb' },
+  const links = [
+    { path: '/dateien', label: 'Dateien', icon: 'folder' },
+    { path: '/papierkorb', label: 'Papierkorb', icon: 'trash' },
   ] as const;
-  const moreActive = moreItems.some((m) => m.active && m.path !== '/');
 
   useEffect(() => {
     // ⌘F bzw. Menü „Seitenleiste durchsuchen“: Leiste ist dann schon offen, nach dem Einblenden fokussieren.
     function onFocusSearch() {
+      setSearchOpen(true);
       requestAnimationFrame(() => {
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -302,7 +300,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               // ⌘/Strg-Klick: neuer Tab; ⌥-Klick: rechts daneben (geteilte Ansicht).
               if (e.metaKey || e.ctrlKey) {
                 e.preventDefault();
-                navigate(noteHref(openInNewTab(n.id, currentNoteIdOf(location.pathname))));
+                navigate(openInNewTab(noteHref(n.id), location.pathname));
               } else if (e.altKey) {
                 e.preventDefault();
                 setSplit(n.id);
@@ -312,7 +310,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             onAuxClick={(e) => {
               if (e.button !== 1) return;
               e.preventDefault();
-              navigate(noteHref(openInNewTab(n.id, currentNoteIdOf(location.pathname))));
+              navigate(openInNewTab(noteHref(n.id), location.pathname));
             }}
             title="⌘-Klick: neuer Tab · ⌥-Klick: rechts daneben"
           >
@@ -351,49 +349,26 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     );
   };
 
-  /** Neue Notiz (+ Vorlagen), Graph, Kalender, Mehr – oben mit Text untereinander, beim Scrollen als Icon-Zeile im Kopf. */
-  const navButtons = (iconOnly: boolean) => {
-    const tab = iconOnly === compact ? undefined : -1;
-    const item = (label: string, icon: Parameters<typeof Icon>[0]['name'], active: boolean, onClick: (e: React.MouseEvent<HTMLButtonElement>) => void, extra?: object) => (
-      <button
-        type="button"
-        className={`side-ico${active ? ' active' : ''}`}
-        onClick={onClick}
-        aria-label={iconOnly ? label : undefined}
-        title={iconOnly ? label : undefined}
-        tabIndex={tab}
-        {...extra}
-      >
+  /** Eine Zeile im Menü; `extra` ist ein zweiter Knopf, der beim Überfahren erscheint. */
+  const item = (
+    label: string,
+    icon: Parameters<typeof Icon>[0]['name'],
+    active: boolean,
+    onClick: () => void,
+    extra?: { label: string; icon: Parameters<typeof Icon>[0]['name']; onClick: (el: HTMLElement) => void; expanded?: boolean },
+  ) => (
+    <div className="side-item">
+      <button type="button" className={`side-ico${active ? ' active' : ''}`} onClick={onClick}>
         <Icon name={icon} />
-        {!iconOnly && <span className="side-ico-label">{label}</span>}
+        <span className="side-ico-label">{label}</span>
       </button>
-    );
-    return (
-      <>
-        <span className="side-ico-split">
-          {item('Neue Notiz', 'plus', false, () => void onCreate())}
-          <button
-            type="button"
-            className={`side-ico side-ico-caret${templateMenu ? ' active' : ''}`}
-            aria-label="Neue Notiz aus Vorlage"
-            title="Neue Notiz aus Vorlage"
-            tabIndex={tab}
-            onClick={(e) => setTemplateMenu(templateMenu ? null : e.currentTarget)}
-          >
-            <Icon name="chevron" />
-          </button>
-        </span>
-        {item('Graph-Ansicht', 'graph', location.pathname === '/graph', () => go('/graph'))}
-        {item('Heute', 'sun', false, () => void ensureDailyNote().then((n) => go(`/n/${n.id}`)))}
-        {item('Kalender', 'calendar', location.pathname === '/kalender', () => go('/kalender'))}
-        {sharedOn && shared.items.length > 0 && item(shared.unseen ? `Mit mir geteilt · ${shared.unseen} neu` : 'Mit mir geteilt', 'group', location.pathname.startsWith('/geteilt'), () => go('/geteilt'))}
-        {item('Mehr', 'more', !!moreMenu || moreActive, (e) => setMoreMenu(moreMenu ? null : e.currentTarget), {
-          'aria-haspopup': 'menu',
-          'aria-expanded': !!moreMenu,
-        })}
-      </>
-    );
-  };
+      {extra && (
+        <button type="button" className="side-item-extra" aria-label={extra.label} title={extra.label} aria-expanded={extra.expanded} onClick={(e) => extra.onClick(e.currentTarget)}>
+          <Icon name={extra.icon} />
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -401,68 +376,100 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         {open && <motion.div className="side-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
       </AnimatePresence>
       <aside
-        className={`side${open ? ' is-open' : ''}${scrolled ? ' is-scrolled' : ''}${compact ? ' is-compact' : ''}`}
+        className={`side${open ? ' is-open' : ''}${scrolled ? ' is-scrolled' : ''}`}
         aria-label="Notizen"
         aria-hidden={!open}
         onScroll={(e) => {
-          // Hysterese, damit das Schrumpfen des Kopfs nicht hin- und herspringt.
           const y = e.currentTarget.scrollTop;
-          setScrolled((s) => (s ? y > 4 : y > 24));
-          // Kompakte Icon-Zeile, sobald die Navigation mit Text unter dem Kopf verschwunden ist.
-          const nav = navRef.current;
-          const top = topRef.current;
-          if (nav && top) setCompact(nav.getBoundingClientRect().bottom - 8 < top.getBoundingClientRect().bottom - (compact ? 40 : 0));
+          setScrolled(y > 4);
         }}
       >
-        <div className="side-top" ref={topRef}>
-          <div className="side-head">
-            <button type="button" className="side-brand" onClick={() => go('/')} title="Zur Übersicht">
+        <div className="side-top">
+          <div className="side-head" data-tauri-drag-region>
+            <button type="button" className="side-brand" onClick={() => go('/')} title="Alle Dokumente">
               <span className="side-logo" aria-hidden="true" />
               Mitschrift
             </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={next}
-              aria-label={`Farbschema: ${themeLabel}`}
-              title={`Farbschema: ${themeLabel}`}
-            >
-              <span className={`theme-dot theme-${theme}`} />
-            </button>
-          </div>
-
-          <label className="side-search">
-            <Icon name="search" />
-            <input ref={searchRef} value={query} placeholder="Suchen, z. B. tag:mathe hat:aufgabe" onChange={(e) => setQuery(e.target.value)} />
-            {query.trim() && !saved.some((x) => x.query === query.trim()) ? (
+            <span className="side-head-actions">
               <button
                 type="button"
-                className="side-search-save"
-                title="Suche speichern"
-                aria-label="Suche speichern"
-                onClick={(e) => {
-                  e.preventDefault();
-                  const name = window.prompt('Name der gespeicherten Suche', query.trim());
-                  if (name !== null) addSavedSearch(name, query);
+                className={`icon-btn${searchOpen ? ' active' : ''}`}
+                aria-label="Suchen"
+                title={`Suchen (${formatShortcut('⌘F')})`}
+                onClick={() => {
+                  if (searchOpen) setQuery('');
+                  else requestAnimationFrame(() => searchRef.current?.focus());
+                  setSearchOpen(!searchOpen);
                 }}
               >
-                <Icon name="star" />
+                <Icon name="search" />
               </button>
-            ) : (
-              <kbd className="desk-only">{formatShortcut('⌘F')}</kbd>
-            )}
-          </label>
-
-          <div className="side-icons-wrap" aria-hidden={!compact}>
-            <div className="side-icons" role="toolbar" aria-label="Navigation">
-              {navButtons(true)}
-            </div>
+              <button type="button" className="icon-btn" onClick={next} aria-label={`Farbschema: ${themeLabel}`} title={`Farbschema: ${themeLabel}`}>
+                <span className={`theme-dot theme-${theme}`} />
+              </button>
+              <span className="split-btn">
+                <button type="button" className="icon-btn" onClick={onToggle} aria-label="Seitenleiste ausblenden" title="Seitenleiste ausblenden">
+                  <Icon name="sidebar" />
+                </button>
+                <SidebarMenu />
+              </span>
+            </span>
           </div>
+
+          {(searchOpen || query) && (
+            <label className="side-search">
+              <Icon name="search" />
+              <input
+                ref={searchRef}
+                value={query}
+                placeholder="Suchen, z. B. tag:mathe hat:aufgabe"
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Escape') return;
+                  setQuery('');
+                  setSearchOpen(false);
+                }}
+              />
+              {query.trim() && !saved.some((x) => x.query === query.trim()) && (
+                <button
+                  type="button"
+                  className="side-search-save"
+                  title="Suche speichern"
+                  aria-label="Suche speichern"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const name = window.prompt('Name der gespeicherten Suche', query.trim());
+                    if (name !== null) addSavedSearch(name, query);
+                  }}
+                >
+                  <Icon name="star" />
+                </button>
+              )}
+            </label>
+          )}
         </div>
 
-        <div className="side-nav" ref={navRef} aria-hidden={compact}>
-          {navButtons(false)}
+        <div className="side-menu" role="navigation" aria-label="Bereiche">
+          {item('Neues Dokument', 'plus', false, () => void onCreate(), {
+            label: 'Neues Dokument aus Vorlage',
+            icon: 'chevron',
+            expanded: !!templateMenu,
+            onClick: (el) => setTemplateMenu(templateMenu ? null : el),
+          })}
+          {item('Alle Dokumente', 'file', location.pathname === '/', () => go('/'), { label: 'Graph-Ansicht', icon: 'graph', onClick: () => go('/graph') })}
+          {!hiddenItems.includes('/aufgaben') && item('Aufgaben', 'checkbox', location.pathname === '/aufgaben', () => go('/aufgaben'))}
+          {!hiddenItems.includes('/kalender') &&
+            item('Kalender', 'calendar', location.pathname === '/kalender', () => go('/kalender'), {
+              label: 'Heutige Notiz öffnen',
+              icon: 'sun',
+              onClick: () => void ensureDailyNote().then((n) => go(`/n/${n.id}`)),
+            })}
+          {!hiddenItems.includes('/lernen') && item(learnDue ? `Lernen · ${learnDue} fällig` : 'Lernen', 'cards', location.pathname === '/lernen', () => go('/lernen'))}
+          {!hiddenItems.includes('/glossar') && item('Glossar', 'book', location.pathname === '/glossar', () => go('/glossar'))}
+          {sharedOn && shared.items.length > 0 && item(shared.unseen ? `Mit mir geteilt · ${shared.unseen} neu` : 'Mit mir geteilt', 'group', location.pathname.startsWith('/geteilt'), () => go('/geteilt'))}
+          {!hiddenItems.includes('/handbuch') && item('Handbuch', 'sparkle', location.pathname.startsWith('/handbuch'), () => go('/handbuch'))}
         </div>
+        <div className="side-sep" />
 
         {templateMenu && (
           <Popover anchor={templateMenu} onClose={() => setTemplateMenu(null)} className="side-tpl-pop">
@@ -488,27 +495,6 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 </Fragment>
               ))}
               <p className="b-pop-empty">Eigene Vorlage: Notiz öffnen → Ablage → „Als Vorlage verwenden“.</p>
-            </div>
-          </Popover>
-        )}
-
-        {moreMenu && (
-          <Popover anchor={moreMenu} onClose={() => setMoreMenu(null)} align="end">
-            <div className="b-pop-list">
-              {moreItems.map((m) => (
-                <button
-                  key={m.path}
-                  type="button"
-                  className={`b-pop-item${m.active ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setMoreMenu(null);
-                    go(m.path);
-                  }}
-                >
-                  <Icon name={m.icon} className="b-pop-icon" />
-                  {m.label}
-                </button>
-              ))}
             </div>
           </Popover>
         )}
@@ -566,6 +552,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
         {manageTags && tags && <TagManager tags={tags} onClose={() => setManageTags(false)} />}
 
+        {left === 'outline' && openEditor && location.pathname.startsWith('/n/') && !query ? (
+          <div className="side-outline">
+            <OutlineTab editor={openEditor} />
+          </div>
+        ) : (
         <nav
           className={`side-list${dropTarget === 'root' ? ' is-drop-root' : ''}`}
           onDragOver={(e) => asTree && dragOver(e, null)}
@@ -601,7 +592,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             </>
           )}
           <div className="side-list-head">
-            <h3>{query ? 'Treffer' : 'Alle Notizen'}</h3>
+            <h3>{query ? 'Treffer' : 'Dokumente'}</h3>
             {tags && tags.length > 0 && (
               <span className={`side-tag-filter${activeTag ? ' is-set' : ''}`} data-color={activeTag?.color}>
                 <button
@@ -634,8 +625,16 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           )}
           {notes && filtered.length === 0 && <p className="side-empty">{query ? 'Nichts gefunden.' : activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
         </nav>
+        )}
 
         <div className="side-foot">
+          <div className="side-links">
+            {links.map((l) => (
+              <button key={l.path} type="button" className={location.pathname.startsWith(l.path) ? 'active' : ''} aria-label={l.label} title={l.label} onClick={() => go(l.path)}>
+                <Icon name={l.icon} />
+              </button>
+            ))}
+          </div>
           <InstallButton />
           <VaultSwitcher />
           <ReportButton />

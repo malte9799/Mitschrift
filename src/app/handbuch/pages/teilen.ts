@@ -6,7 +6,7 @@ const page: HandbuchPage = {
   title: 'Teilen & Zusammenarbeiten',
   parent: 'main',
   order: 115,
-  section: 'Daten & Einstellungen',
+  section: 'data',
   doc: () => ({
     type: 'doc',
     content: [
