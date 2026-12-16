@@ -4,9 +4,9 @@ Schlichte Mitschriften-App im Stil von Craft – mit interaktiven, animierten Le
 Entstanden aus dem Artikel-Editor des Schule-Projekts.
 
 ```bash
-npm install
-npm run dev      # Web http://localhost:5190
-npm run build
+pnpm install
+pnpm dev          # Web http://localhost:5190
+pnpm build
 ```
 
 Die Web-App läuft komplett statisch (local-first, IndexedDB im Browser) und wird bei jedem Push
@@ -15,8 +15,8 @@ auf `main` per GitHub-Action automatisch auf **GitHub Pages** deployt: https://n
 ## Desktop-App (Tauri)
 
 ```bash
-npm run app:dev     # App mit Live-Reload
-npm run app:build   # Release-Build in src-tauri/target/release/bundle/
+pnpm app:dev        # App mit Live-Reload
+pnpm app:build      # Release-Build in src-tauri/target/release/bundle/
 ```
 
 Die App speichert wahlweise im App-Speicher oder in einem Ordner (`.md`-Dateien, Mitschrift-Daten

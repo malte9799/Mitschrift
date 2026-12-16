@@ -3,9 +3,8 @@
   "configurations": [
     {
       "name": "mitschrift",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "run",
         "dev"
       ],
       "port": 5190,
@@ -13,11 +12,9 @@
     },
     {
       "name": "mitschrift-preview",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "run",
         "preview",
-        "--",
         "--port",
         "4173",
         "--strictPort"
