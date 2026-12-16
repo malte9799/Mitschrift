@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { describeAgent } from './AccountSettings';
 import { claimPairing, beginApproval, parsePairingLink, pollPairing, startPairing, type Approval, type PairingRequest } from './pairing';
-import { approveOffer, claimJoined, dropOffer, ensureOffer, joinOnce, offerState, parseOfferLink, pollJoined, rejectOffer, type Joined, type Offer, type OfferState } from './unlock';
+import { approveOffer, claimJoined, dropOffer, ensureOffer, joinOnce, offerState, parseOfferLink, pollJoined, rejectOffer, PROTOCOL_FAILED, type Joined, type Offer, type OfferState } from './unlock';
 import { connectUserChannel } from './userChannel';
 
 /** Der sechsstellige Abgleichscode (`123 456`), groß und gut lesbar. */
@@ -266,7 +266,7 @@ export function OfferShow({ onDone }: { onDone: () => void }) {
   const [state, setState] = useState<OfferState | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [phase, setPhase] = useState<'open' | 'approved' | 'rejected'>('open');
+  const [phase, setPhase] = useState<'open' | 'approved' | 'rejected' | 'forged'>('open');
   const [copied, setCopied] = useState(false);
   const [round, setRound] = useState(0);
   const left = useSecondsLeft(offer?.expiresAt);
@@ -275,6 +275,7 @@ export function OfferShow({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     let stop = false;
     let refresh: () => void = () => {};
+    let forgedHandled = false;
     setOffer(null);
     setQr('');
     setState(null);
@@ -295,6 +296,15 @@ export function OfferShow({ onDone }: { onDone: () => void }) {
               setState(st);
               if (st.status === 'claimed') setPhase('approved');
               if (st.status === 'rejected') setPhase('rejected');
+              if (st.forged) {
+                if (!forgedHandled) {
+                  forgedHandled = true;
+                  dropOffer();
+                  void rejectOffer(o).catch(() => undefined);
+                }
+                // Der Nachweis stimmt nicht: jemand hat einen Schlüssel untergeschoben. Angebot beenden, nichts anzeigen.
+                setPhase('forged');
+              }
             },
             () => undefined,
           );
@@ -344,7 +354,7 @@ export function OfferShow({ onDone }: { onDone: () => void }) {
             onClick={() => {
               setBusy(true);
               setError('');
-              approveOffer(offer, joined.deviceKey).then(
+              approveOffer(offer, joined).then(
                 () => (dropOffer(), setPhase('approved'), setBusy(false)),
                 (e) => (setError(e instanceof Error ? e.message : 'Das Bestätigen hat nicht geklappt.'), setBusy(false)),
               );
@@ -377,7 +387,8 @@ export function OfferShow({ onDone }: { onDone: () => void }) {
         </button>
       )}
       {phase === 'rejected' && <span role="alert">Das Angebot wurde abgelehnt.</span>}
-      {(expired || phase === 'rejected') && (
+      {phase === 'forged' && <span role="alert">{PROTOCOL_FAILED}</span>}
+      {(expired || phase === 'rejected' || phase === 'forged') && (
         <>
           {expired && <span role="alert">Der Code ist abgelaufen.</span>}
           <button type="button" className="b-btn b-btn-primary" onClick={() => (dropOffer(), setRound((n) => n + 1))}>

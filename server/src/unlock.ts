@@ -25,6 +25,10 @@ interface Row {
   expires_at: number;
   status: GrantStatus;
   sealed_amk: string | null;
+  approver_commit: string | null;
+  device_nonce: string | null;
+  approver_nonce: string | null;
+  join_mac: string | null;
 }
 
 const GONE = 'Diese Anfrage gibt es nicht (mehr).';
@@ -56,6 +60,10 @@ export interface GrantInfo {
   status: GrantStatus;
   deviceKey: string | null;
   approverKey: string | null;
+  /** Anfrage: Zufallswert des anfragenden Geräts (erst nach der Verpflichtung des beantwortenden). */
+  deviceNonce: string | null;
+  /** Angebot: Nachweis des beigetretenen Geräts (HMAC mit dem Geheimnis aus dem QR-Code). */
+  joinMac: string | null;
   userAgent: string | null;
   place: string | null;
   expiresAt: number;
@@ -67,6 +75,8 @@ const info = (r: Row): GrantInfo => ({
   status: r.status,
   deviceKey: r.device_key,
   approverKey: r.approver_key,
+  deviceNonce: r.device_nonce,
+  joinMac: r.join_mac,
   userAgent: r.user_agent,
   place: r.place,
   expiresAt: r.expires_at,
@@ -105,13 +115,18 @@ export async function listOpenRequests(db: Db, userId: string, now = Date.now())
   return rows.map((r) => ({ ...info(r), approverKey: null, taken: r.approver_key !== null }));
 }
 
-/** Ein entsperrtes Gerät übernimmt die Anfrage (wer zuerst kommt) und nennt seinen Einmal-Schlüssel für den Abgleichscode. */
-export async function respondRequest(db: Db, id: string, userId: string, approverKey: unknown, now = Date.now()): Promise<GrantInfo> {
+/**
+ * Ein entsperrtes Gerät übernimmt die Anfrage (wer zuerst kommt) und legt seine Verpflichtung ab: `commit` = H(Schlüssel A, Schlüssel N, Zufallswert A),
+ * gebildet mit dem Schlüssel des anfragenden Geräts, wie dieses Gerät ihn sieht. Der Zufallswert selbst folgt erst in `revealNonce`.
+ */
+export async function respondRequest(db: Db, id: string, userId: string, approverKey: unknown, commit: unknown, now = Date.now()): Promise<GrantInfo> {
   const key = checkB64(approverKey, 'Schlüssel', 64, 43);
+  const com = checkB64(commit, 'Verpflichtung', 64, 43);
   await loadOwn(db, id, userId);
   const rows = await db.all<Row>(
-    "UPDATE device_grant SET approver_key = ? WHERE id = ? AND user_id = ? AND kind = 'request' AND status = 'pending' AND expires_at > ? AND (approver_key IS NULL OR approver_key = ?) RETURNING *",
+    "UPDATE device_grant SET approver_key = ?, approver_commit = ? WHERE id = ? AND user_id = ? AND kind = 'request' AND status = 'pending' AND expires_at > ? AND (approver_key IS NULL OR approver_key = ?) RETURNING *",
     key,
+    com,
     id,
     userId,
     now,
@@ -121,10 +136,47 @@ export async function respondRequest(db: Db, id: string, userId: string, approve
   return info(rows[0]);
 }
 
-/** Gerät lässt die Anfrage wieder los (Dialog geschlossen), damit ein anderes sie übernehmen kann. */
+/** Gerät lässt die Anfrage wieder los (Dialog geschlossen), damit ein anderes sie übernehmen kann; die Werte der Prüfung beginnen neu. */
 export async function releaseRequest(db: Db, id: string, userId: string, approverKey: unknown): Promise<void> {
   const key = checkB64(approverKey, 'Schlüssel', 64, 43);
-  await db.all("UPDATE device_grant SET approver_key = NULL WHERE id = ? AND user_id = ? AND kind = 'request' AND status = 'pending' AND approver_key = ?", id, userId, key);
+  await db.all(
+    "UPDATE device_grant SET approver_key = NULL, approver_commit = NULL, device_nonce = NULL, approver_nonce = NULL WHERE id = ? AND user_id = ? AND kind = 'request' AND status = 'pending' AND approver_key = ?",
+    id,
+    userId,
+    key,
+  );
+}
+
+/**
+ * Das anfragende Gerät nennt seinen Zufallswert – erst, nachdem eine Verpflichtung vorliegt, und nur einmal je Verpflichtung (mit `pollSecret`).
+ * So muss ein Angreifer in der Mitte seine Werte festlegen, bevor er die der Gegenseite kennt.
+ */
+export async function submitNonce(db: Db, id: string, pollSecret: string, nonce: unknown, now = Date.now()): Promise<void> {
+  const n = checkB64(nonce, 'Zufallswert', 64, 22);
+  const r = await authorize(db, id, pollSecret);
+  const rows = await db.all(
+    "UPDATE device_grant SET device_nonce = ? WHERE id = ? AND kind = 'request' AND status = 'pending' AND expires_at > ? AND approver_commit IS NOT NULL AND device_nonce IS NULL RETURNING id",
+    n,
+    r.id,
+    now,
+  );
+  if (!rows.length) throw new HttpError(409, 'Der Zufallswert wird jetzt nicht erwartet.');
+}
+
+/** Das beantwortende Gerät deckt seinen Zufallswert auf – erst, wenn der des anfragenden Geräts da ist. */
+export async function revealNonce(db: Db, id: string, userId: string, approverKey: unknown, nonce: unknown, now = Date.now()): Promise<void> {
+  const key = checkB64(approverKey, 'Schlüssel', 64, 43);
+  const n = checkB64(nonce, 'Zufallswert', 64, 22);
+  await loadOwn(db, id, userId);
+  const rows = await db.all(
+    "UPDATE device_grant SET approver_nonce = ? WHERE id = ? AND user_id = ? AND kind = 'request' AND status = 'pending' AND expires_at > ? AND approver_key = ? AND device_nonce IS NOT NULL AND approver_nonce IS NULL RETURNING id",
+    n,
+    id,
+    userId,
+    now,
+    key,
+  );
+  if (!rows.length) throw new HttpError(409, 'Der Zufallswert wird jetzt nicht erwartet.');
 }
 
 // ---- Angebot (QR-Code) eines entsperrten Geräts ---------------------------------------------------------------------------
@@ -142,17 +194,20 @@ export async function createOffer(db: Db, userId: string, approverKey: unknown, 
 export async function joinOffer(
   db: Db,
   id: string,
-  dev: { publicKey: unknown; userAgent?: string | null; place?: string | null },
+  dev: { publicKey: unknown; mac: unknown; userAgent?: string | null; place?: string | null },
   now = Date.now(),
 ): Promise<{ pollSecret: string; approverKey: string; expiresAt: number; userId: string }> {
   const key = checkB64(dev.publicKey, 'öffentlicher Schlüssel', 64, 43);
+  // Nachweis HMAC(Geheimnis aus dem QR-Code, Schlüssel): Der Server kann ihn nicht prüfen, das tut das zeigende Gerät.
+  const mac = checkB64(dev.mac, 'Nachweis', 64, 43);
   const r = await load(db, id);
   if (r.kind !== 'offer') throw new HttpError(404, GONE);
   if (r.expires_at <= now) throw new HttpError(410, EXPIRED);
   const pollSecret = randomToken(32);
   const rows = await db.all<Row>(
-    "UPDATE device_grant SET device_key = ?, poll_hash = ?, user_agent = ?, place = ? WHERE id = ? AND kind = 'offer' AND device_key IS NULL AND status = 'pending' AND expires_at > ? RETURNING *",
+    "UPDATE device_grant SET device_key = ?, join_mac = ?, poll_hash = ?, user_agent = ?, place = ? WHERE id = ? AND kind = 'offer' AND device_key IS NULL AND status = 'pending' AND expires_at > ? RETURNING *",
     key,
+    mac,
     await hashToken(pollSecret),
     clip(dev.userAgent, 300),
     clip(dev.place, 100),
@@ -183,7 +238,7 @@ export async function approveGrant(db: Db, id: string, userId: string, body: { d
   if (r.expires_at <= now) throw new HttpError(410, EXPIRED);
   const mine = r.kind === 'request' ? checkB64(body.approverKey, 'Schlüssel', 64, 43) : null;
   const rows = await db.all(
-    "UPDATE device_grant SET status = 'approved', sealed_amk = ? WHERE id = ? AND user_id = ? AND status = 'pending' AND expires_at > ? AND device_key = ? AND (kind = 'offer' OR approver_key = ?) RETURNING id",
+    "UPDATE device_grant SET status = 'approved', sealed_amk = ? WHERE id = ? AND user_id = ? AND status = 'pending' AND expires_at > ? AND device_key = ? AND (kind = 'offer' OR (approver_key = ? AND approver_nonce IS NOT NULL)) RETURNING id",
     sealed,
     id,
     userId,
@@ -208,7 +263,7 @@ async function authorize(db: Db, id: string, pollSecret: string): Promise<Row> {
   return r;
 }
 
-export type PollResult = { status: GrantStatus | 'expired'; approverKey?: string };
+export type PollResult = { status: GrantStatus | 'expired'; approverKey?: string; approverCommit?: string; approverNonce?: string };
 
 /** Stand für das neue Gerät (mit `pollSecret`; falsches Geheimnis sieht aus wie „gibt es nicht“). */
 export async function pollGrant(db: Db, id: string, pollSecret: string, now = Date.now()): Promise<PollResult> {
@@ -217,7 +272,12 @@ export async function pollGrant(db: Db, id: string, pollSecret: string, now = Da
   if (r.status === 'rejected') return { status: 'rejected' };
   if (r.status === 'claimed') return { status: 'expired' };
   if (r.expires_at + grace <= now) return { status: 'expired' };
-  return { status: r.status, ...(r.approver_key ? { approverKey: r.approver_key } : {}) };
+  return {
+    status: r.status,
+    ...(r.approver_key ? { approverKey: r.approver_key } : {}),
+    ...(r.approver_commit ? { approverCommit: r.approver_commit } : {}),
+    ...(r.approver_nonce ? { approverNonce: r.approver_nonce } : {}),
+  };
 }
 
 /**
@@ -248,4 +308,9 @@ export async function consumeUserTicket(db: Db, ticket: string, now = Date.now()
   const rows = await db.all<{ space_id: string; user_id: string; expires_at: number }>('DELETE FROM ws_ticket WHERE token_hash = ? RETURNING space_id, user_id, expires_at', await hashToken(ticket));
   const t = rows[0];
   return t && t.space_id === USER_CHANNEL && t.expires_at > now ? t.user_id : null;
+}
+
+/** Konto, dem die Anfrage gehört (für Hinweise an dessen Geräte). */
+export async function grantOwner(db: Db, id: string): Promise<string | null> {
+  return (await db.all<{ user_id: string }>('SELECT user_id FROM device_grant WHERE id = ?', id))[0]?.user_id ?? null;
 }

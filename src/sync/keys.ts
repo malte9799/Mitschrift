@@ -173,16 +173,83 @@ export async function verifyInviteProof(inviteSecret: Uint8Array, publicKey: Uin
 
 // ---- Kopplung ------------------------------------------------------------------------------------------------------
 
-/**
- * Sechsstelliger Abgleichscode (`123 456`) aus beiden öffentlichen Schlüsseln – auf beiden Bildschirmen derselbe, sonst abbrechen.
- * Gilt für die QR-Kopplung und die Freigabe auf einem anderen Gerät.
- */
-export async function pairingCode(a: Uint8Array, b: Uint8Array): Promise<string> {
-  const [x, y] = [a, b].sort((p, q) => toBase64Url(p).localeCompare(toBase64Url(q)));
-  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bs(concat(enc.encode('mitschrift/check-code/v2'), x, y))));
+/** 6 Ziffern, in zwei Dreiergruppen (`123 456`), aus einem Hash. */
+function formatCheckCode(h: Uint8Array): string {
   const n = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
   const d = String(n % 1_000_000).padStart(6, '0');
   return `${d.slice(0, 3)} ${d.slice(3)}`;
+}
+
+const sha256 = async (...parts: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest('SHA-256', bs(concat(...parts))));
+
+/**
+ * Sechsstelliger Abgleichscode (`123 456`) für die QR-Kopplung, bei der der Einmal-Schlüssel des einen Geräts im QR-Code steht (nicht über den Server läuft).
+ * Dort kann der Server keinen Schlüssel unterschieben; der Code bestätigt, dass der Nutzer das richtige Gerät vor sich hat.
+ */
+export async function pairingCode(a: Uint8Array, b: Uint8Array): Promise<string> {
+  const [x, y] = [a, b].sort((p, q) => toBase64Url(p).localeCompare(toBase64Url(q)));
+  return formatCheckCode(await sha256(enc.encode('mitschrift/check-code/v2'), x, y));
+}
+
+// ---- Freigabe-Anfrage: Commit-Reveal gegen einen Server in der Mitte -----------------------------------------------------------
+//
+// Beide Einmal-Schlüssel laufen über den Server, also darf der Code nicht durchprobierbar sein (wie der numerische Vergleich bei Bluetooth):
+//  1. Gerät A (entsperrt) legt eine Verpflichtung ab: H(pkA ‖ pkN ‖ nonceA), gebildet mit dem pkN, den es sieht.
+//  2. Erst dann nennt Gerät N (gesperrt) seinen Zufallswert nonceN.
+//  3. Dann deckt A nonceA auf; N prüft die Verpflichtung mit seinem eigenen pkN und dem pkA, den es sieht.
+//  4. Code = f(pkN, pkA, nonceA, nonceN). Ein Mittelsmann muss seine Schlüssel und Werte festlegen, bevor er die der anderen Seite kennt:
+//     ein Versuch mit Trefferchance 1 : 10⁶, jede Abweichung bricht ab oder ergibt verschiedene Codes.
+// Der Konto-Schlüssel wird erst nach der Bestätigung des Nutzers versiegelt.
+
+export const NONCE_BYTES = 16;
+const need = (name: string, v: Uint8Array, n: number) => {
+  if (v.length !== n) throw new Error(`${name}: erwartet ${n} Byte`);
+};
+
+/** Verpflichtung des beantwortenden Geräts. */
+export async function approverCommitment(pkA: Uint8Array, pkN: Uint8Array, nonceA: Uint8Array): Promise<Uint8Array> {
+  need('pkA', pkA, 32);
+  need('pkN', pkN, 32);
+  need('nonceA', nonceA, NONCE_BYTES);
+  return sha256(enc.encode('mitschrift/unlock/commit/v1'), pkA, pkN, nonceA);
+}
+
+/** Prüft die Verpflichtung gegen die aufgedeckten Werte (zeitkonstant). */
+export async function verifyApproverCommitment(commit: Uint8Array, pkA: Uint8Array, pkN: Uint8Array, nonceA: Uint8Array): Promise<boolean> {
+  let expected: Uint8Array;
+  try {
+    expected = await approverCommitment(pkA, pkN, nonceA);
+  } catch {
+    return false;
+  }
+  if (commit.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= commit[i] ^ expected[i];
+  return diff === 0;
+}
+
+/** Abgleichscode der Freigabe-Anfrage aus allen vier Werten; beide Geräte müssen denselben sehen. */
+export async function unlockCheckCode(pkN: Uint8Array, pkA: Uint8Array, nonceA: Uint8Array, nonceN: Uint8Array): Promise<string> {
+  need('pkN', pkN, 32);
+  need('pkA', pkA, 32);
+  need('nonceA', nonceA, NONCE_BYTES);
+  need('nonceN', nonceN, NONCE_BYTES);
+  return formatCheckCode(await sha256(enc.encode('mitschrift/unlock/code/v1'), pkN, pkA, nonceA, nonceN));
+}
+
+// ---- QR-Angebot: Geheimnis im QR-Code ---------------------------------------------------------------------------------------
+
+/** Nachweis des neuen Geräts: HMAC(Geheimnis aus dem QR-Code, Angebot ‖ Einmal-Schlüssel). Der Server kennt das Geheimnis nicht und kann keinen Schlüssel unterschieben. */
+export async function offerJoinMac(secret: Uint8Array, offerId: string, pkN: Uint8Array): Promise<string> {
+  return toBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret, ['sign']), bs(concat(enc.encode('mitschrift/offer-join/v1\0'), enc.encode(offerId), new Uint8Array([0]), pkN)))));
+}
+
+export async function verifyOfferJoinMac(secret: Uint8Array, offerId: string, pkN: Uint8Array, mac: string): Promise<boolean> {
+  try {
+    return await crypto.subtle.verify('HMAC', await hmacKey(secret, ['verify']), bs(fromBase64Url(mac)), bs(concat(enc.encode('mitschrift/offer-join/v1\0'), enc.encode(offerId), new Uint8Array([0]), pkN)));
+  } catch {
+    return false;
+  }
 }
 
 // ---- Entsperren mit Passkey (WebAuthn PRF) -------------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import type { Env } from './env';
 import { isOtpSendRequest, limitOtpRequest } from './otpLimit';
 import { SpaceDO } from './space';
 import { UserDO } from './userChannel';
+import { euNamespace } from './jurisdiction';
 import { addPasskey, deletePasskey, listPasskeys } from './passkeys';
 import {
   approveGrant,
@@ -20,6 +21,9 @@ import {
   rejectGrant,
   releaseRequest,
   respondRequest,
+  revealNonce,
+  submitNonce,
+  grantOwner,
 } from './unlock';
 import {
   HttpError,
@@ -46,19 +50,16 @@ import {
 export { SpaceDO, UserDO };
 
 /** Alle Durable Objects der Bereiche liegen in der EU (Datenresidenz); die Jurisdiktion steckt in der ID. */
-export const spaceStub = (env: Pick<Env, 'SPACE'>, spaceId: string) => euNamespace(env.SPACE).get(euNamespace(env.SPACE).idFromName(spaceId));
-
-/** Namespace in der EU-Jurisdiktion. Lokal (workerd) gibt es keine Jurisdiktionen: dort der normale Namespace, damit `wrangler dev` läuft. */
-function euNamespace<T extends Rpc.DurableObjectBranded | undefined>(ns: DurableObjectNamespace<T>): DurableObjectNamespace<T> {
-  try {
-    return ns.jurisdiction('eu');
-  } catch {
-    return ns;
-  }
-}
+export const spaceStub = (env: Pick<Env, 'SPACE' | 'ALLOW_LOCAL_ORIGINS'>, spaceId: string) => {
+  const ns = euNamespace(env.SPACE, env);
+  return ns.get(ns.idFromName(spaceId));
+};
 
 /** Nutzer-Kanal: ein Durable Object je Konto, ebenfalls in der EU. */
-export const userStub = (env: Pick<Env, 'USER_CHANNEL'>, userId: string) => euNamespace(env.USER_CHANNEL).get(euNamespace(env.USER_CHANNEL).idFromName(userId));
+export const userStub = (env: Pick<Env, 'USER_CHANNEL' | 'ALLOW_LOCAL_ORIGINS'>, userId: string) => {
+  const ns = euNamespace(env.USER_CHANNEL, env);
+  return ns.get(ns.idFromName(userId));
+};
 
 /** Den Geräten eines Kontos Bescheid sagen (ohne Geheimnisse, nur „es gibt etwas Neues“). Fehler sind egal: es gibt auch das Abfragen. */
 const notifyUser = (env: Env, ctx: ExecutionContext, userId: string, op: 'request' | 'joined' | 'resolved', id: string) =>
@@ -152,15 +153,23 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   }
 
   // Entsperren per QR-Angebot: das neue Gerät ist nicht angemeldet. Beitreten (je IP begrenzt) und Stand abfragen (mit Geheimnis).
-  const ug = /^\/api\/unlock\/([^/]+)\/(join|poll)$/.exec(path);
+  const ug = /^\/api\/unlock\/([^/]+)\/(join|poll|nonce)$/.exec(path);
   if (ug) {
     const gid = decodeURIComponent(ug[1]);
     if (ug[2] === 'join' && req.method === 'POST') {
       await rateLimit(db, `unlock-join:${clientIp(req)}`, 20, 10 * 60 * 1000);
-      const { userId: owner, ...r } = await joinOffer(db, gid, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) });
+      const joinBody = await readJson(req);
+      const { userId: owner, ...r } = await joinOffer(db, gid, { publicKey: joinBody.publicKey, mac: joinBody.mac, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) });
       // Das Konto des Angebots erfährt davon sofort.
       notifyUser(env, ctx, owner, 'joined', gid);
       return json(r);
+    }
+    if (ug[2] === 'nonce' && req.method === 'POST') {
+      // Das anfragende Gerät nennt seinen Zufallswert (mit Geheimnis); das beantwortende erfährt es über den Kanal.
+      await submitNonce(db, gid, req.headers.get('X-Poll-Secret') ?? '', (await readJson(req)).nonce);
+      const owner = await grantOwner(db, gid);
+      if (owner) notifyUser(env, ctx, owner, 'request', gid);
+      return json({ ok: true });
     }
     if (ug[2] === 'poll' && req.method === 'GET') return json(await pollGrant(db, gid, req.headers.get('X-Poll-Secret') ?? ''));
   }
@@ -207,7 +216,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     await rateLimit(db, `unlock-offer:${user.id}`, 10, 10 * 60 * 1000);
     return json(await createOffer(db, user.id, (await readJson(req)).approverKey), 201);
   }
-  const ua = /^\/api\/unlock\/([^/]+)(?:\/(respond|release|approve|reject|claim))?$/.exec(path);
+  const ua = /^\/api\/unlock\/([^/]+)(?:\/(respond|reveal|release|approve|reject|claim))?$/.exec(path);
   if (ua) {
     const gid = decodeURIComponent(ua[1]);
     const act = ua[2];
@@ -215,10 +224,15 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     if (act && req.method === 'POST') {
       const body = await readJson(req);
       if (act === 'respond') {
-        const r = await respondRequest(db, gid, user.id, body.approverKey);
+        const r = await respondRequest(db, gid, user.id, body.approverKey, body.commit);
         // Die anderen Geräte blenden die übernommene Anfrage aus.
         notifyUser(env, ctx, user.id, 'request', gid);
         return json(r);
+      }
+      if (act === 'reveal') {
+        await revealNonce(db, gid, user.id, body.approverKey, body.nonce);
+        notifyUser(env, ctx, user.id, 'request', gid);
+        return json({ ok: true });
       }
       if (act === 'release') {
         await releaseRequest(db, gid, user.id, body.approverKey);

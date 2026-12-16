@@ -423,14 +423,27 @@ try {
   check('Das andere Konto bekommt nichts über seinen Kanal', chO.msgs.length === 0);
   const openReqs = await (await a.req('GET', '/api/unlock')).json();
   check('A sieht die offene Anfrage mit Geräteangaben', openReqs.requests.some((r) => r.id === rqj.id && r.deviceKey === K.toBase64Url(bKeys.publicKey) && r.taken === false));
-  check('Anderes Konto sieht keine Anfragen und kann nichts damit tun (404)', (await (await o.req('GET', '/api/unlock')).json()).requests.length === 0 && (await o.req('GET', `/api/unlock/${rqj.id}`)).status === 404 && (await o.req('POST', `/api/unlock/${rqj.id}/respond`, { approverKey: K.toBase64Url(K.generateKeyPair().publicKey) })).status === 404 && (await o.req('POST', `/api/unlock/${rqj.id}/approve`, { deviceKey: K.toBase64Url(bKeys.publicKey), approverKey: K.toBase64Url(K.generateKeyPair().publicKey), sealedAmk: 'AAAA' })).status === 404 && (await o.req('POST', `/api/unlock/${rqj.id}/reject`, {})).status === 404);
+  check('Anderes Konto sieht keine Anfragen und kann nichts damit tun (404)', (await (await o.req('GET', '/api/unlock')).json()).requests.length === 0 && (await o.req('GET', `/api/unlock/${rqj.id}`)).status === 404 && (await o.req('POST', `/api/unlock/${rqj.id}/respond`, { approverKey: K.toBase64Url(K.generateKeyPair().publicKey), commit: K.toBase64Url(K.randomBytes(32)) })).status === 404 && (await o.req('POST', `/api/unlock/${rqj.id}/approve`, { deviceKey: K.toBase64Url(bKeys.publicKey), approverKey: K.toBase64Url(K.generateKeyPair().publicKey), sealedAmk: 'AAAA' })).status === 404 && (await o.req('POST', `/api/unlock/${rqj.id}/reject`, {})).status === 404);
   const aEph2 = K.generateKeyPair();
-  check('A übernimmt die Anfrage', (await a.req('POST', `/api/unlock/${rqj.id}/respond`, { approverKey: K.toBase64Url(aEph2.publicKey) })).status === 200);
-  check('Ein zweites Gerät kann sie nicht mehr übernehmen (409)', (await a.req('POST', `/api/unlock/${rqj.id}/respond`, { approverKey: K.toBase64Url(K.generateKeyPair().publicKey) })).status === 409);
-  const pr1 = await (await anon('GET', `/api/unlock/${rqj.id}/poll`, undefined, { 'X-Poll-Secret': rqj.pollSecret })).json();
-  const codeB = await K.pairingCode(bKeys.publicKey, K.fromBase64Url(pr1.approverKey));
-  const codeA = await K.pairingCode(bKeys.publicKey, aEph2.publicKey);
-  check('Sechsstelliger Abgleichscode ist auf beiden Seiten gleich', codeA === codeB && /^\d{3} \d{3}$/.test(codeA), `${codeA} / ${codeB}`);
+  const nonceA = K.randomBytes(16);
+  const nonceN = K.randomBytes(16);
+  const secretHdr = { 'X-Poll-Secret': rqj.pollSecret };
+  check('Zufallswert des neuen Geräts vor der Verpflichtung: 409', (await anon('POST', `/api/unlock/${rqj.id}/nonce`, { nonce: K.toBase64Url(nonceN) }, secretHdr)).status === 409);
+  const commitA = K.toBase64Url(await K.approverCommitment(aEph2.publicKey, bKeys.publicKey, nonceA));
+  check('A übernimmt die Anfrage und legt seine Verpflichtung ab', (await a.req('POST', `/api/unlock/${rqj.id}/respond`, { approverKey: K.toBase64Url(aEph2.publicKey), commit: commitA })).status === 200);
+  check('Ein zweites Gerät kann sie nicht mehr übernehmen (409)', (await a.req('POST', `/api/unlock/${rqj.id}/respond`, { approverKey: K.toBase64Url(K.generateKeyPair().publicKey), commit: commitA })).status === 409);
+  check('Aufdecken vor dem Zufallswert des neuen Geräts: 409', (await a.req('POST', `/api/unlock/${rqj.id}/reveal`, { approverKey: K.toBase64Url(aEph2.publicKey), nonce: K.toBase64Url(nonceA) })).status === 409);
+  check('Bestätigen vor dem Aufdecken: 409', (await a.req('POST', `/api/unlock/${rqj.id}/approve`, { deviceKey: K.toBase64Url(bKeys.publicKey), approverKey: K.toBase64Url(aEph2.publicKey), sealedAmk: 'AAAA' })).status === 409);
+  const pr0 = await (await anon('GET', `/api/unlock/${rqj.id}/poll`, undefined, secretHdr)).json();
+  check('B sieht Schlüssel und Verpflichtung von A, aber noch keinen Zufallswert', pr0.approverKey === K.toBase64Url(aEph2.publicKey) && pr0.approverCommit === commitA && !pr0.approverNonce);
+  check('B nennt seinen Zufallswert (einmal)', (await anon('POST', `/api/unlock/${rqj.id}/nonce`, { nonce: K.toBase64Url(nonceN) }, secretHdr)).status === 200 && (await anon('POST', `/api/unlock/${rqj.id}/nonce`, { nonce: K.toBase64Url(K.randomBytes(16)) }, secretHdr)).status === 409);
+  const seenByA = await (await a.req('GET', `/api/unlock/${rqj.id}`)).json();
+  check('A sieht den Zufallswert von B und deckt seinen auf', seenByA.deviceNonce === K.toBase64Url(nonceN) && (await a.req('POST', `/api/unlock/${rqj.id}/reveal`, { approverKey: K.toBase64Url(aEph2.publicKey), nonce: K.toBase64Url(nonceA) })).status === 200);
+  const pr1 = await (await anon('GET', `/api/unlock/${rqj.id}/poll`, undefined, secretHdr)).json();
+  const commitOk = await K.verifyApproverCommitment(K.fromBase64Url(pr1.approverCommit), K.fromBase64Url(pr1.approverKey), bKeys.publicKey, K.fromBase64Url(pr1.approverNonce));
+  const codeB = await K.unlockCheckCode(bKeys.publicKey, K.fromBase64Url(pr1.approverKey), K.fromBase64Url(pr1.approverNonce), nonceN);
+  const codeA = await K.unlockCheckCode(bKeys.publicKey, aEph2.publicKey, nonceA, K.fromBase64Url(seenByA.deviceNonce));
+  check('B prüft die Verpflichtung; sechsstelliger Abgleichscode ist auf beiden Seiten gleich', commitOk && codeA === codeB && /^\d{3} \d{3}$/.test(codeA), `${codeA} / ${codeB}`);
   check('Abfrage mit falschem Geheimnis: 404', (await anon('GET', `/api/unlock/${rqj.id}/poll`, undefined, { 'X-Poll-Secret': 'z'.repeat(43) })).status === 404);
   check('Bestätigen mit falschem Gerätekennzeichen/Schlüssel: 409', (await a.req('POST', `/api/unlock/${rqj.id}/approve`, { deviceKey: K.toBase64Url(K.generateKeyPair().publicKey), approverKey: K.toBase64Url(aEph2.publicKey), sealedAmk: 'AAAA' })).status === 409);
   const sealedReq = K.toBase64Url(await K.seal(bKeys.publicKey, anna.amk, `unlock:${rqj.id}`));
@@ -448,7 +461,7 @@ try {
   const bKeys2 = K.generateKeyPair();
   const rq2 = await (await b2.req('POST', '/api/unlock', { publicKey: K.toBase64Url(bKeys2.publicKey) })).json();
   const aEph3 = K.generateKeyPair();
-  await a.req('POST', `/api/unlock/${rq2.id}/respond`, { approverKey: K.toBase64Url(aEph3.publicKey) });
+  await a.req('POST', `/api/unlock/${rq2.id}/respond`, { approverKey: K.toBase64Url(aEph3.publicKey), commit: K.toBase64Url(K.randomBytes(32)) });
   check('A lehnt ab', (await a.req('POST', `/api/unlock/${rq2.id}/reject`, {})).status === 200);
   check('B sieht „rejected“', (await (await anon('GET', `/api/unlock/${rq2.id}/poll`, undefined, { 'X-Poll-Secret': rq2.pollSecret })).json()).status === 'rejected');
   check('Nach dem Ablehnen: bestätigen und abholen gehen nicht (409)', (await a.req('POST', `/api/unlock/${rq2.id}/approve`, { deviceKey: K.toBase64Url(bKeys2.publicKey), approverKey: K.toBase64Url(aEph3.publicKey), sealedAmk: 'AAAA' })).status === 409 && (await fetch(`${BASE}/api/unlock/${rq2.id}/claim`, { method: 'POST', headers: { ...b2.headers(), 'X-Poll-Secret': rq2.pollSecret }, body: '{}' })).status === 409);
@@ -464,15 +477,19 @@ try {
   const ofj = await of1.json();
   check('Angebot anlegen braucht Anmeldung (401) und gelingt für A (201)', (await anon('POST', '/api/unlock/offers', { approverKey: K.toBase64Url(offKeys.publicKey) })).status === 401 && of1.status === 201 && !!ofj.id);
   const cKeys = K.generateKeyPair();
+  const offerSecret = K.randomBytes(32); // steht im QR-Code, nie am Server
+  const cMac = await K.offerJoinMac(offerSecret, ofj.id, cKeys.publicKey);
   const msgs2 = chA.msgs.length;
-  const jn = await anon('POST', `/api/unlock/${ofj.id}/join`, { publicKey: K.toBase64Url(cKeys.publicKey) });
+  check('Beitreten ohne Nachweis: 400', (await anon('POST', `/api/unlock/${ofj.id}/join`, { publicKey: K.toBase64Url(cKeys.publicKey) })).status === 400);
+  const jn = await anon('POST', `/api/unlock/${ofj.id}/join`, { publicKey: K.toBase64Url(cKeys.publicKey), mac: cMac });
   const jnj = await jn.json();
   check('Neues Gerät C tritt ohne Anmeldung bei; der Server nennt den Schlüssel aus dem QR-Code', jn.status === 200 && jnj.approverKey === K.toBase64Url(offKeys.publicKey) && !!jnj.pollSecret && !('userId' in jnj));
   check('A erfährt vom Scan sofort über den Nutzer-Kanal', await until(() => chA.msgs.length > msgs2 && chA.msgs.some((m) => m.op === 'joined' && m.id === ofj.id)));
-  check('Ein zweites Gerät kann nicht mehr beitreten (409)', (await anon('POST', `/api/unlock/${ofj.id}/join`, { publicKey: K.toBase64Url(K.generateKeyPair().publicKey) })).status === 409);
+  check('Ein zweites Gerät kann nicht mehr beitreten (409)', (await anon('POST', `/api/unlock/${ofj.id}/join`, { publicKey: K.toBase64Url(K.generateKeyPair().publicKey), mac: cMac })).status === 409);
   const og = await (await a.req('GET', `/api/unlock/${ofj.id}`)).json();
   const codeAo = await K.pairingCode(offKeys.publicKey, K.fromBase64Url(og.deviceKey));
   const codeCo = await K.pairingCode(K.fromBase64Url(jnj.approverKey), cKeys.publicKey);
+  check('A prüft den Nachweis (nur mit dem Geheimnis aus dem QR-Code möglich); ein untergeschobener Schlüssel fiele durch', (await K.verifyOfferJoinMac(offerSecret, ofj.id, K.fromBase64Url(og.deviceKey), og.joinMac)) && !(await K.verifyOfferJoinMac(offerSecret, ofj.id, K.generateKeyPair().publicKey, og.joinMac)));
   check('Beide Bildschirme zeigen denselben sechsstelligen Code', og.deviceKey === K.toBase64Url(cKeys.publicKey) && codeAo === codeCo && /^\d{3} \d{3}$/.test(codeAo));
   check('Anderes Konto sieht das Angebot nicht und kann es nicht bestätigen (404)', (await o.req('GET', `/api/unlock/${ofj.id}`)).status === 404 && (await o.req('POST', `/api/unlock/${ofj.id}/approve`, { deviceKey: og.deviceKey, sealedAmk: 'AAAA' })).status === 404);
   check('Vor der Bestätigung: Sitzung nicht abholbar (409)', (await anon('POST', '/api/auth/pairing/claim-offer', { offerId: ofj.id, pollSecret: jnj.pollSecret })).status === 409);
@@ -480,7 +497,7 @@ try {
   check('A bestätigt', (await a.req('POST', `/api/unlock/${ofj.id}/approve`, { deviceKey: og.deviceKey, sealedAmk: sealedOff })).status === 200);
   // Ein anderes Konto (Otto) mit eigenem Angebot und eigenem Geheimnis kann Annas Sitzung nicht holen.
   const ofO = await (await o.req('POST', '/api/unlock/offers', { approverKey: K.toBase64Url(K.generateKeyPair().publicKey) })).json();
-  const joO = await (await anon('POST', `/api/unlock/${ofO.id}/join`, { publicKey: K.toBase64Url(K.generateKeyPair().publicKey) })).json();
+  const joO = await (await anon('POST', `/api/unlock/${ofO.id}/join`, { publicKey: K.toBase64Url(K.generateKeyPair().publicKey), mac: cMac })).json();
   check('Fremdes Geheimnis holt keine Sitzung von Annas Angebot (404)', (await anon('POST', '/api/auth/pairing/claim-offer', { offerId: ofj.id, pollSecret: joO.pollSecret })).status === 404);
   const clO = await anon('POST', '/api/auth/pairing/claim-offer', { offerId: ofj.id, pollSecret: jnj.pollSecret });
   const clOj = await clO.json();
@@ -493,7 +510,7 @@ try {
   check('Abholen ein zweites Mal: abgelehnt (409)', (await anon('POST', '/api/auth/pairing/claim-offer', { offerId: ofj.id, pollSecret: jnj.pollSecret })).status === 409);
   // Ablehnen eines Angebots
   const of2 = await (await a.req('POST', '/api/unlock/offers', { approverKey: K.toBase64Url(K.generateKeyPair().publicKey) })).json();
-  const jn2 = await (await anon('POST', `/api/unlock/${of2.id}/join`, { publicKey: K.toBase64Url(K.generateKeyPair().publicKey) })).json();
+  const jn2 = await (await anon('POST', `/api/unlock/${of2.id}/join`, { publicKey: K.toBase64Url(K.generateKeyPair().publicKey), mac: cMac })).json();
   await a.req('POST', `/api/unlock/${of2.id}/reject`, {});
   check('Abgelehntes Angebot: C sieht „rejected“ und holt nichts ab', (await (await anon('GET', `/api/unlock/${of2.id}/poll`, undefined, { 'X-Poll-Secret': jn2.pollSecret })).json()).status === 'rejected' && (await anon('POST', '/api/auth/pairing/claim-offer', { offerId: of2.id, pollSecret: jn2.pollSecret })).status === 409);
   // Dauer der Gültigkeit steht im Angebot (zwei Minuten); das Ablaufen selbst prüfen die Tests mit festen Uhrzeiten (server/test/unlock.test.ts).

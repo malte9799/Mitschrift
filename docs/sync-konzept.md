@@ -105,30 +105,38 @@ gibt es vier Wege; der Server sieht dabei den AMK nie, nur Einmal-Schlüssel und
 > **Umsetzung (Phase 2b):** Code `src/account/unlock.ts`, `UnlockViews.tsx`, `PairViews.tsx` (`OfferShow`, `OfferJoin`), `userChannel.ts`, `passkey.ts`,
 > `PasskeyViews.tsx`; Server `server/src/unlock.ts`, `userChannel.ts`, `passkeys.ts`; Migration `0005_unlock.sql`.
 >
-> 1. **Freigabe auf einem anderen Gerät** (Standard auf dem Sperrbildschirm). Das gesperrte Gerät legt von selbst eine Anfrage an (`POST /api/unlock`,
+> 1. **Freigabe auf einem anderen Gerät** (Standard auf dem Sperrbildschirm). Das gesperrte Gerät N legt von selbst eine Anfrage an (`POST /api/unlock`,
 >    Einmal-Schlüssel X25519, 2 Min, einmal nutzbar, je Konto 6 und je IP 20 in 10 Min). Tabelle `device_grant` mit `kind = 'request'` und fester
 >    `user_id`: nur Geräte desselben Kontos sehen, übernehmen, bestätigen oder lehnen ab (fremde Konten bekommen 404). Die entsperrten Geräte erfahren
 >    sofort davon über den **Nutzer-Kanal** (ein kleines Durable Object je Konto, `UserDO`, Hibernation-WebSockets, EU-Jurisdiktion wie `SpaceDO`,
 >    Anmeldung per Einmal-Ticket; es sendet nur `{t:'unlock', op, id}`, keine Geheimnisse). Rückfall: Nachfragen beim Zurückkehren in die App (Fokus/Sichtbarkeit)
->    und alle 30 s. Das erste Gerät, das die Anfrage öffnet, übernimmt sie (`respond` mit eigenem Einmal-Schlüssel); schließt es den Dialog, gibt es sie wieder frei.
->    Dialog: „Neues Gerät möchte Zugriff: <Gerät>, <Ort>. Zulassen?“ mit **Abgleichscode** (6 Ziffern, Hash über beide Einmal-Schlüssel, `123 456`), den auch das
->    neue Gerät zeigt. Zulassen versiegelt den AMK für den Einmal-Schlüssel (AAD `unlock:<id>`); das neue Gerät holt ihn einmal ab (`claim`, mit Geheimnis und Sitzung des Kontos).
->    „Ablehnen“ beendet die Anfrage, das neue Gerät zeigt es an.
+>    und alle 30 s. Das erste Gerät A, das die Anfrage öffnet, übernimmt sie; schließt es den Dialog, gibt es sie wieder frei (und merkt sich, sie nicht erneut zu zeigen).
+>    Dialog: „Neues Gerät möchte Zugriff: <Gerät>, <Ort>. Zulassen?“ mit **Abgleichscode** (6 Ziffern, `123 456`), den auch N zeigt. „Ablehnen“ beendet die Anfrage.
+>
+>    **Abgleichscode ohne Durchprobieren (Commit-Reveal, wie der numerische Vergleich bei Bluetooth).** Beide Einmal-Schlüssel laufen über den Server; ein 20-Bit-Code
+>    allein ließe sich von einem Server in der Mitte durch Probieren treffen. Deshalb: (1) A legt eine Verpflichtung `H(pkA ‖ pkN ‖ nonceA)` ab, gebildet mit dem pkN, den A sieht;
+>    (2) erst danach nennt N seinen Zufallswert `nonceN` (der Server nimmt ihn nur nach einer Verpflichtung und nur einmal an); (3) dann deckt A `nonceA` auf (nur nach `nonceN`);
+>    N prüft die Verpflichtung mit seinem **eigenen** pkN und dem pkA, den es sieht, und bricht bei Abweichung ab (und beendet die Anfrage); (4) beide bilden den Code aus
+>    `(pkN, pkA, nonceA, nonceN)`. Ein Mittelsmann muss Schlüssel und Werte festlegen, bevor er die der anderen Seite kennt – ein Versuch mit Trefferchance 1 : 10⁶; ein untergeschobener
+>    Schlüssel oder Wert lässt die Verpflichtung durchfallen oder die Codes verschieden werden. **Der Konto-Schlüssel wird erst versiegelt, wenn der Nutzer auf A bestätigt hat** („Zulassen“
+>    ist erst mit angezeigtem Code möglich; der Server nimmt eine Bestätigung auch erst nach dem Aufdecken an). Versiegelt wird für den pkN, den A bei der Verpflichtung benutzt hat (AAD
+>    `unlock:<id>`); N holt ihn einmal ab (`claim`, mit Geheimnis und Sitzung des Kontos).
 > 2. **QR in Gegenrichtung** („Neues Gerät hinzufügen“ auf einem entsperrten Gerät, Standard dort). Für den Fall Desktop → Handy: Das entsperrte Gerät zeigt einen
->    QR-Code `…/koppeln#o=<Angebot>&pk=<Einmal-Schlüssel>` (Angebot `kind = 'offer'`, an das Konto gebunden, 2 Min, einmal nutzbar, je Konto 10 in 10 Min). Das neue
->    Gerät öffnet ihn mit der Kamera-App und braucht **keine Anmeldung**: Es tritt mit seinem Einmal-Schlüssel bei (`join`, je IP 20 in 10 Min, nur ein Gerät), vergleicht
->    den Schlüssel des Servers mit dem aus dem QR-Code (Abweichung = Abbruch) und zeigt den Abgleichscode. Das zeigende Gerät erfährt vom Beitritt über den
->    Nutzer-Kanal, bestätigt und versiegelt den AMK; das neue Gerät holt Sitzung und Schlüssel mit dem Better-Auth-Plugin-Aufruf `POST /api/auth/pairing/claim-offer` ab (einmal; ein anderes
->    Konto oder Geheimnis bekommt nichts). Die alte Richtung („Code auf dem neuen Gerät anzeigen“, `/koppeln#r=…`) bleibt als zweite Möglichkeit.
->    Beide Wege zeigen jetzt **6 statt 2 Ziffern**.
+>    QR-Code `…/koppeln#o=<Angebot>&pk=<Einmal-Schlüssel>&s=<Geheimnis>` (Angebot `kind = 'offer'`, an das Konto gebunden, 2 Min, einmal nutzbar, je Konto 10 in 10 Min). Das **Geheimnis `s`
+>    steht nur im QR-Code** (Fragment), nie am Server. Das neue Gerät braucht **keine Anmeldung**: Es tritt mit seinem Einmal-Schlüssel **und `HMAC(s, Angebot ‖ pkN)`** bei (`join`,
+>    je IP 20 in 10 Min, nur ein Gerät); der Server kann den Nachweis nicht fälschen. Das zeigende Gerät prüft ihn, bevor es Code oder Bestätigung zulässt (und vor dem Versiegeln
+>    noch einmal); ein untergeschobener Schlüssel beendet das Angebot. Außerdem vergleicht N den Schlüssel des Angebots vom Server mit dem aus dem QR-Code (Abweichung = Abbruch).
+>    Der Code (6 Ziffern aus beiden Schlüsseln) bestätigt, dass der Nutzer vor dem richtigen Gerät sitzt – nicht, dass jemand mit einem abfotografierten QR-Code beigetreten ist.
+>    Das zeigende Gerät erfährt vom Beitritt über den Nutzer-Kanal, bestätigt und versiegelt den AMK; N holt Sitzung und Schlüssel mit dem Better-Auth-Plugin-Aufruf
+>    `POST /api/auth/pairing/claim-offer` ab (einmal; ein anderes Konto oder Geheimnis bekommt nichts). Die alte Richtung („Code auf dem neuen Gerät anzeigen“, `/koppeln#r=…`) bleibt
+>    als zweite Möglichkeit: Dort steht der Einmal-Schlüssel des neuen Geräts im QR-Code, der Konto-Schlüssel wird für **diesen** Schlüssel versiegelt (nie für einen, den der Server
+>    nennt), der Server kann also nichts mitlesen. Alle Wege zeigen jetzt **6 statt 2 Ziffern**.
 > 3. **Passkey** (siehe unten, „Entsperren mit Passkey“).
 > 4. **Wiederherstellungsschlüssel**, wie bisher; zusätzlich lässt sich die beim Einrichten gesicherte `.txt`-Datei wählen statt abzutippen.
 >
-> **Grenzen:** (a) Der Abgleichscode ist nur ~20 Bit. Beim QR-Angebot steckt der Schlüssel des anzeigenden Geräts im QR-Code (läuft nicht über den Server),
-> bei der Freigabe-Anfrage laufen beide Schlüssel über den Server. Ein bösartiger Server könnte dort einen Gegenschlüssel so lange durchprobieren, bis der Code passt
-> (kein Commit-Reveal-Verfahren wie bei ZRTP/SAS); der Code verhindert Verwechslungen und plumpe Angriffe, ersetzt aber bei einem Server, der selbst angreift, keine
-> Authentifizierung. Ein Commit-Reveal-Schritt wäre die nächste Verbesserung. (b) Wer das Konto per E-Mail übernommen hat, kann eine Anfrage stellen; ohne Zulassen
-> auf einem echten Gerät kommt er nicht weiter. (c) Gibt es kein anderes entsperrtes Gerät, bleiben Passkey oder Wiederherstellungsschlüssel.
+> **Grenzen:** (a) Wer das Konto per E-Mail übernommen hat, kann eine Anfrage stellen; ohne Zulassen auf einem echten Gerät kommt er nicht weiter. (b) Gibt es kein anderes
+> entsperrtes Gerät, bleiben Passkey oder Wiederherstellungsschlüssel. (c) Ein Server kann jede Anfrage beenden oder blockieren (Dienstverweigerung), aber nicht unbemerkt eine Freigabe
+> umlenken. Tests: `src/sync/keys.test.ts` (Verpflichtung, Code, Nachweis), `src/account/unlock.test.ts` (Geräte gegen einen lügenden Server), `server/test/unlock.test.ts` (Reihenfolge).
 
 ### Entsperren mit Passkey (WebAuthn PRF)
 

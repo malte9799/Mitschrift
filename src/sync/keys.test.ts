@@ -6,7 +6,13 @@ import {
   generateRecoveryKey,
   inviteProof,
   openSealed,
+  NONCE_BYTES,
+  approverCommitment,
   extractRecoveryKey,
+  offerJoinMac,
+  unlockCheckCode,
+  verifyApproverCommitment,
+  verifyOfferJoinMac,
   pairingCode,
   unwrapAmkWithPasskey,
   wrapAmkWithPasskey,
@@ -156,5 +162,89 @@ describe('Wiederherstellungsschlüssel aus Textdatei', () => {
 
   it('ohne Schlüssel: null', () => {
     expect(extractRecoveryKey('nur ein Text ABCD-EFGH')).toBeNull();
+  });
+});
+
+describe('Freigabe-Anfrage: Commit-Reveal', () => {
+  const setupHonest = () => {
+    const N = generateKeyPair();
+    const A = generateKeyPair();
+    const nonceA = randomBytes(NONCE_BYTES);
+    const nonceN = randomBytes(NONCE_BYTES);
+    return { N, A, nonceA, nonceN };
+  };
+
+  it('ehrlicher Ablauf: Verpflichtung stimmt, beide Seiten bilden denselben sechsstelligen Code', async () => {
+    const { N, A, nonceA, nonceN } = setupHonest();
+    const commit = await approverCommitment(A.publicKey, N.publicKey, nonceA);
+    expect(await verifyApproverCommitment(commit, A.publicKey, N.publicKey, nonceA)).toBe(true);
+    const codeN = await unlockCheckCode(N.publicKey, A.publicKey, nonceA, nonceN);
+    const codeA = await unlockCheckCode(N.publicKey, A.publicKey, nonceA, nonceN);
+    expect(codeN).toMatch(/^\d{3} \d{3}$/);
+    expect(codeA).toBe(codeN);
+  });
+
+  it('untergeschobener Schlüssel: A hat die Verpflichtung mit dem Schlüssel des Mittelsmanns gebildet, N prüft mit dem eigenen – Abbruch', async () => {
+    const { N, A, nonceA } = setupHonest();
+    const S = generateKeyPair();
+    const commitForS = await approverCommitment(A.publicKey, S.publicKey, nonceA);
+    expect(await verifyApproverCommitment(commitForS, A.publicKey, N.publicKey, nonceA)).toBe(false);
+    // Ebenso: Der Mittelsmann reicht N einen eigenen Schlüssel statt A's.
+    const commit = await approverCommitment(A.publicKey, N.publicKey, nonceA);
+    expect(await verifyApproverCommitment(commit, S.publicKey, N.publicKey, nonceA)).toBe(false);
+  });
+
+  it('untergeschobener Zufallswert beim Aufdecken oder verfälschte Verpflichtung: Prüfung schlägt fehl', async () => {
+    const { N, A, nonceA } = setupHonest();
+    const commit = await approverCommitment(A.publicKey, N.publicKey, nonceA);
+    expect(await verifyApproverCommitment(commit, A.publicKey, N.publicKey, randomBytes(NONCE_BYTES))).toBe(false);
+    const bent = commit.slice();
+    bent[0] ^= 1;
+    expect(await verifyApproverCommitment(bent, A.publicKey, N.publicKey, nonceA)).toBe(false);
+    expect(await verifyApproverCommitment(new Uint8Array(5), A.publicKey, N.publicKey, nonceA)).toBe(false);
+  });
+
+  it('ein untergeschobener Schlüssel oder Zufallswert auf einer Seite ergibt einen anderen Code', async () => {
+    const { N, A, nonceA, nonceN } = setupHonest();
+    const code = await unlockCheckCode(N.publicKey, A.publicKey, nonceA, nonceN);
+    expect(await unlockCheckCode(generateKeyPair().publicKey, A.publicKey, nonceA, nonceN)).not.toBe(code);
+    expect(await unlockCheckCode(N.publicKey, generateKeyPair().publicKey, nonceA, nonceN)).not.toBe(code);
+    expect(await unlockCheckCode(N.publicKey, A.publicKey, randomBytes(NONCE_BYTES), nonceN)).not.toBe(code);
+    expect(await unlockCheckCode(N.publicKey, A.publicKey, nonceA, randomBytes(NONCE_BYTES))).not.toBe(code);
+  });
+
+  it('Rollen sind fest: vertauschte Schlüssel ergeben einen anderen Code, falsche Längen werden abgelehnt', async () => {
+    const { N, A, nonceA, nonceN } = setupHonest();
+    expect(await unlockCheckCode(A.publicKey, N.publicKey, nonceA, nonceN)).not.toBe(await unlockCheckCode(N.publicKey, A.publicKey, nonceA, nonceN));
+    await expect(unlockCheckCode(N.publicKey, A.publicKey, new Uint8Array(3), nonceN)).rejects.toThrow();
+    await expect(approverCommitment(new Uint8Array(31), N.publicKey, nonceA)).rejects.toThrow();
+  });
+
+  it('Der Code deckt den Fall „Mittelsmann ändert beide Seiten“ nur mit Zufallstreffer ab: 200 Versuche mit festgelegter Verpflichtung treffen praktisch nie', async () => {
+    const { N, A, nonceA, nonceN } = setupHonest();
+    const target = await unlockCheckCode(N.publicKey, A.publicKey, nonceA, nonceN);
+    let hits = 0;
+    for (let i = 0; i < 200; i++) if ((await unlockCheckCode(N.publicKey, A.publicKey, nonceA, randomBytes(NONCE_BYTES))) === target) hits++;
+    expect(hits).toBeLessThan(3); // erwartet ≈ 0,0002
+  });
+});
+
+describe('QR-Angebot: Nachweis mit dem Geheimnis aus dem QR-Code', () => {
+  const secret = randomBytes(32);
+
+  it('gültiger Nachweis wird akzeptiert', async () => {
+    const pkN = generateKeyPair().publicKey;
+    const mac = await offerJoinMac(secret, 'offer-1234567890abcd', pkN);
+    expect(await verifyOfferJoinMac(secret, 'offer-1234567890abcd', pkN, mac)).toBe(true);
+  });
+
+  it('gefälschter Nachweis: anderer Schlüssel, anderes Angebot, falsches Geheimnis, Müll', async () => {
+    const pkN = generateKeyPair().publicKey;
+    const mac = await offerJoinMac(secret, 'offer-1234567890abcd', pkN);
+    expect(await verifyOfferJoinMac(secret, 'offer-1234567890abcd', generateKeyPair().publicKey, mac)).toBe(false); // Server schiebt Schlüssel unter
+    expect(await verifyOfferJoinMac(secret, 'offer-other-1234567890', pkN, mac)).toBe(false);
+    expect(await verifyOfferJoinMac(randomBytes(32), 'offer-1234567890abcd', pkN, mac)).toBe(false);
+    expect(await verifyOfferJoinMac(secret, 'offer-1234567890abcd', pkN, 'nicht-base64!')).toBe(false);
+    expect(await verifyOfferJoinMac(secret, 'offer-1234567890abcd', pkN, toBase64Url(randomBytes(32)))).toBe(false);
   });
 });

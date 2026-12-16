@@ -15,6 +15,8 @@ import {
   pollUnlockRequest,
   type Answer,
   type UnlockRequest,
+  UnlockProtocolError,
+  PROTOCOL_FAILED,
 } from './unlock';
 import { connectUserChannel } from './userChannel';
 import { useSession } from './useSession';
@@ -39,7 +41,7 @@ function useLeft(expiresAt: number | undefined): number {
 function UnlockRequestWait({ onDone }: { onDone: () => void }) {
   const [req, setReq] = useState<UnlockRequest | null>(null);
   const [code, setCode] = useState('');
-  const [phase, setPhase] = useState<'wait' | 'rejected' | 'expired'>('wait');
+  const [phase, setPhase] = useState<'wait' | 'rejected' | 'expired' | 'failed'>('wait');
   const [error, setError] = useState('');
   const [round, setRound] = useState(0);
   const left = useLeft(req?.expiresAt);
@@ -58,8 +60,9 @@ function UnlockRequestWait({ onDone }: { onDone: () => void }) {
         if (stop) return;
         setReq(r);
         let busy = false;
+        let dead = false;
         check = () => {
-          if (busy || stop) return;
+          if (busy || stop || dead) return;
           busy = true;
           pollUnlockRequest(r)
             .then(async (p) => {
@@ -76,7 +79,17 @@ function UnlockRequestWait({ onDone }: { onDone: () => void }) {
                 onDone();
               }
             })
-            .catch((e) => !stop && setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.'))
+            .catch((e) => {
+              if (stop) return;
+              if (e instanceof UnlockProtocolError) {
+                // Etwas wurde zwischen den Geräten verändert: aufhören, nichts abholen.
+                dead = true;
+                dropUnlockRequest();
+                setCode('');
+                return setPhase('failed');
+              }
+              setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+            })
             .finally(() => (busy = false));
         };
         off = connectUserChannel((n) => n.id === r.id && check(), check);
@@ -92,6 +105,7 @@ function UnlockRequestWait({ onDone }: { onDone: () => void }) {
   }, [round, onDone]);
 
   const gone = phase !== 'wait' || (!!req && left === 0);
+  const failed = phase === 'failed';
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       <h3 style={{ margin: 0 }}>Bestätige auf einem deiner anderen Geräte</h3>
@@ -109,7 +123,8 @@ function UnlockRequestWait({ onDone }: { onDone: () => void }) {
       )}
       {!gone && req && <span className="mb-settings-value">{code ? 'Warte auf Bestätigung …' : 'Warte auf ein anderes Gerät …'} Noch {left} s gültig.</span>}
       {phase === 'rejected' && <span role="alert">Dein anderes Gerät hat die Anfrage abgelehnt.</span>}
-      {gone && phase !== 'rejected' && <span role="alert">Die Anfrage ist abgelaufen.</span>}
+      {failed && <span role="alert">{PROTOCOL_FAILED}</span>}
+      {gone && phase !== 'rejected' && !failed && <span role="alert">Die Anfrage ist abgelaufen.</span>}
       {gone && (
         <button type="button" className="b-btn b-btn-primary" onClick={() => (dropUnlockRequest(), setRound((n) => n + 1))}>
           Neue Anfrage senden
@@ -197,7 +212,7 @@ export function UnlockInbox() {
     busy.current = true;
     try {
       const open = (await listUnlockRequests()).find((r) => !r.taken && r.expiresAt > Date.now() && !dismissed.current.has(r.id));
-      if (open) setAnswer(await openRequest(open.id));
+      if (open) setAnswer(await openRequest(open));
     } catch {
       /* kein Netz oder ein anderes Gerät war schneller */
     } finally {
@@ -237,6 +252,7 @@ export function UnlockInbox() {
 function ApprovalDialog({ answer, onClose, onFinished }: { answer: Answer | null; onClose: () => void; onFinished: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [code, setCode] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const approveRef = useRef<HTMLButtonElement>(null);
   const left = useLeft(answer?.expiresAt);
@@ -245,6 +261,17 @@ function ApprovalDialog({ answer, onClose, onFinished }: { answer: Answer | null
   useEffect(() => {
     setBusy(false);
     setError('');
+    setCode(null);
+    if (!answer) return;
+    // Commit-Reveal: erst wenn das neue Gerät seinen Zufallswert genannt hat, steht der Code fest.
+    const signal = { cancelled: false };
+    answer.waitForCode(signal).then(
+      (c) => !signal.cancelled && setCode(c),
+      (e) => !signal.cancelled && setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.'),
+    );
+    return () => {
+      signal.cancelled = true;
+    };
   }, [answer]);
 
   useEffect(() => {
@@ -295,12 +322,12 @@ function ApprovalDialog({ answer, onClose, onFinished }: { answer: Answer | null
               {answer.device.place ? `, ${answer.device.place}` : ''}. Zulassen?
             </p>
             <p style={{ margin: 0, textAlign: 'center' }}>
-              <CheckCode code={answer.code} />
+              {code ? <CheckCode code={code} /> : <span className="mb-settings-value">Sichere Verbindung wird geprüft …</span>}
               <br />
               <span className="mb-settings-value">Steht derselbe Code auf dem neuen Gerät? Nur dann zulassen – sonst „Ablehnen“. Noch {left} s.</span>
             </p>
             <span className="mb-settings-btns">
-              <button ref={approveRef} type="button" className="b-btn b-btn-primary" disabled={busy} onClick={() => act(() => answer.approve())}>
+              <button ref={approveRef} type="button" className="b-btn b-btn-primary" disabled={busy || !code} onClick={() => act(() => answer.approve())}>
                 Zulassen
               </button>
               <button type="button" className="b-btn" disabled={busy} onClick={() => act(() => answer.reject())}>
