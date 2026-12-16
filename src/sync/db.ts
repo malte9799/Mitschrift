@@ -36,25 +36,34 @@ export class SyncDb {
     return deleteDB(name);
   }
 
+  /** Nach `close()` (Sync getrennt) laufen späte Hintergrund-Aufrufe ins Leere statt mit einem Fehler. */
+  private closed = false;
+
   close() {
+    this.closed = true;
     this.db.close();
   }
 
-  getDoc(key: string) {
+  async getDoc(key: string) {
+    if (this.closed) return undefined;
     return this.db.get('docs', key);
   }
-  putDoc(key: string, state: Uint8Array) {
-    return this.db.put('docs', state, key);
+  async putDoc(key: string, state: Uint8Array) {
+    if (this.closed) return;
+    await this.db.put('docs', state, key);
   }
   async getMeta<T>(key: string): Promise<T | undefined> {
+    if (this.closed) return undefined;
     return (await this.db.get('meta', key)) as T | undefined;
   }
-  putMeta(key: string, value: unknown) {
-    return this.db.put('meta', value, key);
+  async putMeta(key: string, value: unknown) {
+    if (this.closed) return;
+    await this.db.put('meta', value, key);
   }
 
   /** Mehrere Dokumentzustände und ihre Ausgangs-Updates in einer Transaktion (Seeding). */
   async putMany(items: { docKey: string; state: Uint8Array }[]) {
+    if (this.closed) return;
     const tx = this.db.transaction(['docs', 'outbox'], 'readwrite');
     for (const it of items) {
       void tx.objectStore('docs').put(it.state, it.docKey);
@@ -63,14 +72,17 @@ export class SyncDb {
     await tx.done;
   }
 
-  addOutbox(docKey: string, update: Uint8Array) {
-    return this.db.add('outbox', { docKey, update });
+  async addOutbox(docKey: string, update: Uint8Array) {
+    if (this.closed) return;
+    await this.db.add('outbox', { docKey, update });
   }
-  deleteOutbox(key: number) {
-    return this.db.delete('outbox', key);
+  async deleteOutbox(key: number) {
+    if (this.closed) return;
+    await this.db.delete('outbox', key);
   }
   async outboxBatch(limit: number): Promise<OutboxRow[]> {
     const out: OutboxRow[] = [];
+    if (this.closed) return out;
     let cur = await this.db.transaction('outbox').store.openCursor();
     while (cur && out.length < limit) {
       out.push({ key: cur.key as number, ...cur.value });
@@ -78,7 +90,8 @@ export class SyncDb {
     }
     return out;
   }
-  outboxCount() {
+  async outboxCount() {
+    if (this.closed) return 0;
     return this.db.count('outbox');
   }
 }

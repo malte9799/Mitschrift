@@ -1,6 +1,6 @@
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
-import { idbAdapter } from '@/storage/idbAdapter';
+import { idbAdapter, putSyncedNote } from '@/storage/idbAdapter';
 import { emitExternalChange } from '@/storage/changes';
 import type { NotePatch, SyncHooks } from '@/storage';
 import type { Note } from '@/storage/types';
@@ -55,11 +55,12 @@ export function createApplier(engine: () => SyncEngine): Applier {
         }
         const patch: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(fields(meta))) {
-          if (k === 'createdAt' || k === 'updatedAt') continue;
+          if (k === 'createdAt') continue;
           if (!same((local as unknown as Record<string, unknown>)[k] ?? null, v)) patch[k] = v;
         }
         if (Object.keys(patch).length) {
-          await idbAdapter.updateNote(id, patch as NotePatch);
+          // Zeitstempel des anderen Geräts übernehmen, nicht „jetzt“.
+          await putSyncedNote(id, { ...(patch as Partial<Note>), updatedAt: meta.updatedAt ?? local.updatedAt });
           // Offene Notiz nicht neu aufbauen (Cursor!) – ihr Editor hängt direkt am Y.Doc.
           if (!e.isOpen(id)) changed.push(id);
         }
@@ -74,7 +75,9 @@ export function createApplier(engine: () => SyncEngine): Applier {
       if (!frag.length) return;
       const content = withSideNotes(JSON.stringify(yXmlFragmentToProsemirrorJSON(frag)), local.content);
       if (content === local.content) return;
-      await idbAdapter.updateNote(id, { content });
+      // Bearbeitungszeit aus dem Index (vom Gerät, das geändert hat). Das eigene Echo nach dem Hochladen
+      // ändert so nur die Schreibweise des JSON, nicht die Zeit.
+      await putSyncedNote(id, { content, updatedAt: engine().getMeta(id)?.updatedAt ?? local.updatedAt });
       emit([id]);
     },
   };

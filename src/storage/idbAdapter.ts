@@ -49,6 +49,21 @@ const dbPromise = openDB<MitschriftDB>('mitschrift', 7, {
 
 let lastTagCreated = 0;
 
+/**
+ * Nur für den Sync: Änderungen eines anderen Geräts übernehmen, mit dessen Zeitstempel. `updateNote` setzt immer
+ * „jetzt“ – dann sähe jede abgeglichene Notiz frisch bearbeitet aus und die Liste sortierte sich um.
+ */
+export async function putSyncedNote(id: string, patch: Partial<Note>): Promise<Note | undefined> {
+  const db = await dbPromise;
+  const tx = db.transaction('notes', 'readwrite');
+  const prev = await tx.store.get(id);
+  if (!prev) return undefined;
+  const next = { ...prev, ...patch, id };
+  await tx.store.put(next);
+  await tx.done;
+  return next;
+}
+
 /** Local-first-Speicher im Browser. */
 export const idbAdapter: StorageAdapter = {
   async listNotes() {

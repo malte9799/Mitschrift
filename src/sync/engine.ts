@@ -183,6 +183,8 @@ export class SyncEngine {
   stop() {
     this.stopped = true;
     clearTimeout(this.reconnectTimer);
+    for (const t of this.persistTimers.values()) clearTimeout(t);
+    this.persistTimers.clear();
     this.conn?.close();
     this.conn = null;
     for (const d of this.docs.values()) {
@@ -198,13 +200,23 @@ export class SyncEngine {
   // ---- Dokumente --------------------------------------------------------------------------------------------------
 
   private persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Zustand lokal sichern (im Hintergrund). Nach `stop()` ist die Datenbank zu – dann nichts mehr schreiben. */
+  private persistDoc(docKey: string, doc: Y.Doc): Promise<void> {
+    if (this.stopped) return Promise.resolve();
+    return this.o.db.putDoc(docKey, Y.encodeStateAsUpdate(doc)).catch((err) => {
+      if (!this.stopped) console.error('Mitschrift Sync: lokal speichern fehlgeschlagen', err);
+    });
+  }
+
   private schedulePersist(docKey: string, doc: Y.Doc) {
+    if (this.stopped) return;
     clearTimeout(this.persistTimers.get(docKey));
     this.persistTimers.set(
       docKey,
       setTimeout(() => {
         this.persistTimers.delete(docKey);
-        void this.o.db.putDoc(docKey, Y.encodeStateAsUpdate(doc));
+        void this.persistDoc(docKey, doc);
       }, 300),
     );
   }
@@ -242,7 +254,7 @@ export class SyncEngine {
     // Erst speichern, dann verwerfen – Notizen sollen nicht im Speicher liegen bleiben (20 000 Stück).
     clearTimeout(this.persistTimers.get(docKey));
     this.persistTimers.delete(docKey);
-    void this.o.db.putDoc(docKey, Y.encodeStateAsUpdate(e.doc)).then(() => {
+    void this.persistDoc(docKey, e.doc).then(() => {
       if (e.refs === 0 && this.docs.get(docKey) === e) {
         e.doc.destroy();
         this.docs.delete(docKey);
