@@ -11,6 +11,16 @@
       "autoPort": true
     },
     {
+      "name": "sync-server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "mitschrift-sync-server",
+        "dev"
+      ],
+      "port": 8787
+    },
+    {
       "name": "mitschrift-preview",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [
