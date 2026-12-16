@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '@/ui/Dialog';
+import { BillingSettings } from './BillingViews';
 import { ApiError, api, authClient, clearToken } from './client';
 import { openKeyDialog } from './keyDialogStore';
 import { forgetKeys, useKeyState } from './keyState';
@@ -143,6 +144,7 @@ export function AccountSettings() {
         </span>
       </div>
       {keyState === 'ready' && <PasskeySettings />}
+      <BillingSettings userId={user.id} />
       <div style={{ display: 'grid', gap: 6 }} role="list" aria-label="Geräte">
         {devices?.map((d) => (
           <div key={d.id} role="listitem" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>

@@ -1,0 +1,35 @@
+import { useState } from 'react';
+import { ApiError } from './client';
+import { describeBilling, openBillingPage, useBilling } from './billing';
+
+/** Konto → „Abo“: Plan und Stand, Abschließen und Verwalten (solange es nur den Beta-Zugang gibt, ist Abschließen gesperrt). */
+export function BillingSettings({ userId }: { userId: string }) {
+  const info = useBilling(userId);
+  const [error, setError] = useState('');
+
+  const go = (kind: 'checkout' | 'portal') =>
+    void openBillingPage(kind).catch((e) => setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.'));
+
+  return (
+    <div style={{ display: 'grid', gap: 6 }} aria-label="Abo">
+      <span>Abo: {info ? describeBilling(info) : '…'}</span>
+      {info && !info.active && info.status !== 'none' && (
+        <span className="mb-settings-value">Deine Bereiche sind pausiert: Alle können weiter lesen, aber niemand kann Änderungen speichern. Mit einem Abo geht es sofort weiter, es wird nichts gelöscht.</span>
+      )}
+      <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
+        {info && !info.active && (
+          <button type="button" className="b-btn b-btn-primary" disabled={!info.checkoutAvailable} onClick={() => go('checkout')}>
+            Abo abschließen
+          </button>
+        )}
+        {info?.portalAvailable && (
+          <button type="button" className="b-btn" onClick={() => go('portal')}>
+            Abo verwalten
+          </button>
+        )}
+      </span>
+      {info && !info.active && !info.checkoutAvailable && <span className="mb-settings-value">Das Bezahlen ist noch nicht freigeschaltet. Bis dahin gibt es Zugänge auf Einladung (Beta).</span>}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}

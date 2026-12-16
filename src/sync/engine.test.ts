@@ -215,6 +215,37 @@ describe('Sync-Engine', () => {
     await until(async () => texts(await b.engine.readContent('n1')).sort().join() === want);
   });
 
+  it('Pausierter Bereich (Abo des Besitzers abgelaufen): Änderungen bleiben in der Warteschlange, Lesen geht, danach läuft es weiter', async () => {
+    const server = new FakeServer();
+    const keys = await newRing();
+    const a = await client(server, keys, [note('n1', doc('Start'))]);
+    await until(() => online(a) && drained(a));
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.hasNote('n1'));
+
+    server.paused = true;
+    await editText(b, 'n1', 'während der Pause');
+    await until(() => b.engine.getStatus().paused === true);
+    expect(b.engine.getStatus().pending).toBeGreaterThan(0);
+    expect(texts(await a.engine.readContent('n1'))).toEqual(['Start']);
+
+    // Wieder verbinden, solange pausiert: sofort wieder „pausiert“, nichts geht raus.
+    server.setOnline(b.net, false);
+    await until(() => b.engine.getStatus().conn === 'offline');
+    server.setOnline(b.net, true);
+    await until(() => online(b) && b.engine.getStatus().paused === true);
+    expect(b.engine.getStatus().pending).toBeGreaterThan(0);
+
+    // Abo wieder da: nach dem nächsten Verbinden gehen die Änderungen raus.
+    server.paused = false;
+    server.setOnline(b.net, false);
+    await until(() => b.engine.getStatus().conn === 'offline');
+    server.setOnline(b.net, true);
+    await until(() => online(b) && drained(b));
+    expect(b.engine.getStatus().paused).toBe(false);
+    await until(async () => texts(await a.engine.readContent('n1')).sort().join() === ['Start', 'während der Pause'].sort().join());
+  });
+
   it('Beitretendes Gerät dupliziert vorhandene Notizen nie, lädt aber eigene neue hoch', async () => {
     const server = new FakeServer();
     const keys = await newRing();

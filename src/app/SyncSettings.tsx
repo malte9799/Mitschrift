@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, openKeyDialog, openLogin, useKeyState, useSession } from '@/account';
+import { ApiError, SUBSCRIPTION_HINT, openKeyDialog, openLogin, useBilling, useKeyState, useSession } from '@/account';
 import { useVaultState } from '@/storage/vault';
 import { confirmDialog } from '@/ui/Dialog';
 import { completePendingJoin, createInviteLink, createSpace, getRing, getSyncConfig, joinSpace, leaveSpace, listMySpaces, ownerDuties, parseLink, removeMember, setPendingJoin, startSync, useMyRole, useSyncGate, useSyncStatus } from '@/sync';
@@ -44,6 +44,9 @@ export function SyncSettings() {
   const myRole = useMyRole();
   const keyState = useKeyState();
   const { user } = useSession();
+  // Ohne Abo: keine eigenen Bereiche und kein Teilen (Mitarbeiten in eingeladenen Bereichen geht). Unbekannt (`null`) sperrt nichts, der Server entscheidet.
+  const billing = useBilling(user?.id);
+  const needsSub = billing !== null && !billing.active;
   const [config, setConfig] = useState(getSyncConfig);
   const [input, setInput] = useState('');
   const [error, setError] = useState('');
@@ -83,7 +86,9 @@ export function SyncSettings() {
   if (!config) {
     return (
       <div style={{ display: 'grid', gap: 8, maxWidth: 460 }}>
+        {needsSub && <span className="mb-settings-value" role="note">{SUBSCRIPTION_HINT}</span>}
         <div className="mb-settings-btns" style={{ flexWrap: 'wrap', gap: 8 }}>
+          {!needsSub && (
           <button
             type="button"
             className="b-btn"
@@ -98,6 +103,7 @@ export function SyncSettings() {
           >
             {user ? 'Bereich erstellen' : 'Anmelden und Bereich erstellen'}
           </button>
+          )}
           <input
             value={input}
             onChange={(e) => (setInput(e.target.value), setError(''))}
@@ -157,6 +163,10 @@ export function SyncSettings() {
       ? 'Kein Zugriff auf diesen Bereich: Du bist kein Mitglied (mehr), oder der Bereich wurde gelöscht.'
       : gate === 'error'
       ? 'Die Schlüssel des Bereichs konnten nicht geladen werden.'
+      : status.paused
+      ? role === 'owner'
+        ? 'Sync pausiert – dein Abo ist abgelaufen. Lesen geht weiter, deine Änderungen bleiben auf diesem Gerät und gehen raus, sobald du wieder ein Abo hast.'
+        : 'Sync pausiert – Abo des Besitzers abgelaufen. Lesen geht weiter, deine Änderungen bleiben auf diesem Gerät und gehen raus, sobald es weitergeht.'
       : status.seeding
       ? `Lade Notizen hoch … ${status.seeding.done} / ${status.seeding.total}`
       : status.conn === 'online'
@@ -242,7 +252,8 @@ export function SyncSettings() {
           Sync trennen
         </button>
       </span>
-      {role === 'owner' && gate === 'ok' && (
+      {role === 'owner' && gate === 'ok' && needsSub && <span className="mb-settings-value" role="note">{SUBSCRIPTION_HINT}</span>}
+      {role === 'owner' && gate === 'ok' && !needsSub && (
         <>
           <span className="mb-settings-value">Andere einladen (Link gilt einmal, 7 Tage, enthält keinen Schlüssel):</span>
           <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>

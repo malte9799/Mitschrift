@@ -31,6 +31,8 @@ export interface SyncStatus {
   seeding: { done: number; total: number } | null;
   /** HTTP-Status der Ablehnung, solange `conn === 'denied'`. */
   denied?: 401 | 403;
+  /** Der Server nimmt keine Änderungen an (Abo des Besitzers abgelaufen). Lesen geht, Änderungen bleiben lokal in der Warteschlange. */
+  paused?: boolean;
 }
 
 /** Wie der Sync Änderungen von anderen Geräten in den lokalen Speicher bringt (siehe bridge.ts). */
@@ -68,6 +70,8 @@ const INDEX = 'index';
 export const FIELD = 'default';
 const PAGE = 500;
 const SEED_BATCH = 100;
+/** Pausierter Bereich: so lange warten, bevor neu verbunden wird, um zu sehen, ob das Abo wieder gilt. */
+const PAUSE_RETRY_MS = 60_000;
 const BACKOFF = [1000, 2000, 5000, 10000, 30000];
 
 const noteKey = (id: string) => `n:${id}`;
@@ -156,6 +160,7 @@ export class SyncEngine {
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private chain: Promise<unknown> = Promise.resolve();
   private flushing = false;
+  private pauseTimer: ReturnType<typeof setTimeout> | undefined;
   private idCache = new Map<string, string>();
   private idToKey = new Map<string, string>();
   private pendingMeta = new Set<string>();
@@ -220,6 +225,7 @@ export class SyncEngine {
   stop() {
     this.stopped = true;
     clearTimeout(this.reconnectTimer);
+    clearTimeout(this.pauseTimer);
     for (const t of this.persistTimers.values()) clearTimeout(t);
     this.persistTimers.clear();
     this.conn?.close();
@@ -448,7 +454,7 @@ export class SyncEngine {
 
   /** Schickt alles aus der Warteschlange, sobald verbunden. Bestätigungen lösen die nächste Runde aus. */
   async flush() {
-    if (!this.conn || this.status.conn !== 'online' || this.flushing) return;
+    if (!this.conn || this.status.conn !== 'online' || this.flushing || this.status.paused) return;
     this.flushing = true;
     try {
       const rows = await this.o.db.outboxBatch(100);
@@ -480,7 +486,8 @@ export class SyncEngine {
 
   private connect() {
     if (this.stopped) return;
-    this.set({ conn: 'connecting' });
+    // Pausiert der Server noch, meldet er es gleich nach dem Verbinden wieder (`notice`).
+    this.set({ conn: 'connecting', paused: false });
     this.buffer = [];
     this.catchingUp = true;
     let conn: Connection;
@@ -554,7 +561,7 @@ export class SyncEngine {
   }
 
   private async onMessage(text: string) {
-    let msg: { t: string; id?: number; seq?: number; docId?: string; data?: string; kind?: string };
+    let msg: { t: string; id?: number; seq?: number; docId?: string; data?: string; kind?: string; code?: string };
     try {
       msg = JSON.parse(text);
     } catch {
@@ -563,7 +570,20 @@ export class SyncEngine {
     if (msg.t === 'ack' && typeof msg.id === 'number') await this.onAck(msg.id);
     else if (msg.t === 'update' && msg.seq != null && msg.docId && msg.data) await this.applyRemote([{ seq: msg.seq, docId: msg.docId, data: msg.data }]);
     else if (msg.t === 'aware' && msg.data) await this.applyAwareness(msg.data);
-    else if (msg.t === 'notice' && typeof msg.kind === 'string') this.o.onNotice?.(msg.kind);
+    else if (msg.t === 'notice' && msg.kind === 'paused') this.pause();
+    else if (msg.t === 'error' && msg.code === 'paused') {
+      // Die Änderung bleibt in der Warteschlange und geht später raus.
+      if (typeof msg.id === 'number') this.inFlight.delete(msg.id);
+      this.pause();
+    } else if (msg.t === 'notice' && typeof msg.kind === 'string') this.o.onNotice?.(msg.kind);
+  }
+
+  /** Server nimmt nichts an (Abo abgelaufen): nicht weiter senden, nach einer Minute neu verbinden und nachsehen, ob es wieder geht. */
+  private pause() {
+    if (this.status.paused) return;
+    this.set({ paused: true });
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = setTimeout(() => this.conn?.close(), PAUSE_RETRY_MS);
   }
 
   private async applyAwareness(data: string) {
