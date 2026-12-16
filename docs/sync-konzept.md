@@ -282,7 +282,7 @@ Anzahl und Größe der verschlüsselten Objekte, Zeitpunkte. Keine Titel, Tags, 
 > ein Y.Doc je Notiz (Feld `default`, lazy). Dokument-ID für den Server = HMAC des Schlüssels `index`/`n:<Notiz-ID>`;
 > der Klartext-Schlüssel steckt verschlüsselt in der Nachricht. Schlüssel: 32 Byte im Einladungslink, per HKDF in
 > AES-GCM- und HMAC-Schlüssel getrennt. Seeding nur für Notizen, die der Index noch nicht kennt (nach dem ersten
-> Abgleich) – so entsteht beim Beitreten kein doppelter Inhalt. Code: `src/sync/`, `server/`.
+> Abgleich) – so entsteht beim Beitreten kein doppelter Inhalt. Seeden zwei Geräte dieselbe Notiz, bevor sie voneinander wissen (Index-Update kommt spät, beide offline), baut jedes den Anfangszustand in einem Hilfsdokument mit aus Notiz-ID und Inhalt abgeleiteter clientID (SHA-256); die Einträge sind bytegleich und verschmelzen zu einem Satz statt den Inhalt doppelt zu zeigen. Code: `src/sync/`, `server/`.
 
 ## 4. Bezahlung & Abo
 

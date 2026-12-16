@@ -6,7 +6,5 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'server/test/**/*.test.ts'],
     environment: 'node',
-    // Die Sync-Engine-Tests hängen an Zeitabläufen (Seeding nach dem ersten Abgleich); bei vielen gleichzeitigen Testdateien wurden sie flackrig.
-    maxWorkers: 4,
   },
 });

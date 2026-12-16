@@ -1,12 +1,13 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { Schema } from '@tiptap/pm/model';
 import type { Note } from '@/storage/types';
 import { FakeServer } from '../../server/test/fakeServer';
 import { KeyRing, generateSecret } from './crypto';
 import { SyncDb } from './db';
-import { FIELD, SyncEngine } from './engine';
+import { FIELD, SyncEngine, buildSeedUpdate, contentToDocJson, seedClientId } from './engine';
 import { HttpStatusError, type Transport } from './transport';
 
 const schema = new Schema({
@@ -35,7 +36,7 @@ const newRing = (secrets: Record<number, string> = { 1: generateSecret() }) => K
 
 const engines: SyncEngine[] = [];
 let n = 0;
-async function client(server: FakeServer, keys: KeyRing, local: Note[] = []) {
+async function client(server: FakeServer, keys: KeyRing, local: Note[] = [], gate?: Promise<void>) {
   const net = server.client();
   const metaIds: string[] = [];
   const dbName = `test-${n++}`;
@@ -46,7 +47,10 @@ async function client(server: FakeServer, keys: KeyRing, local: Note[] = []) {
     transport: net.transport,
     applier: { metaChanged: (ids) => void metaIds.push(...ids), contentChanged: () => undefined },
     schema: () => schema,
-    listNotes: async () => local,
+    listNotes: async () => {
+      await gate; // hält das Seeding an, bis der Test es freigibt
+      return local;
+    },
     backoff: [10],
   });
   engines.push(engine);
@@ -78,7 +82,67 @@ afterEach(() => {
   engines.splice(0).forEach((e) => e.stop());
 });
 
+describe('Deterministisches Seeding', () => {
+  const seed = (id: string, content: string) => buildSeedUpdate(schema, id, contentToDocJson(content));
+  const merged = (...updates: Uint8Array[]) => {
+    const d = new Y.Doc();
+    for (const u of updates) Y.applyUpdate(d, u);
+    return texts(JSON.stringify(yXmlFragmentToProsemirrorJSON(d.getXmlFragment(FIELD))));
+  };
+
+  it('zwei unabhängige Seeds derselben Notiz ergeben in jeder Reihenfolge nur eine Kopie', async () => {
+    const a = await seed('n1', doc('Hallo'));
+    const b = await seed('n1', doc('Hallo'));
+    expect(merged(a, b)).toEqual(['Hallo']);
+    expect(merged(b, a)).toEqual(['Hallo']);
+  });
+
+  it('auch wenn ein Gerät schon weiterbearbeitet hat', async () => {
+    const a = await seed('n1', doc('Hallo'));
+    const live = new Y.Doc();
+    Y.applyUpdate(live, a);
+    const p = new Y.XmlElement('paragraph');
+    p.insert(0, [new Y.XmlText('Mehr')]);
+    live.getXmlFragment(FIELD).push([p]);
+    const edited = Y.encodeStateAsUpdate(live);
+    const b = await seed('n1', doc('Hallo'));
+    expect(merged(edited, b)).toEqual(['Hallo', 'Mehr']);
+    expect(merged(b, edited)).toEqual(['Hallo', 'Mehr']);
+  });
+
+  it('verschiedener Inhalt oder andere Notiz ergibt andere clientIDs', async () => {
+    const j = (c: string) => contentToDocJson(c)!;
+    const id = await seedClientId('n1', j(doc('Hallo')));
+    expect(id).toBe(await seedClientId('n1', j(doc('Hallo'))));
+    expect(id).not.toBe(await seedClientId('n1', j(doc('Welt'))));
+    expect(id).not.toBe(await seedClientId('n2', j(doc('Hallo'))));
+    expect(id).toBeGreaterThan(0);
+  });
+
+  it('erneutes Einspielen auf demselben Gerät ändert nichts', async () => {
+    const a = await seed('n1', doc('Hallo'));
+    expect(merged(a, a)).toEqual(['Hallo']);
+  });
+});
+
 describe('Sync-Engine', () => {
+  it('Zwei Geräte seeden dieselbe Notiz, bevor sie voneinander wissen: kein doppelter Inhalt', async () => {
+    const server = new FakeServer();
+    const keys = await newRing();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const a = await client(server, keys, [note('n1', doc('Hallo'))], gate);
+    const b = await client(server, keys, [note('n1', doc('Hallo'))], gate);
+    // Beide sind verbunden und haben einen leeren Index gesehen; erst jetzt dürfen beide seeden.
+    await until(() => online(a) && online(b));
+    release();
+    await until(() => drained(a) && drained(b) && a.engine.hasNote('n1') && b.engine.hasNote('n1'));
+    // Kurz warten, bis die Seeds des jeweils anderen Geräts angekommen und zusammengeführt sind.
+    await new Promise((r) => setTimeout(r, 150));
+    expect(texts(await a.engine.readContent('n1'))).toEqual(['Hallo']);
+    expect(texts(await b.engine.readContent('n1'))).toEqual(['Hallo']);
+  });
+
   it('Sync trennen: nach stop() lässt sich die lokale Sync-Datenbank löschen (blockiert nicht)', async () => {
     const server = new FakeServer();
     const a = await client(server, await newRing(), [note('n1', doc('Eins'))]);

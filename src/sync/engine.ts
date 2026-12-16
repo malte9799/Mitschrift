@@ -105,6 +105,40 @@ function fillFragment(schema: Schema, json: object, frag: Y.XmlFragment, id: str
   }
 }
 
+/** JSON mit sortierten Schlüsseln, damit gleicher Inhalt immer denselben Text ergibt. */
+function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+/** Yjs-clientID aus (Notiz, Inhalt): erste 4 Byte von SHA-256 als vorzeichenlose 32-Bit-Zahl (nie 0). */
+export async function seedClientId(noteId: string, json: object): Promise<number> {
+  const bytes = new TextEncoder().encode(`${noteId}\0${canonicalJson(json)}`);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return (new DataView(hash.buffer).getUint32(0) || 1) >>> 0;
+}
+
+/**
+ * Anfangsinhalt einer Notiz als Y-Update. Der Zustand entsteht in einem Hilfsdokument, dessen clientID aus Notiz und
+ * Inhalt abgeleitet ist: Zwei Geräte, die dieselbe Notiz unabhängig voneinander übernehmen, erzeugen bytegleiche
+ * Einträge, die Yjs beim Zusammenführen als einen Satz behandelt (statt den Inhalt doppelt einzufügen). Diese
+ * clientID wird nie zum Bearbeiten benutzt.
+ */
+export async function buildSeedUpdate(schema: Schema, id: string, json: object | null): Promise<Uint8Array> {
+  const doc = new Y.Doc();
+  if (json) {
+    doc.clientID = await seedClientId(id, json);
+    fillFragment(schema, json, doc.getXmlFragment(FIELD), id);
+  }
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return update;
+}
+
 export class SyncEngine {
   readonly index = new Y.Doc();
   private notes = this.index.getMap<Y.Map<unknown>>('notes');
@@ -330,7 +364,8 @@ export class SyncEngine {
     const e = await this.loadDoc(noteKey(id));
     const frag = e.doc.getXmlFragment(FIELD);
     const json = contentToDocJson(content);
-    if (!frag.length && json) fillFragment(await this.o.schema(), json, frag, id);
+    // Nicht selbst ins Dokument schreiben (eigene zufällige clientID), sondern das deterministische Seed-Update einspielen.
+    if (!frag.length && json) Y.applyUpdate(e.doc, await buildSeedUpdate(await this.o.schema(), id, json));
     this.dropIfUnused(noteKey(id));
   }
 
@@ -364,11 +399,7 @@ export class SyncEngine {
       const batch = todo.slice(i, i + SEED_BATCH).filter((n) => !this.notes.has(n.id));
       const items: { docKey: string; state: Uint8Array }[] = [];
       for (const n of batch) {
-        const doc = new Y.Doc();
-        const json = contentToDocJson(n.content);
-        if (json) fillFragment(schema, json, doc.getXmlFragment(FIELD), n.id);
-        items.push({ docKey: noteKey(n.id), state: Y.encodeStateAsUpdate(doc) });
-        doc.destroy();
+        items.push({ docKey: noteKey(n.id), state: await buildSeedUpdate(schema, n.id, contentToDocJson(n.content)) });
       }
       await this.o.db.putMany(items);
       this.set({ pending: this.status.pending + items.length });
