@@ -54,6 +54,8 @@ body{background:var(--paper-2)}
   .app-main{padding-right:0}
   .app-page{margin:0 var(--gap) var(--gap) 0;border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
   .app:not(.has-sidebar) .app-page{margin-left:var(--gap)}
+  /* Alle Dokumente liegt ohne Karte direkt auf dem Hintergrund, wie die Seitenleiste. */
+  .app-page:has(> .lib-screen){background:transparent;border-color:transparent;box-shadow:none;--lib-bg:var(--paper-2)}
   .app:not(.has-sidebar) .topbar{padding-left:var(--gap)}
   .app:has(.note-panel) .app-page{margin-right:var(--panel-w)}
   /* Die Block-Leiste beginnt unter der oberen Zeile; deren Knöpfe stehen ganz rechts. */

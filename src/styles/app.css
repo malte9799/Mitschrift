@@ -413,7 +413,8 @@ button.tag-main{cursor:pointer}
 
 /* ---------- Startseite / Übersicht ---------- */
 .lib-screen{height:100%;overflow-y:auto}
-.lib-bar2{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;margin:0 -8px 18px;padding:14px 8px 12px;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.lib{max-width:1280px;margin:0 auto;padding:4px 36px 96px}
+.lib-bar2{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;margin:0 -8px 18px;padding:14px 8px 12px;background:color-mix(in srgb,var(--lib-bg,var(--paper)) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .lib-new{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;box-shadow:var(--shadow-sm);transition:background .15s,transform .15s}
 .lib-new:hover{background:var(--hover)}
 .lib-new:active{transform:scale(.94)}
