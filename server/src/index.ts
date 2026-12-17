@@ -1,9 +1,10 @@
-import { billingCheckout, billingInfo, billingPortal, billingWebhook } from './billing/routes';
+import { accountOverview, deletionPreview } from './account';
+import { billingCheckout, billingInfo, billingPortal, billingWebhook, cancelUserSubscription } from './billing/routes';
 import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
 import { createAuth, enabledProviders, originAllowed } from './auth';
 import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
 import type { Env } from './env';
-import { isOtpSendRequest, limitOtpRequest } from './otpLimit';
+import { isOtpSendRequest, limitOtpRequest, otpTarget } from './otpLimit';
 import { SpaceDO } from './space';
 import { UserDO } from './userChannel';
 import { euNamespace } from './jurisdiction';
@@ -34,16 +35,19 @@ import {
   createSpace,
   d1Db,
   deleteAccountData,
+  deleteSpaceRows,
   getMember,
   getMemberKeys,
   grantMemberKeys,
   issueTicket,
+  leaveSpace,
   listMembers,
   ownedSpaceIds,
   putOwnKey,
   removeMember,
   requireRole,
   rotateSpaceKey,
+  setMemberRole,
   userSpaces,
   type Db,
 } from './spaces';
@@ -117,9 +121,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   const auth = createAuth(env, (p) => ctx.waitUntil(p));
   if (path.startsWith('/api/auth/')) {
     if (isOtpSendRequest(req)) {
-      const body = (await readJson(req.clone())) as { email?: unknown };
+      const body = (await readJson(req.clone())) as { email?: unknown; newEmail?: unknown };
       const ip = req.headers.get('cf-connecting-ip') ?? 'lokal';
-      await limitOtpRequest(db, typeof body.email === 'string' ? body.email : '', ip);
+      await limitOtpRequest(db, otpTarget(body), ip);
     }
     return auth.handler(req);
   }
@@ -184,12 +188,42 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (!user) return text('Bitte anmelden.', 401);
 
   if (path === '/api/account' && req.method === 'DELETE') {
-    // Daten der eigenen Bereiche zuerst aus den Durable Objects entfernen, dann die Zeilen in D1.
-    for (const id of await ownedSpaceIds(db, user.id)) await spaceStub(env, id).wipe();
+    // 1. Abo beim Anbieter beenden (scheitert das, bleibt alles, wie es ist), 2. Daten der eigenen Bereiche aus den Durable Objects,
+    // 3. alle Zeilen in D1, 4. aus fremden Bereichen austragen (offene Verbindungen schließen, Besitzer-Geräte rotieren den Schlüssel).
+    await cancelUserSubscription(db, user.id);
+    const owned = await ownedSpaceIds(db, user.id);
+    const joined = (await userSpaces(db, user.id)).filter((s) => !owned.includes(s.id)).map((s) => s.id);
+    await Promise.all(owned.map((id) => spaceStub(env, id).wipe()));
     await deleteAccountData(db, user.id, user.email);
-    ctx.waitUntil(Promise.resolve(userStub(env, user.id).closeAll()).catch(() => undefined));
+    ctx.waitUntil(
+      Promise.allSettled([
+        userStub(env, user.id).closeAll(),
+        ...joined.map(async (id) => {
+          const stub = spaceStub(env, id);
+          await stub.kick(user.id);
+          await stub.notify('members');
+        }),
+      ]),
+    );
     return json({ ok: true });
   }
+  if (path === '/api/account/overview' && req.method === 'GET') {
+    // Bereiche mit Mitgliedern; den belegten Platz liefern die Durable Objects der eigenen Bereiche (Besitzer zahlt den Speicher).
+    const spaces = await accountOverview(db, user.id);
+    const usage = await Promise.all(
+      spaces.map(async (s) => {
+        if (s.owner?.userId !== user.id) return null;
+        try {
+          return await spaceStub(env, s.id).usage();
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const withUsage = spaces.map((s, i) => ({ ...s, usage: usage[i] }));
+    return json({ spaces: withUsage, totalBytes: withUsage.reduce((n, s) => n + (s.usage?.bytes ?? 0), 0) });
+  }
+  if (path === '/api/account/deletion-preview' && req.method === 'GET') return json(await deletionPreview(db, user.id));
 
   // Abo: eigener Stand, Checkout und Kundenportal (solange es nur den Beta-Zugang gibt: 501).
   if (path === '/api/billing' && req.method === 'GET') return json(await billingInfo(db, env, user.id));
@@ -319,6 +353,35 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     await stub.kick(target);
     ctx.waitUntil(stub.notify('members'));
     return json(r);
+  }
+
+  // Rolle ändern (Besitzer): die offenen Verbindungen des Mitglieds bekommen die neue Rolle sofort.
+  const mr = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/role$/.exec(path);
+  if (mr && SPACE_ID.test(mr[1]) && req.method === 'PUT') {
+    const target = decodeURIComponent(mr[2]);
+    const r = await setMemberRole(db, mr[1], user.id, target, (await readJson(req)).role);
+    const stub = spaceStub(env, mr[1]);
+    await stub.setRole(target, r.role);
+    ctx.waitUntil(Promise.resolve(stub.notify('members')).catch(() => undefined));
+    return json(r);
+  }
+
+  // Bereich verlassen (Mitglied) oder löschen (Besitzer).
+  const lv = /^\/api\/spaces\/([^/]+)\/leave$/.exec(path);
+  if (lv && SPACE_ID.test(lv[1]) && req.method === 'POST') {
+    const r = await leaveSpace(db, lv[1], user.id);
+    const stub = spaceStub(env, lv[1]);
+    await stub.kick(user.id);
+    ctx.waitUntil(Promise.resolve(stub.notify('members')).catch(() => undefined));
+    return json(r);
+  }
+  const sp = /^\/api\/spaces\/([^/]+)$/.exec(path);
+  if (sp && SPACE_ID.test(sp[1]) && req.method === 'DELETE') {
+    await requireRole(db, sp[1], user.id, 'owner');
+    // Erst die Daten im Durable Object (schließt auch alle Verbindungen), dann die Zeilen in D1: ein Wiederholen nach einem Fehler bleibt möglich.
+    await spaceStub(env, sp[1]).wipe();
+    await deleteSpaceRows(db, sp[1], user.id);
+    return json({ ok: true });
   }
 
   if (mk && SPACE_ID.test(mk[1]) && req.method === 'POST') {

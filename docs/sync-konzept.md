@@ -333,15 +333,34 @@ Einladung gehen immer.
 
 ## 5. Account-Verwaltung (Einstellungen → „Konto“)
 
-- Profil: Name, E-Mail ändern, Avatar.
-- Anmeldewege: verknüpfte SSO-Konten, Passkeys hinzufügen/entfernen.
-- **Geräte**: Liste aller Sessions („MacBook, zuletzt aktiv vor 2 Min“), einzeln abmelden, „Neues Gerät koppeln“ (QR).
-- Sicherheit: Wiederherstellungsschlüssel neu erzeugen, Passphrase setzen.
-- Abo: Plan, nächste Zahlung, Rechnungen → Kundenportal.
-- Bereiche: eigene/geteilte Bereiche, Mitglieder, Rollen (Besitzer, Bearbeiten, Lesen), Einladungen, Link-Freigaben.
-- Speicher: belegter Platz.
-- Daten: alles exportieren (gibt es schon als Backup), Sync für dieses Gerät ausschalten, **Konto löschen**
-  (DSGVO; löscht D1-Zeilen, DO-Daten und R2-Objekte, Abo wird gekündigt).
+Gebaut (nur mit Beta-Schalter), als eigene Einträge unter „Konto“:
+
+- **Konto:** Anmeldung, Verschlüsselung (einrichten/entsperren), Abo, Geräte (Sitzungen einzeln oder überall abmelden). Schon vorher da.
+- **Profil:** Anzeigename (`updateUser` von Better Auth) und E-Mail-Adresse ändern über den Better-Auth-Ablauf `emailOtp.requestEmailChange` / `changeEmail`:
+  6-stelliger Code an die **neue** Adresse (5 Minuten). Die Anfrage zählt in dieselbe Mengenbegrenzung wie das Anmelden (je Zieladresse 5/Stunde, je IP 20/Stunde,
+  `otpLimit.ts`). Eine schon vergebene Adresse verrät sich nicht. Schlüssel und Bereiche hängen an der Konto-ID, nicht an der E-Mail-Adresse.
+- **Entsperr-Wege:** an einer Stelle Wiederherstellungsschlüssel (neu erzeugen), Freigabe auf anderem Gerät, Passkeys. „Neu erzeugen“ braucht den entsperrten Konto-Schlüssel:
+  der wird mit einem neuen Wiederherstellungsschlüssel verpackt, die Server-Zeile ersetzt (`PUT /api/account/keys/recovery`), der neue Schlüssel einmal angezeigt (gleiche Bestätigung
+  wie beim Einrichten: erste Gruppe abtippen). Der alte Schlüssel ist danach ungültig, der Konto-Schlüssel bleibt derselbe.
+- **Bereiche & Speicher:** eigene und geteilte Bereiche mit meiner Rolle, allen Mitgliedern, Besitzer; Besitzer ändern Rollen (Bearbeiten/Nur lesen, `PUT …/members/:id/role`,
+  gilt sofort auch für offene Verbindungen) und entfernen Mitglieder (bestehender Ablauf mit Rotation); Mitglieder verlassen Bereiche (`POST …/leave`, danach Rotation wie beim Entfernen);
+  Besitzer löschen Bereiche (`DELETE /api/spaces/:id`: erst Durable-Object-Speicher, dann D1-Zeilen; die Rückfrage nennt den Bereich, die betroffenen Mitglieder und den Platz).
+  Bereiche haben keinen Namen (der Server kennt keine Titel), sie heißen nach den ersten 6 Zeichen der ID.
+- **Speicher:** belegter Platz je eigenem Bereich und gesamt, neben dem Abo. Das `SpaceDO` führt dafür einen Zähler (Tabelle `meta`, Bytes aus Dokument-ID und verschlüsselten Daten, bei
+  `append`/`compact` mitgeführt; ältere Bereiche rechnen ihn beim ersten Abruf einmal aus dem Log). Der Worker fragt die Durable Objects nur der eigenen Bereiche (`GET /api/account/overview`).
+  Dateien/R2 gibt es noch nicht und zählen nicht.
+- **Daten:** Export = das vorhandene Backup (Knopf öffnet es); Konto löschen.
+
+**Konto löschen (DSGVO):** `GET /api/account/deletion-preview` liefert eigene Bereiche samt Mitgliedern; die Rückfrage listet sie. Entscheidung: Bereiche mit anderen Mitgliedern werden **mit** gelöscht
+(deutliche Warnung mit E-Mail-Adressen), kein Übertragen: Dafür müsste ein neues Besitzer-Konto Abo, Schlüssel-Verpackung und Rotation übernehmen, das ist nicht „einfach“.
+Ablauf: (1) Abo beim Anbieter beenden (`BillingProvider.cancelSubscription`, bei `beta` nichts; scheitert es, bleibt das Konto bestehen), (2) Durable-Object-Speicher eigener Bereiche (`wipe`),
+(3) alle D1-Zeilen, (4) aus fremden Bereichen austragen (Verbindungen schließen, `needs_rotation` vormerken, damit ein Besitzer-Gerät den Schlüssel erneuert).
+D1-Zeilen: `user`, `session`, `account`, `verification` (Anmelde- und E-Mail-Wechsel-Codes), `account_keys`, `passkey_wrap`, `device_grant`, `pairing` (als Bestätiger), `subscription`,
+`space` (eigene) samt `space_member`, `space_key`, `space_invite`, `ws_ticket`, in fremden Bereichen Mitgliedschaft, Schlüssel, erstellte/eingelöste Einladungen, `rate_limit`-Zeilen mit E-Mail oder Konto-ID.
+`billing_event` hat keinen Nutzerbezug (nur Ereignis-ID, Anbieter, Zeit). Ein Test (`server/test/account.test.ts`) durchsucht **jede** Tabelle nach Konto-ID und E-Mail und kennt die Tabellenliste,
+damit eine neue Tabelle nicht unbemerkt vergessen wird. `rate_limit`-Zeilen (IP im Schlüssel) werden zusätzlich nach 24 Stunden bei der nächsten Anfrage gelöscht.
+
+Noch offen aus der ursprünglichen Liste: Avatar, verknüpfte SSO-Konten verwalten, Passphrase, Einladungen/Link-Freigaben als Liste (Einladungen entstehen weiter unter „Sync“).
 
 ## 6. Recht & Betrieb (Deutschland)
 
@@ -359,6 +378,7 @@ Einladung gehen immer.
 | 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub/Microsoft, Konto-Seite (Geräte, Abmelden, Löschen), Bereiche/Mitglieder/Einladungen in D1 – **gebaut** (Tauri-Deep-Link für OAuth offen) | 1 Woche |
 | 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Freigabe auf anderem Gerät und Passkey/PRF zum Entsperren: Phase 2b, gebaut) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
+| 4b | **Konto-Verwaltung**: Profil (Name, E-Mail mit Code), Entsperr-Wege, Bereiche/Rollen/Verlassen/Löschen, Speicherzähler, vollständiges Konto-Löschen – **gebaut** | – |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); echter Anbieter, Checkout, Portal und Rechtstexte offen | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
 | 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |

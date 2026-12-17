@@ -572,11 +572,34 @@ try {
   chA.ws?.close();
   chO.ws?.close();
 
+  // ---- Konto-Verwaltung: Name, Wiederherstellungsschlüssel, Überblick, Rolle, Verlassen, Bereich löschen ----
+  check('Name ändern', (await a.req('POST', '/api/auth/update-user', { name: 'Anna Neu' })).status === 200 && (await (await a.req('GET', '/api/auth/get-session')).json())?.user?.name === 'Anna Neu');
+  const newWrap = K.toBase64Url(await K.wrapAmk(anna.amk, K.generateRecoveryKey(), anna.id));
+  const keysBefore = await (await a.req('GET', '/api/account/keys')).json();
+  check('Wiederherstellungsschlüssel erneuern: Zeile ersetzt, Rest unverändert', (await a.req('PUT', '/api/account/keys/recovery', { wrappedAmkRecovery: newWrap })).status === 200 && (await (await a.req('GET', '/api/account/keys')).json()).wrappedAmkRecovery === newWrap && (await (await a.req('GET', '/api/account/keys')).json()).publicKey === keysBefore.publicKey);
+  const ov = await (await a.req('GET', '/api/account/overview')).json();
+  const mySp = ov.spaces.find((x) => x.id === id);
+  check('Überblick: Bereich mit Mitgliedern, Speicher aus dem Durable Object', !!mySp && mySp.role === 'owner' && mySp.members.length >= 3 && typeof mySp.usage?.bytes === 'number' && mySp.usage.bytes > 0 && ov.totalBytes >= mySp.usage.bytes, JSON.stringify(ov).slice(0, 300));
+  const ovB = await (await d.req('GET', '/api/account/overview')).json();
+  check('Überblick (Mitglied): geteilter Bereich ohne Speicherangabe', ovB.spaces.find((x) => x.id === id)?.usage === null);
+  check('Rolle ändern: Mitglied darf nicht (403), Besitzer ja', (await d.req('PUT', `/api/spaces/${id}/members/${users.dora.id}/role`, { role: 'editor' })).status === 403 && (await a.req('PUT', `/api/spaces/${id}/members/${users.dora.id}/role`, { role: 'editor' })).status === 200 && (await (await d.req('GET', `/api/spaces/${id}/me`)).json()).role === 'editor');
+  check('Besitzer: Rolle „owner“ und eigene Rolle abgelehnt (400)', (await a.req('PUT', `/api/spaces/${id}/members/${users.dora.id}/role`, { role: 'owner' })).status === 400 && (await a.req('PUT', `/api/spaces/${id}/members/${anna.id}/role`, { role: 'viewer' })).status === 400);
+  const prev = await (await a.req('GET', '/api/account/deletion-preview')).json();
+  check('Vorschau fürs Löschen nennt die Mitglieder', prev.ownedSpaces.find((x) => x.id === id)?.others.length >= 2, JSON.stringify(prev).slice(0, 200));
+  check('Besitzer kann nicht verlassen (400); Mitglied verlässt (200) und ist raus (403)', (await a.req('POST', `/api/spaces/${id}/leave`)).status === 400 && (await d.req('POST', `/api/spaces/${id}/leave`)).status === 200 && (await d.req('POST', `/api/spaces/${id}/ticket`)).status === 403);
+  check('Bereich löschen: Mitglied darf nicht (403)', (await b.req('DELETE', `/api/spaces/${id}`)).status === 403);
+  const wsBefore = await openWs(a, id);
+  check('Bereich löschen: Besitzer (200), Verbindungen zu, Bereich weg, Speicher weg', (await a.req('DELETE', `/api/spaces/${id}`)).status === 200 && (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403 && !(await (await a.req('GET', '/api/account/overview')).json()).spaces.some((x) => x.id === id));
+  await sleep(1500);
+  // Lokal (workerd) bleibt die Verbindung nach `deleteAll` im Zustand „schließt“ (2): der Server hat sie geschlossen, das Beenden des TCP-Kanals fehlt.
+  check('Offene Verbindung wurde vom Server geschlossen', wsBefore.ws?.readyState >= 2, `${wsBefore.state?.closeCode} state=${wsBefore.ws?.readyState}`);
+  wsBefore.ws?.close();
+
   // Konto löschen: Außenstehende, dann die Besitzerin samt Bereich.
   check('Konto löschen (Außenstehende)', (await o.req('DELETE', '/api/account')).status === 200);
   check('danach: Sitzung ungültig (401)', (await o.req('POST', '/api/spaces')).status === 401);
   check('Konto löschen (Besitzerin)', (await a.req('DELETE', '/api/account')).status === 200);
-  check('Bereich der Besitzerin ist weg (Ticket 403)', (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403);
+  check("Bereich der Besitzerin ist weg (Ticket 403)", (await b.req("POST", `/api/spaces/${id}/ticket`)).status === 403);
   for (const w of [wa, wb, wd]) w.ws?.close();
 } catch (e) {
   console.error(e);

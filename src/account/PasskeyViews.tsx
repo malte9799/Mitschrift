@@ -59,7 +59,15 @@ export function PasskeySettings() {
     listPasskeys().then(setList, () => setError('Die Passkeys konnten nicht geladen werden.'));
   }, [support]);
 
-  if (support === null || support === 'no') return null;
+  if (support === null) return null;
+  if (support === 'no') {
+    return (
+      <div style={{ display: 'grid', gap: 6 }} aria-label="Passkeys">
+        <span>Passkeys zum Entsperren</span>
+        <span className="mb-settings-value">Hier nicht verfügbar: Dieser Browser bzw. die App unterstützt keine Passkeys mit Schlüssel-Ableitung. In Safari, Chrome oder Edge mit synchronisiertem Passkey (iCloud-Schlüsselbund, Google-Passwortmanager) geht es.</span>
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'grid', gap: 6 }} aria-label="Passkeys">
       <span>Passkeys zum Entsperren</span>

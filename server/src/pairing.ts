@@ -25,8 +25,12 @@ interface Row {
   sealed_amk: string | null;
 }
 
+export const RATE_LIMIT_KEEP_MS = 24 * 60 * 60 * 1000;
+
 /** Mengenbegrenzung: höchstens `limit` Aufrufe je Schlüssel (z. B. IP) und Zeitfenster. Wirft 429. */
 export async function rateLimit(db: Db, key: string, limit: number, windowMs: number, now = Date.now()): Promise<void> {
+  // Zeilen enthalten IP-Adressen bzw. E-Mail-Adressen im Schlüssel: nach einem Tag ohne Aufruf weg (die Fenster sind höchstens eine Stunde lang).
+  await db.all('DELETE FROM rate_limit WHERE window_start < ?', now - RATE_LIMIT_KEEP_MS);
   const rows = await db.all<{ count: number }>(
     `INSERT INTO rate_limit (key, window_start, count) VALUES (?, ?, 1)
      ON CONFLICT (key) DO UPDATE SET

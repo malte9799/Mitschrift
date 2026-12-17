@@ -231,7 +231,7 @@ describe('Konto löschen', () => {
     // Bobs Bereich bleibt, samt Bob als Besitzer; Alice ist dort kein Mitglied mehr.
     expect(await getRole(t.db, theirs.id, 'bob')).toBe('owner');
     expect(await getRole(t.db, theirs.id, 'alice')).toBeNull();
-    expect(count(`SELECT count(*) n FROM space_invite WHERE space_id = '${theirs.id}'`)).toBe(2);
+    expect(count(`SELECT count(*) n FROM space_invite WHERE space_id = '${theirs.id}'`)).toBe(1); // nur Bobs offene Einladung; die, mit der Alice beitrat, geht mit ihr
     // Carol und ihre Sitzung bleiben, ihr Zugriff auf Alices gelöschten Bereich nicht.
     expect(count(`SELECT count(*) n FROM session WHERE userId = 'carol'`)).toBe(1);
     expect(await getRole(t.db, mine.id, 'carol')).toBeNull();

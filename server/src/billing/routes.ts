@@ -46,3 +46,25 @@ export async function billingWebhook(db: Db, name: string, req: Request) {
   if (!ev) return { ok: true, ignored: true };
   return { ok: true, result: await applyEvent(db, ev) };
 }
+
+/**
+ * Beim Löschen des Kontos: laufendes Abo beim Anbieter beenden (Beta: nichts). Wirft, wenn der Anbieter es nicht kündigen kann,
+ * und das Konto bleibt dann bestehen. Die Zeilen löscht `deleteAccountData`.
+ */
+export async function cancelUserSubscription(db: Db, userId: string, resolve: typeof getProvider = getProvider): Promise<{ provider: string } | null> {
+  const sub = await getSubscription(db, userId);
+  if (!sub) return null;
+  const provider = resolve(sub.provider);
+  // Unbekannter Anbieter mit Abo-ID: lieber abbrechen, als weiter abzubuchen.
+  if (!provider) {
+    if (sub.provider_subscription_id) throw new HttpError(502, 'Das Abo läuft bei einem Anbieter, der nicht erreichbar ist. Bitte kündige es dort zuerst.');
+    return { provider: sub.provider };
+  }
+  try {
+    await provider.cancelSubscription({ customerId: sub.provider_customer_id, subscriptionId: sub.provider_subscription_id });
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(502, 'Das Abo konnte beim Zahlungsanbieter nicht gekündigt werden. Das Konto wurde nicht gelöscht, bitte versuche es später noch einmal.');
+  }
+  return { provider: provider.name };
+}

@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { EntitlementCache, spaceEntitled } from './billing/entitlement';
-import { compactDoc, handleClientMessage, kickUser, listUpdates, MAX_MESSAGE_CHARS, PAUSED_MESSAGE, roleCanWrite, type SpaceRole } from './protocol';
+import { compactDoc, handleClientMessage, kickUser, setSocketRole, listUpdates, MAX_MESSAGE_CHARS, PAUSED_MESSAGE, roleCanWrite, type SpaceRole } from './protocol';
 import { d1Db } from './spaces';
 import { SpaceStore } from './store';
 
@@ -71,6 +71,16 @@ export class SpaceDO extends DurableObject<Env> {
   /** Schließt alle Verbindungen eines entfernten Mitglieds. Nur der Worker ruft das auf. */
   kick(userId: string): number {
     return kickUser(this.ctx.getWebSockets(), userId);
+  }
+
+  /** Neue Rolle eines Mitglieds für dessen offene Verbindungen. Nur der Worker ruft das auf. */
+  setRole(userId: string, role: SpaceRole): number {
+    return setSocketRole(this.ctx.getWebSockets(), userId, role);
+  }
+
+  /** Belegter Platz dieses Bereichs (Bytes der verschlüsselten Zeilen). Nur der Worker ruft das auf. */
+  usage(): { bytes: number; rows: number } {
+    return this.store.usage();
   }
 
   /** Eine Benachrichtigung an alle verbundenen Geräte (z. B. „Mitglieder geändert“). Nur der Worker ruft das auf. */

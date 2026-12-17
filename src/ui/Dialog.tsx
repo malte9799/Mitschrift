@@ -84,7 +84,7 @@ export function DialogHost() {
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', bounce: 0.25, duration: 0.35 }}
           >
-            <p id={textId}>{req.message}</p>
+            <p id={textId} style={{ whiteSpace: 'pre-line' }}>{req.message}</p>
             <div className="dialog-actions">
               {req.cancelLabel && (
                 <button ref={cancelRef} type="button" className="b-btn" onClick={() => close(false)}>

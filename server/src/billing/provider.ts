@@ -38,6 +38,11 @@ export interface BillingProvider {
   acceptsWebhooks: boolean;
   createCheckout(user: BillingUser, plan: string, returnUrl: string): Promise<string>;
   portalUrl(user: BillingUser): Promise<string>;
+  /**
+   * Das Abo sofort beim Anbieter beenden (beim Löschen des Kontos), damit nichts weiter abgebucht wird. Wirft bei Fehlern;
+   * dann bricht das Löschen ab, statt ein zahlendes Abo ohne Konto zu hinterlassen.
+   */
+  cancelSubscription(sub: { customerId: string | null; subscriptionId: string | null }): Promise<void>;
   verifyWebhook(req: Request): Promise<NormalizedEvent | null>;
 }
 
@@ -51,6 +56,9 @@ export const betaProvider: BillingProvider = {
   },
   async portalUrl() {
     throw new HttpError(501, 'Noch kein Zahlungsanbieter.', 'no_provider');
+  },
+  async cancelSubscription() {
+    // Beta-Zugang: kein Geld, kein Anbieter – nichts zu kündigen (die Zeile in `subscription` löscht das Löschen des Kontos).
   },
   async verifyWebhook() {
     throw new HttpError(404, 'Nicht gefunden');

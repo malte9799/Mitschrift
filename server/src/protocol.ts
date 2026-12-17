@@ -84,7 +84,20 @@ export function compactDoc(store: SpaceStore, body: { docId?: string; upToSeq?: 
 /** Verbindungen eines Nutzers (für das Entfernen aus dem Bereich); jede trägt `{ role, userId }` als Anhang. */
 export interface Socket {
   deserializeAttachment(): unknown;
+  serializeAttachment?(value: unknown): void;
   close(code?: number, reason?: string): void;
+}
+
+/** Neue Rolle für die offenen Verbindungen eines Mitglieds (sonst gälte bis zum Neuverbinden die alte). Gibt zurück, wie viele es waren. */
+export function setSocketRole(sockets: Socket[], userId: string, role: SpaceRole): number {
+  let n = 0;
+  for (const ws of sockets) {
+    const att = ws.deserializeAttachment() as { userId?: string } | null;
+    if (att?.userId !== userId) continue;
+    ws.serializeAttachment?.({ ...att, role });
+    n++;
+  }
+  return n;
 }
 
 /** Schließt alle Verbindungen des Nutzers (4403 = kein Zugriff mehr) und gibt zurück, wie viele es waren. */
