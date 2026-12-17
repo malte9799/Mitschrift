@@ -147,9 +147,11 @@ export default defineConfig({
   ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-    // Genau eine Kopie von ProseMirror: zwei (z. B. nach einem Nachoptimieren im Dev-Server) lassen den Editor
-    // mit „Cannot read properties of undefined (reading 'localsInner')“ abstürzen.
-    dedupe: ['prosemirror-model', 'prosemirror-state', 'prosemirror-view', 'prosemirror-transform', 'yjs'],
+    // Nur direkte Abhängigkeiten hier eintragen: Vite sucht sie im Projektordner, und pnpm legt dort nur die an,
+    // die in package.json stehen. prosemirror-* hängt an @tiptap/pm (bei pnpm ohnehin nur eine Kopie); stünde es
+    // hier, fände der Build es nicht („failed to resolve import prosemirror-state“). Gegen zwei Kopien im
+    // Dev-Server hilft optimizeDeps.include unten.
+    dedupe: ['yjs'],
   },
   // Alle ProseMirror-Einstiege gleich beim Start vorbündeln, damit Vite sie nicht später getrennt nachlädt.
   optimizeDeps: {
