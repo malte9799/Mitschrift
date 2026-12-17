@@ -136,12 +136,12 @@ Object zwischengespeichert (`BILLING_CACHE_MS` nur für den Rauchtest), das Aufh
 ### Polar einrichten (Zahlungsanbieter, Merchant of Record)
 
 Polar ist aktiv, sobald `POLAR_ACCESS_TOKEN` gesetzt ist; ohne Token bleibt alles beim Beta-Zugang (Checkout 501). Beta-Zugänge laufen daneben weiter.
-Code: `src/billing/polar.ts` (nur `fetch` und WebCrypto, kein SDK). API-Version `2027-01` ist im Code (`POLAR_API_VERSION`, Kopf `Polar-Version`) und im Webhook-Endpunkt festgenagelt.
+Code: `src/billing/polar.ts` (nur `fetch` und WebCrypto, kein SDK). API-Version `2026-10` (die neueste, für die Polar das Schema veröffentlicht) ist im Code (`POLAR_API_VERSION`, Kopf `Polar-Version`) und im Webhook-Endpunkt festgenagelt.
 
 **Im Polar-Dashboard** (Sandbox: sandbox.polar.sh, Produktion: polar.sh):
 1. Produkte für Monat (3 €) und Jahr (30 €) als Abo anlegen; ihre IDs stehen in `wrangler.toml` (`POLAR_PRODUCT_MONTHLY`, `POLAR_PRODUCT_YEARLY`).
 2. Organisation-Zugriffstoken (Settings → Developers) mit den Rechten `checkouts:write`, `customer_sessions:write`, `subscriptions:write` anlegen.
-3. Webhook-Endpunkt (Settings → Webhooks): URL `https://notes.maltee.dev/api/billing/webhook/polar`, Format **Raw**, API-Version **2027-01**, Ereignisse:
+3. Webhook-Endpunkt (Settings → Webhooks): URL `https://notes.maltee.dev/api/billing/webhook/polar`, Format **Raw**, API-Version **2026-10**, Ereignisse:
    `subscription.created`, `subscription.updated`, `subscription.active`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due`, `subscription.revoked`, `subscription.cycled`, `subscription.paused`, `subscription.resumed`.
    Das angezeigte Geheimnis (`whsec_…`) wird unverändert gespeichert, ohne eigene Kodierung (der Code probiert die Standard-Webhooks-Form und die ältere Form).
 4. Kundenportal in Polar aktivieren (für „Abo verwalten“).

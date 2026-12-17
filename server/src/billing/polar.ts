@@ -10,7 +10,7 @@ import type { BillingProvider, BillingUser, NormalizedEvent } from './provider';
  */
 
 /** API-Version, gegen die Aufrufe und der Webhook-Endpunkt festgenagelt sind (im Polar-Dashboard gleich einstellen). */
-export const POLAR_API_VERSION = '2027-01';
+export const POLAR_API_VERSION = '2026-10';
 const TOLERANCE_S = 5 * 60;
 
 type PolarEnv = Pick<Env, 'POLAR_ACCESS_TOKEN' | 'POLAR_WEBHOOK_SECRET' | 'POLAR_SERVER' | 'POLAR_PRODUCT_MONTHLY' | 'POLAR_PRODUCT_YEARLY'>;
