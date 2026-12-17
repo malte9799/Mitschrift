@@ -10,6 +10,8 @@
 .handbuch-nav{
   flex:none;width:232px;padding:20px 12px 40px;border-right:1px solid var(--line);
   display:flex;flex-direction:column;gap:2px;overflow-y:auto;
+  /* Bleibt beim Scrollen stehen und scrollt bei Bedarf für sich. */
+  position:sticky;top:0;height:100%;
 }
 .handbuch-nav a{
   display:block;padding:5px 10px;border-radius:var(--radius-xs);color:var(--ink-soft);text-decoration:none;
@@ -42,8 +44,9 @@
 .handbuch-kicker a{color:inherit;text-decoration:none}
 .handbuch-kicker a:hover{text-decoration:underline}
 .handbuch-kicker svg{width:12px;height:12px;margin:0 3px;transform:rotate(-90deg);opacity:.7}
+.handbuch-demo-dock{position:sticky;top:12px;z-index:6;height:0;display:flex;justify-content:flex-end;pointer-events:none}
 .handbuch-learn{
-  margin-left:auto;
+  pointer-events:auto;box-shadow:0 0 0 4px var(--paper);
   display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:0;border-radius:14px;cursor:pointer;
   background:var(--tone-bg);color:var(--tone);font:inherit;font-size:12.5px;font-weight:600;
 }

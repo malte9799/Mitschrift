@@ -34,7 +34,7 @@ const page: HandbuchPage = {
       body: 'Ein Kommentar gehört zu der markierten Stelle im Text.',
       tags: ['Frage'],
       comment: true,
-      quote: 'Die Mitochondrien sind das Kraftwerk der Zelle',
+      quote: 'mit dem Sturm auf die Bastille',
     },
   ],
   doc: () => ({
@@ -78,7 +78,7 @@ const page: HandbuchPage = {
         ['Klicke in der Formatleiste auf die Sprechblase ', b('Kommentieren'), ' – oder drücke ', kbd('⌥⌘M'), '.'],
         'Die Stelle wird farbig hinterlegt, und im Rand öffnet sich der Kommentar. Schreib los.',
       ),
-      p('Zum Beispiel hier: Die Mitochondrien sind das Kraftwerk der Zelle – der Kommentar dazu steht im Rand. Fahr mit der Maus darüber.'),
+      p('Zum Beispiel hier: Die Französische Revolution begann 1789 mit dem Sturm auf die Bastille – der Kommentar dazu steht im Rand. Fahr mit der Maus darüber.'),
       p('Klickst du später auf die markierte Stelle, hebt Mitschrift den zugehörigen Kommentar hervor; fährst du mit der Maus über den Kommentar, leuchtet umgekehrt die Textstelle auf. Hat sich der Punkt erledigt, entfernt ', b('Erledigt – Kommentar entfernen'), ' im Menü des Kommentars beides: den Kommentar und die Markierung.'),
 
       h2('Auf schmalen Bildschirmen'),

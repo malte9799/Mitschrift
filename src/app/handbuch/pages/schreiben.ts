@@ -39,8 +39,8 @@ const page: HandbuchPage = {
         [b('Ebene'), ' macht aus einer H2 eine H1 oder umgekehrt.'],
       ),
       p('So sehen die beiden besonderen Absatzarten aus:'),
-      lead('Die Zelle ist die kleinste Einheit des Lebens.'),
-      caption('Abb. 1: Pflanzenzelle unter dem Lichtmikroskop, 400-fach vergrößert.'),
+      lead('1789 endete in Frankreich die absolute Monarchie.'),
+      caption('Abb. 1: Sturm auf die Bastille, 14. Juli 1789 – Gemälde von Jean-Pierre Houël.'),
       p('Den Stil wechselst du über das Menü ', b('Format → Textstil'), ', im Reiter ', b('Format'), ' der Block-Leiste oder per Abkürzung beim Tippen (siehe unten).'),
 
       h2('Text hervorheben'),

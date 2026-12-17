@@ -120,7 +120,7 @@ export const covers = {
         <Txt x={200} y={96} size={30} c="a-accent a-bold">?</Txt>
       </g>
       <Paper x={82} y={66} w={132} h={86} />
-      <Txt x={148} y={100} size={13} c="a-text a-bold">Mitochondrium</Txt>
+      <Txt x={148} y={100} size={13} c="a-text a-bold">Ballhausschwur</Txt>
       <Box x={106} y={112} w={84} h={18} r={9} />
       <Line x={120} y={118.5} w={56} c="a-tone" />
     </>
@@ -190,7 +190,7 @@ export const covers = {
       <Lines x={70} y={48} widths={[176]} />
       <Line x={70} y={70} w={52} />
       <rect className="a-input" x={128} y={62} width={70} height={21} rx={5} />
-      <Txt x={163} y={76.5} size={11.5} c="a-accent a-bold">Aorta</Txt>
+      <Txt x={163} y={76.5} size={11.5} c="a-accent a-bold">1789</Txt>
       <Line x={204} y={70} w={42} />
       <Line x={70} y={96} w={140} />
       <Box x={70} y={118} w={82} h={22} r={11} c="a-tone" />
@@ -214,7 +214,7 @@ export const covers = {
   glossary: (
     <>
       <Paper x={58} y={24} w={204} h={132} />
-      {['DNA', 'ATP', 'RNA'].map((abk, i) => (
+      {['DDR', 'BIP', 'NATO'].map((abk, i) => (
         <g key={abk}>
           <Box x={74} y={42 + i * 36} w={44} h={22} r={6} />
           <Txt x={96} y={57 + i * 36} size={11} c="a-accent a-bold">{abk}</Txt>

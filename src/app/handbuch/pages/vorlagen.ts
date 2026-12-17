@@ -25,10 +25,10 @@ const page: HandbuchPage = {
       ),
       p('So sieht zum Beispiel das Gerüst der Cornell-Notizen aus:'),
       columns(
-        [h3('Stichworte'), ul('Osmose', 'Diffusion', 'semipermeabel')],
-        [h3('Notizen'), p('Wasser wandert durch eine halbdurchlässige Membran zur Seite mit der höheren Konzentration gelöster Teilchen.')],
+        [h3('Stichworte'), ul('Generalstände', 'Dritter Stand', 'Ballhausschwur')],
+        [h3('Notizen'), p('Im Juni 1789 erklären sich die Vertreter des Dritten Standes zur Nationalversammlung und schwören, erst auseinanderzugehen, wenn Frankreich eine Verfassung hat.')],
       ),
-      caption('Zusammenfassung: Osmose ist Diffusion durch eine Membran, die nur das Lösungsmittel durchlässt.'),
+      caption('Zusammenfassung: Mit dem Ballhausschwur stellt sich der Dritte Stand gegen die alte Ständeordnung.'),
       h3('Eigene Vorlagen'),
       p('Jede Notiz kann selbst zur Vorlage werden: Öffne sie und wähle ', b('Ablage → Als Vorlage verwenden'), '. Sie erscheint dann im Vorlagen-Menü unter den mitgelieferten. Neue Notizen aus deiner Vorlage übernehmen ihren Inhalt und ihre Tags, der Titel bleibt leer. Ein zweiter Klick auf den Menüpunkt macht die Notiz wieder zu einer normalen Notiz.'),
       tip('Bau dir zum Beispiel eine Vorlage „Laborprotokoll“ mit den Überschriften Fragestellung, Material, Durchführung, Beobachtung und Auswertung.'),

@@ -88,6 +88,23 @@ export function HandbuchPage() {
             <div className="handbuch-hero">
               <Cover name={page.art ?? 'start'} />
             </div>
+            {page.demo && (
+              // Höhe 0 und sticky: steht neben dem Pfad und bleibt beim Scrollen oben sichtbar.
+              <div className="handbuch-demo-dock">
+                {page.demo === 'learn' && (
+                  <button type="button" className={`handbuch-learn${learning ? ' active' : ''}`} aria-pressed={learning} onClick={() => setLearnKey(learning ? null : key)}>
+                    <Icon name={learning ? 'pencil' : 'play'} />
+                    {learning ? 'Zurück zum Lesen' : 'Lernmodus ausprobieren'}
+                  </button>
+                )}
+                {page.demo === 'present' && (
+                  <button type="button" className="handbuch-learn" disabled={!editor} onClick={present}>
+                    <Icon name="present" />
+                    Diese Seite präsentieren
+                  </button>
+                )}
+              </div>
+            )}
             <div className="handbuch-kicker-row">
               {/* Nur schmal sichtbar: dort gibt es sonst keinen Weg zur Seitenleiste. */}
               <button type="button" className="icon-btn handbuch-menu" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}>
@@ -104,18 +121,6 @@ export function HandbuchPage() {
                 </nav>
               ) : (
                 section && <p className="handbuch-kicker">{section.title}</p>
-              )}
-              {page.demo === 'learn' && (
-                <button type="button" className={`handbuch-learn${learning ? ' active' : ''}`} aria-pressed={learning} onClick={() => setLearnKey(learning ? null : key)}>
-                  <Icon name={learning ? 'pencil' : 'play'} />
-                  {learning ? 'Zurück zum Lesen' : 'Lernmodus ausprobieren'}
-                </button>
-              )}
-              {page.demo === 'present' && (
-                <button type="button" className="handbuch-learn" disabled={!editor} onClick={present}>
-                  <Icon name="present" />
-                  Diese Seite präsentieren
-                </button>
               )}
             </div>
             <h1 className="note-title handbuch-title">{page.title}</h1>

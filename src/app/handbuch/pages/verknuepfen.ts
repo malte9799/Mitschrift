@@ -12,7 +12,7 @@ const page: HandbuchPage = {
   doc: () => ({
     type: 'doc',
     content: [
-      p('Wissen hängt zusammen: Die Fotosynthese hat mit der Zelle zu tun, die Zelle mit der Genetik. In Mitschrift kannst du Notizen deshalb miteinander verlinken – und siehst im Graphen auf einen Blick, wie dein Wissen vernetzt ist.'),
+      p('Wissen hängt zusammen: Die Französische Revolution führt zu Napoleon, Napoleon zum Wiener Kongress. In Mitschrift kannst du Notizen deshalb miteinander verlinken – und siehst im Graphen auf einen Blick, wie dein Wissen vernetzt ist.'),
       note('Das hier gilt für deine eigenen Notizen. Dieses Handbuch ist technisch keine Notiz und taucht deshalb weder in der Notizliste noch in der Suche oder im Graphen auf.'),
 
       h2('Eine Notiz verlinken'),

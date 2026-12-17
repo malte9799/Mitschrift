@@ -17,7 +17,7 @@ const page: HandbuchPage = {
       figure('nesting', 'Unterseiten ordnen nach Ort, Tags quer dazu.'),
 
       h2('Unterseiten'),
-      p('Jede Notiz kann Unterseiten haben – und die wiederum eigene Unterseiten. So entsteht eine Gliederung wie in einem Ordner: etwa eine Notiz „Biologie“ mit den Unterseiten „Zellbiologie“, „Genetik“ und „Ökologie“.'),
+      p('Jede Notiz kann Unterseiten haben – und die wiederum eigene Unterseiten. So entsteht eine Gliederung wie in einem Ordner: etwa eine Notiz „Geschichte“ mit den Unterseiten „Antike“, „Mittelalter“ und „Neuzeit“.'),
       h3('Unterseite anlegen'),
       ul(
         ['In der Seitenleiste mit der Maus über eine Notiz fahren und auf das ', b('Plus'), ' klicken.'],

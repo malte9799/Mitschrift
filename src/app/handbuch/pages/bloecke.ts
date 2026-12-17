@@ -36,8 +36,8 @@ const page: HandbuchPage = {
       h2('Blöcke verschieben'),
       p('Fährst du mit der Maus über einen Block, erscheint links daneben ein ', b('Griff'), ' (sechs Punkte). Zieh ihn nach oben oder unten – eine Linie zeigt, wo der Block landen wird. Lass los, und der Block sitzt an der neuen Stelle.'),
 
-      p('Zum Ausprobieren – bring die drei Schritte in die richtige Reihenfolge:'),
-      ol('Zuletzt: auswerten', 'Zuerst: Material bereitlegen', 'Dann: Versuch durchführen'),
+      p('Zum Ausprobieren – zieh die drei Ereignisse an ihrem Griff in die richtige Reihenfolge:'),
+      ul('1815 – Wiener Kongress', '1789 – Sturm auf die Bastille', '1804 – Napoleon krönt sich zum Kaiser'),
 
       h2('Blöcke markieren'),
       p('Um mehrere Blöcke auf einmal zu bearbeiten, markierst du sie als Ganzes – statt nur ihren Text:'),

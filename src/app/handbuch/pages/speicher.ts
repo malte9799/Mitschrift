@@ -26,7 +26,7 @@ const page: HandbuchPage = {
       ),
       h3('Ordner auf deinem Computer'),
       p('In ', b('Chrome'), ' und ', b('Edge'), ' am Computer kannst du stattdessen einen ', b('Ordner'), ' wählen – etwa in deinem Dokumente-Ordner oder in einem Cloud-Ordner wie iCloud Drive, OneDrive oder Dropbox. Jede Notiz liegt dann als Datei in diesem Ordner:'),
-      codeBlock('plaintext', 'Mein Ordner/\n├─ Zellbiologie.md     ← lesbare Kopie als Markdown\n├─ Anhänge/            ← Bilder und Dateien\n└─ .mitschrift/        ← versteckt: die Notizen selbst, Tags, Glossar, Termine'),
+      codeBlock('plaintext', 'Mein Ordner/\n├─ Weimarer Republik.md ← lesbare Kopie als Markdown\n├─ Anhänge/            ← Bilder und Dateien\n└─ .mitschrift/        ← versteckt: die Notizen selbst, Tags, Glossar, Termine'),
       ul(
         [b('Die .md-Datei'), ' ist eine lesbare Kopie, die du in anderen Programmen öffnen und durchsuchen kannst. Mitschrift liest sie nie zurück – Änderungen daran gehen also nicht in die Notiz über.'],
         [b('Der versteckte Ordner .mitschrift'), ' enthält die eigentlichen Notizen (verlustfrei mit allen Blöcken) und alles andere, was nur Mitschrift braucht. Im Finder siehst du ihn mit ⇧⌘. (Punkt).'],

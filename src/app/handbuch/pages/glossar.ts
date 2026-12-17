@@ -12,7 +12,7 @@ const page: HandbuchPage = {
   doc: () => ({
     type: 'doc',
     content: [
-      p('In vielen Fächern wimmelt es von Fachbegriffen und Abkürzungen: DNS, ATP, BIP, DNA … Das Glossar ist deine persönliche Liste dieser Begriffe – mit Langform und Erklärung. Das Besondere: Du pflegst jeden Begriff nur einmal, und Mitschrift erkennt ihn danach in ', b('allen'), ' deinen Notizen automatisch.'),
+      p('In vielen Fächern wimmelt es von Fachbegriffen und Abkürzungen: DNS, BIP, NATO, DDR … Das Glossar ist deine persönliche Liste dieser Begriffe – mit Langform und Erklärung. Das Besondere: Du pflegst jeden Begriff nur einmal, und Mitschrift erkennt ihn danach in ', b('allen'), ' deinen Notizen automatisch.'),
 
       h2('Was das Glossar für dich tut'),
       ul(

@@ -54,7 +54,7 @@ const page: HandbuchPage = {
       h2('Deine erste Notiz'),
       ol(
         ['Klicke in der Seitenleiste auf ', b('Neues Dokument'), ' oder drücke ', kbd('⌥⌘N'), '.'],
-        ['Tippe einen Titel, zum Beispiel „Biologie – Zellaufbau“.'],
+        ['Tippe einen Titel, zum Beispiel „Geschichte – Französische Revolution“.'],
         ['Drücke ', kbd('↵'), ' – der Cursor springt in den Text darunter.'],
         ['Schreib einfach los. Tippe ', b('/'), ' in einer leeren Zeile, um einen Block wie eine Liste, Tabelle oder Karteikarten einzufügen.'],
       ),

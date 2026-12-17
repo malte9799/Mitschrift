@@ -51,7 +51,7 @@ const page: HandbuchPage = {
       ),
       p('Probier es an dieser Liste aus – setz ein Datum, ändere es oder hake ab. Im Handbuch entsteht dabei kein echter Termin:'),
       dueTasks(
-        [false, 'Referat Photosynthese vorbereiten', daysFromNow(3)],
+        [false, 'Referat Weimarer Republik vorbereiten', daysFromNow(3)],
         [false, 'Mathe-Klausur', daysFromNow(9)],
         [true, 'Vokabeln Lektion 4 wiederholen', daysFromNow(-1)],
         [false, 'Bücher zurückgeben', null],
