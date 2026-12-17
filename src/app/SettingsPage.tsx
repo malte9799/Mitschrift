@@ -818,9 +818,9 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'about',
-      group: 'Mitschrift',
+      group: 'Rechtliches',
       title: 'Impressum & Datenschutz',
-      hint: 'Wer hinter Mitschrift steht und wie wir mit Daten umgehen.',
+      hint: 'Wer hinter Mitschrift steht und wie wir mit deinen Daten umgehen.',
       keywords: 'impressum datenschutz datenschutzerklärung dsgvo rechtliches',
       control: <LegalLinks onNavigate={actions.openRoute} />,
     },

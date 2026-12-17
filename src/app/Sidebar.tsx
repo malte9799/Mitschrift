@@ -32,7 +32,6 @@ import { InstallButton } from './InstallButton';
 import { VaultSwitcher } from './VaultSwitcher';
 import { noteMenu } from './noteMenu';
 import { ReportButton } from './ReportDialog';
-import { SidebarLegal } from '@/legal/LegalLinks';
 import { showContextMenu } from '@/ui/contextMenu';
 import { useKeyState, useSession } from '@/account';
 import { betaEnabled } from '@/sync/beta';
@@ -639,7 +638,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
           <InstallButton />
           <VaultSwitcher />
           <ReportButton />
-          <SidebarLegal />
         </div>
       </aside>
     </>
