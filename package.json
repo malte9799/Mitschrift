@@ -16,6 +16,8 @@
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
+    "app:beta": "tauri dev --config src-tauri/tauri.beta.conf.json",
+    "app:beta:build": "tauri build --config src-tauri/tauri.beta.conf.json",
     "release:mac": "node scripts/release-mac.mjs"
   },
   "dependencies": {
