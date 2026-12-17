@@ -100,6 +100,8 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Der Vite-Build (`pnpm build`) brauchte auf dem macOS-Runner mehr als den Node-Standard-Heap (Abbruch in 0.8.0).
+          NODE_OPTIONS: --max-old-space-size=6144
           # Signiert die Update-Dateien; die App prüft sie gegen plugins.updater.pubkey in tauri.conf.json.
           # Schlüssel lokal unter ~/.tauri/mitschrift.key – geht er verloren, können installierte Apps keine Updates mehr annehmen.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
