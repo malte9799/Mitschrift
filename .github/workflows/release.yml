@@ -100,7 +100,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -130,7 +130,7 @@ jobs:
           releaseId: ${{ needs.version.outputs.id }}
           args: ${{ matrix.args }}
           # latest.json fürs Auto-Update der installierten Apps (Standard, hier ausdrücklich).
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
 
   # Nach den Builds: Text setzen und – wenn alle Systeme da sind – veröffentlichen. Erst dann sehen installierte Apps
   # die neue Version. Fehlt ein System (z. B. kein macOS-Runner frei), bleibt es Entwurf: Workflow von Hand neu starten.
