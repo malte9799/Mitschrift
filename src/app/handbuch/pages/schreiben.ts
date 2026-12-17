@@ -60,7 +60,7 @@ const page: HandbuchPage = {
       p('Außerdem sitzen in der Formatleiste die Knöpfe für ', b('Link'), ', ', b('Kommentieren'), ' (', noteLink('randnotizen', 'Randnotizen & Kommentare'), ') und ', b('Als Begriff ins Glossar'), ' (', noteLink('glossar', 'Glossar'), ').'),
 
       h3('Farbe und Ausrichtung'),
-      p('Im Reiter ', b('Format'), ' der Block-Leiste (rechts, über ', b('Blöcke & Format'), ' in der Kopfleiste) kannst du markierten Text einfärben: Grau, Rot, Orange, Grün, Blau, Lila – oder über das Farbfeld eine ganz eigene Farbe. ', b('Standard'), ' entfernt die Farbe wieder.'),
+      p('Im Reiter ', b('Format'), ' der Block-Leiste (rechts, über ', b('Blöcke & Format'), ' in der Kopfleiste) kannst du markierten Text einfärben – mit denselben Farben wie in der Text-Leiste oder über das bunte Farbfeld mit einer ganz eigenen – und darunter mit dem ', b('Marker'), ' hervorheben. Das erste Feld entfernt jeweils Farbe bzw. Marker wieder, ', b('Formatierung entfernen'), ' räumt alles auf einmal ab.'),
       p('Absätze und Überschriften lassen sich linksbündig, zentriert (', kbd('⇧⌘E'), '), rechtsbündig (', kbd('⇧⌘R'), ') oder im Blocksatz (', kbd('⇧⌘J'), ') ausrichten – im Format-Reiter oder über ', b('Format → Ausrichtung'), '.'),
       p(b('Format → Formatierung entfernen'), ' setzt markierten Text auf schlichten Fließtext zurück.'),
 

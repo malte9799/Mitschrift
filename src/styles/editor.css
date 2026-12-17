@@ -441,8 +441,16 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
 .c-ba-thumb .tone-bg{fill:color-mix(in srgb,var(--tone) 14%,var(--card))}
 .c-ba-thumb .tone-fg{fill:var(--tone)}
 
-/* Format-Tab: Zeilen aus Segment-Buttons */
-.c-format-tab{display:flex;flex-direction:column;gap:22px}
+/* Format-Tab (FormatTab.tsx): Abschnitte mit Überschrift, Segment-Zeilen, Farbfelder */
+.c-format-tab{display:flex;flex-direction:column;gap:20px}
+.c-format-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.c-format-head h2{margin:0}
+.c-format-clear{
+  display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border:0;border-radius:11px;
+  background:none;color:var(--ink-faint);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap;
+}
+.c-format-clear:hover{background:var(--hover);color:var(--ink)}
+.c-format-clear svg{width:11px;height:11px}
 .c-format-rows{display:flex;flex-direction:column;gap:8px}
 .c-format-seg{
   display:flex;flex:1;gap:2px;padding:3px;border-radius:var(--radius-sm);background:var(--card);
@@ -457,17 +465,37 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
 .c-format-seg button.active{background:var(--accent-bg);color:var(--accent)}
 .c-format-seg button:disabled{opacity:.35;cursor:default}
 .c-format-seg button svg{width:17px;height:17px}
-.c-format-seg.is-text button{height:36px;color:var(--ink);font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
-.c-format-seg.is-text button.active{color:var(--accent)}
-.c-format-seg .is-h1{font-size:15px;font-weight:700;letter-spacing:-.01em}
-.c-format-seg .is-h2{font-size:13.5px;font-weight:650}
-.c-format-seg .is-h3{font-size:12.5px;font-weight:600}
-.c-format-seg .is-strong{font-size:12.5px;font-weight:650}
-.c-format-seg .is-body{font-size:12.5px}
-.c-format-seg .is-caption{font-size:11.5px;color:var(--ink-soft)}
+.c-format-glyph{font-size:15px;line-height:1;color:inherit}
+.c-format-glyph.g-bold{font-family:var(--sans);font-weight:750}
+.c-format-glyph.g-italic{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:16px}
+.c-format-glyph.g-underline{font-family:var(--sans);text-decoration:underline;text-underline-offset:2.5px;text-decoration-thickness:1.5px}
+.c-format-glyph.g-strike{font-family:var(--sans);text-decoration:line-through;text-decoration-thickness:1.5px}
+.c-format-glyph.g-script{font-family:var(--sans);font-size:14px}
+.c-format-glyph sub,.c-format-glyph sup{font-size:9px;line-height:0}
 .c-format-split{display:flex;gap:8px}
 .c-format-split .c-format-seg:first-child{flex:0 0 auto;width:30%}
-.c-format-swatches{display:flex;justify-content:space-between;gap:4px}
+
+/* Absatzstile: 3 × 2 Raster, jeder Knopf zeigt den Stil selbst */
+.c-format-styles{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:3px;border-radius:var(--radius-sm);
+  background:var(--card);box-shadow:var(--shadow-sm),inset 0 0 0 1px var(--line);
+}
+.c-format-styles button{
+  height:38px;min-width:0;padding:0 2px;border:0;border-radius:var(--radius-xs);background:none;color:var(--ink);cursor:pointer;
+  font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s,color .15s;
+}
+.c-format-styles button:hover{background:var(--hover)}
+.c-format-styles button.active{background:var(--accent-bg);color:var(--accent)}
+.c-format-styles .is-h1{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.c-format-styles .is-h2{font-size:14px;font-weight:650}
+.c-format-styles .is-h3{font-size:12.5px;font-weight:600}
+.c-format-styles .is-strong{font-size:13px;font-weight:650}
+.c-format-styles .is-body{font-size:12.5px}
+.c-format-styles .is-caption{font-size:11px;color:var(--ink-soft)}
+.c-format-styles .is-caption.active{color:var(--accent)}
+
+/* Textfarbe: runde Felder, 7 pro Reihe */
+.c-format-swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px 4px;justify-items:center}
 .c-format-swatch{
   position:relative;flex:none;width:24px;height:24px;border-radius:50%;border:0;padding:0;cursor:pointer;
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);transition:transform .15s var(--ease);
@@ -480,6 +508,16 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
 .c-format-swatch.is-picker{background:conic-gradient(#f44,#fb3,#4c4,#3cf,#46f,#c4f,#f44)}
 .c-format-swatch.is-picker input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
 
+/* Marker: eckige Felder mit „A“ – zeigen, wie markierter Text aussieht */
+.c-format-markers{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.c-format-marker{
+  height:28px;min-width:0;padding:0;border:0;border-radius:6px;cursor:pointer;color:var(--ink);
+  font-family:var(--sans);font-size:13px;font-weight:600;transition:transform .15s var(--ease),box-shadow .15s;
+}
+.c-format-marker:hover{transform:scale(1.06)}
+.c-format-marker.is-none{background:var(--card);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-faint)}
+.c-format-marker.active{box-shadow:0 0 0 2px var(--paper-2),0 0 0 4px var(--accent)}
+.c-format-marker.is-none.active{box-shadow:inset 0 0 0 1px var(--line),0 0 0 2px var(--paper-2),0 0 0 4px var(--accent)}
 
 .c-info-tab{display:flex;flex-direction:column;gap:20px}
 .c-info-tab-meta{display:flex;flex-direction:column;gap:10px;margin:0}
