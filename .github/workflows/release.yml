@@ -53,7 +53,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.v.outputs.tag }}
         run: |
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "Mitschrift $TAG" --notes-file - <<'NOTES'
+          # --generate-notes hängt die Liste der seit dem letzten Release gemergten PRs an (für „Neuigkeiten dieser Version“ in der App).
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Mitschrift $TAG" --generate-notes --notes-file - <<'NOTES'
           Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
 
           **macOS:** Die App ist nicht von Apple beglaubigt. Beim ersten Start im Finder mit Rechtsklick → „Öffnen“ starten, oder in den Systemeinstellungen unter „Datenschutz & Sicherheit“ → „Trotzdem öffnen“.
