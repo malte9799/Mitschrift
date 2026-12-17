@@ -23,6 +23,7 @@ import { notifyTagsChanged } from '@/hooks/useTags';
 import { reloadTerms } from '@/glossary/store';
 import { reloadEvents } from './eventStore';
 import { getVaultState } from '@/storage/vault';
+import { KeychainBanner } from './KeychainBanner';
 import { VaultImportBanner } from './VaultImportBanner';
 import { setFocusOn, useFocus } from './focusMode';
 
@@ -160,6 +161,7 @@ export function AppLayout() {
       <AccountHost />
       <DialogHost />
       <VaultImportBanner />
+      <KeychainBanner />
     </div>
   );
 }

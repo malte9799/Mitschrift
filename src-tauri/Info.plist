@@ -9,5 +9,12 @@
 	<array>
 		<string>de</string>
 	</array>
+	<!-- Text der macOS-Abfrage, wenn ein Vault-Ordner in einem geschützten Ordner liegt. -->
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Mitschrift liest und speichert deine Notizen im gewählten Vault-Ordner auf dem Schreibtisch.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Mitschrift liest und speichert deine Notizen im gewählten Vault-Ordner unter „Dokumente“.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Mitschrift liest und speichert deine Notizen im gewählten Vault-Ordner unter „Downloads“.</string>
 </dict>
 </plist>

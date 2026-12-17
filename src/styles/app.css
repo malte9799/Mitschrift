@@ -834,6 +834,9 @@ button.tag-main{cursor:pointer}
 .vault-import strong{font-size:13px;color:var(--ink);font-weight:600}
 .vault-import-bar{height:4px;margin-top:5px;border-radius:2px;background:var(--hover);overflow:hidden}
 .vault-import-bar>div{height:100%;background:var(--accent);transition:width .3s}
+/* Oben rechts, damit er nicht mit dem Import-Hinweis unten links kollidiert. */
+.keychain-banner{bottom:auto;top:14px;left:auto;right:14px;width:min(340px,calc(100vw - 28px))}
+.keychain-banner[role=alert]{border-color:var(--red)}
 .side-more{display:block;width:calc(100% - 20px);margin:6px 10px;padding:7px 10px;border:1px dashed var(--line);border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--ink-soft);cursor:pointer;text-align:left}
 .side-more:hover{background:var(--hover);color:var(--ink)}
 .learn-exams { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; }

@@ -27,6 +27,14 @@ const opt = (name) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
+/**
+ * Code-Signing-Zertifikat im Schlüsselbund (einmalig anlegen): Schlüsselbundverwaltung → Zertifikatsassistent →
+ * Zertifikat erstellen, Name „Mitschrift Code Signing“, Identitätstyp „Selbst signierter Stamm“, Zertifikattyp
+ * „Codesignierung“. Das Zertifikat darf nie wechseln, sonst gelten die Freigaben der Nutzer nicht mehr.
+ * Anderes Zertifikat (z. B. Developer ID): APPLE_SIGNING_IDENTITY setzen.
+ */
+const SIGNING_CERT = 'Mitschrift Code Signing';
+
 /** Plattform-Schlüssel in latest.json, die das universelle Paket bedient (wie tauri-action). */
 export const DARWIN_KEYS = ['darwin-aarch64', 'darwin-x86_64', 'darwin-universal', 'darwin-aarch64-app', 'darwin-x86_64-app', 'darwin-universal-app'];
 /** Ohne diese Systeme wird nicht veröffentlicht (installierte Apps fänden sonst kein Paket für sich). */
@@ -81,6 +89,15 @@ async function main() {
       if (!existsSync(keyFile)) die(`Signierschlüssel fehlt (${keyFile}). Ohne ihn nehmen installierte Apps das Update nicht an.`);
       env.TAURI_SIGNING_PRIVATE_KEY = readFileSync(keyFile, 'utf8');
     }
+    // Feste Signatur statt ad hoc: macOS merkt sich Schlüsselbund-Freigaben und Ordnerzugriffe für eine App über ihre
+    // Signatur. Ad hoc signiert ist jedes Update eine neue App und fragt alles erneut ab. Mit einem eigenen Zertifikat
+    // (selbst signiert genügt) bleiben die Freigaben über Updates hinweg erhalten.
+    if (!env.APPLE_SIGNING_IDENTITY) {
+      const ids = sh('security', ['find-identity', '-p', 'codesigning']);
+      if (ids.includes(`"${SIGNING_CERT}"`)) env.APPLE_SIGNING_IDENTITY = SIGNING_CERT;
+      else console.warn(`\n! Zertifikat „${SIGNING_CERT}“ fehlt – Build wird ad hoc signiert, macOS fragt nach dem Update erneut nach Schlüsselbund und Ordnern.`);
+    }
+    if (env.APPLE_SIGNING_IDENTITY) console.log(`Signiere mit „${env.APPLE_SIGNING_IDENTITY}“.`);
     console.log('\nBaue universal (Apple Silicon + Intel) …');
     const t = Date.now();
     const r = spawnSync('pnpm', ['tauri', 'build', '--target', 'universal-apple-darwin'], { stdio: 'inherit', env });

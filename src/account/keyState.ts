@@ -14,7 +14,7 @@ import {
 } from '@/sync/keys';
 import { betaEnabled } from '@/sync/beta';
 import { ApiError, api } from './client';
-import { forgetUser, getLastUser, loadAmk, saveAmk, setLastUser } from './keystore';
+import { KeystoreUnavailableError, forgetUser, getLastUser, loadAmk, saveAmk, setLastUser } from './keystore';
 import { currentUser } from './useSession';
 
 /**
@@ -82,7 +82,19 @@ async function doRefresh(): Promise<KeyState> {
     set('signed-out', null);
     return state;
   }
-  if (await loadAmk(user)) {
+  let amk: Uint8Array | null;
+  try {
+    amk = await loadAmk(user);
+  } catch (e) {
+    // Schlüsselbund verweigert (macOS): nicht „gesperrt“ melden – der Konto-Schlüssel ist ja da, nur gerade nicht lesbar.
+    // Zustand bleibt offen, der Sync startet nicht; die App zeigt dazu eine Warnung (KeychainBanner).
+    if (e instanceof KeystoreUnavailableError) {
+      set('unknown', user);
+      return state;
+    }
+    throw e;
+  }
+  if (amk) {
     await setLastUser(user);
     set('ready', user);
     return state;

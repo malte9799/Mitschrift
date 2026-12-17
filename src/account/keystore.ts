@@ -13,10 +13,64 @@ const db = () => (dbPromise ??= openDB(DB, 1, { upgrade: (d) => void d.createObj
 
 const bs = (u: Uint8Array) => u as unknown as BufferSource;
 
-async function deviceKey(): Promise<CryptoKey> {
+/**
+ * Zugriff auf den Geräteschlüssel, für die Anzeige in der App. Auf macOS verpackt WebKit nicht exportierbare
+ * `CryptoKey`s mit einem eigenen Schlüssel im Schlüsselbund („Mitschrift-WebCrypto-Hauptschlüssel“). Nach einem Update
+ * fragt macOS danach – mit einem Systemdialog, dessen Text die App nicht ändern kann. Dauert der Zugriff, zeigt die App
+ * einen Hinweis; wird er verweigert, eine Warnung.
+ */
+export type KeychainStatus = 'ok' | 'waiting' | 'denied';
+let keychainStatus: KeychainStatus = 'ok';
+const listeners = new Set<() => void>();
+const setKeychainStatus = (s: KeychainStatus) => {
+  if (s === keychainStatus) return;
+  keychainStatus = s;
+  for (const l of listeners) l();
+};
+export const getKeychainStatus = () => keychainStatus;
+export function subscribeKeychainStatus(l: () => void) {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+
+/** Der Geräteschlüssel ist vorhanden, lässt sich aber gerade nicht benutzen (z. B. Schlüsselbund-Zugriff verweigert). */
+export class KeystoreUnavailableError extends Error {
+  constructor(cause?: unknown) {
+    super('Der Schlüssel dieses Geräts ist gerade nicht verfügbar.', { cause });
+    this.name = 'KeystoreUnavailableError';
+  }
+}
+
+let cachedKey: Promise<CryptoKey> | null = null;
+
+function deviceKey(): Promise<CryptoKey> {
+  cachedKey ??= loadDeviceKey().catch((e) => {
+    cachedKey = null; // Beim nächsten Zugriff erneut versuchen (macOS fragt dann noch einmal).
+    throw e;
+  });
+  return cachedKey;
+}
+
+async function loadDeviceKey(): Promise<CryptoKey> {
   const d = await db();
-  const have = (await d.get('kv', 'deviceKey')) as CryptoKey | undefined;
-  if (have) return have;
+  // Nur der Schlüssel des Eintrags – das liest den Wert nicht und braucht daher den Schlüsselbund nicht.
+  const exists = (await d.getKey('kv', 'deviceKey')) !== undefined;
+  if (exists) {
+    const slow = setTimeout(() => setKeychainStatus('waiting'), 800);
+    try {
+      const have = (await d.get('kv', 'deviceKey')) as CryptoKey | undefined;
+      // Vorhanden, aber nicht lesbar: nie durch einen neuen Schlüssel ersetzen – sonst wären alle damit verschlüsselten
+      // Einträge (Konto-Schlüssel, Bereichs-Geheimnisse) für immer verloren.
+      if (!have) throw new KeystoreUnavailableError();
+      setKeychainStatus('ok');
+      return have;
+    } catch (e) {
+      setKeychainStatus('denied');
+      throw e instanceof KeystoreUnavailableError ? e : new KeystoreUnavailableError(e);
+    } finally {
+      clearTimeout(slow);
+    }
+  }
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   // Zwei Tabs gleichzeitig: der erste gewinnt.
   const tx = d.transaction('kv', 'readwrite');
@@ -36,9 +90,11 @@ async function put(name: string, bytes: Uint8Array) {
 async function get(name: string): Promise<Uint8Array | null> {
   const stored = (await (await db()).get('kv', name)) as string | undefined;
   if (!stored) return null;
+  // Ist der Geräteschlüssel nicht verfügbar, den Fehler weitergeben: „nichts gespeichert“ würde die App fälschlich sperren.
+  const key = await deviceKey();
   try {
     const raw = fromBase64Url(stored);
-    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bs(raw.subarray(0, 12)), additionalData: bs(new TextEncoder().encode(name)) }, await deviceKey(), bs(raw.subarray(12))));
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bs(raw.subarray(0, 12)), additionalData: bs(new TextEncoder().encode(name)) }, key, bs(raw.subarray(12))));
   } catch {
     return null;
   }
