@@ -157,7 +157,8 @@ export interface StoredFile {
 export interface StorageAdapter {
   listNotes(): Promise<Note[]>;
   getNote(id: string): Promise<Note | undefined>;
-  createNote(init?: NotePatch): Promise<Note>;
+  /** `createdAt`: nur für Übernahmen (Transfer, Import) – sonst „jetzt“. */
+  createNote(init?: NotePatch & { createdAt?: number }): Promise<Note>;
   updateNote(id: string, patch: NotePatch): Promise<Note | undefined>;
   /**
    * Nur für den Sync: Änderungen eines anderen Geräts übernehmen, mit dessen Zeitstempel (`updateNote` setzt immer „jetzt“,

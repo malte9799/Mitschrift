@@ -4,7 +4,7 @@ import { idbAdapter } from '../idbAdapter';
 import { isTauri } from '@/platform';
 import { clearFolderLocation, loadFolderLocation, saveFolderLocation, type FolderLocation } from './handleStore';
 import { setActiveAppVault } from '../appVaults';
-import { folderHasVault, folderIsEmpty, openFolderAdapter, type FolderAdapter } from './folderAdapter';
+import { folderHasVault, folderIsEmptyOrLinkedTo, openFolderAdapter, type FolderAdapter } from './folderAdapter';
 import { handleFs, type VaultFs } from './fs';
 import { builtinChosen, rememberVault, setBuiltinChosen, vaultName } from './vaultList';
 
@@ -267,7 +267,7 @@ export async function openCloudInFolder(spaceId: string): Promise<boolean> {
   const picked = await pickFolder('Neuen oder leeren Ordner für den Cloud-Vault wählen');
   if (!picked) return false;
   const fs = await fsFor(picked);
-  if (!(await folderIsEmpty(fs))) {
+  if (!(await folderIsEmptyOrLinkedTo(fs, spaceId))) {
     throw new Error(`„${fs.name}“ ist nicht leer. Wähle einen neuen oder leeren Ordner, damit nichts vermischt wird.`);
   }
   const adapter = await openFolderAdapter(fs);

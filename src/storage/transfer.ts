@@ -6,6 +6,8 @@ import type { Note, StorageAdapter } from './types';
  * und auf Dateien (Bilder, Anhänge) werden auf die neuen IDs umgeschrieben. Tags kommen über den Namen mit (fehlende werden angelegt).
  * Nicht mitgenommen: Eigenschaften (sie hängen an den Definitionen des Quell-Vaults), Verlauf und Lernstände.
  * Verschieben legt die Quell-Notizen erst in den Papierkorb, wenn alles im Ziel angekommen ist (30 Tage wiederherstellbar).
+ * Scheitert das Kopieren, wird das schon Angelegte im Ziel wieder entfernt (angelegte Tags und kopierte Dateien bleiben, sie schaden nicht).
+ * Erstellungsdatum und Ordner der Notizen kommen mit.
  */
 export interface TransferResult {
   /** Anzahl der Notizen im Ziel. */
@@ -68,17 +70,39 @@ export async function transferNote(src: StorageAdapter, dst: StorageAdapter, roo
   }
 
   // Notizen anlegen, Eltern zuerst; die neuen IDs sind erst nach dem Anlegen bekannt, Verweise in den Texten folgen danach.
+  // Scheitert etwas, werden die schon angelegten Notizen im Ziel wieder entfernt – es bleibt keine halbe Kopie zurück, die Quelle ist unberührt.
   const idMap = new Map<string, string>();
-  for (const n of tree) {
-    const parentId = n.id === rootId ? null : (idMap.get(n.parentId ?? '') ?? null);
-    const made = await dst.createNote({ title: n.title, content: n.content, parentId, tags: n.tags.map((t) => tagMap.get(t)).filter((t): t is string => !!t), starred: n.starred, template: n.template });
-    idMap.set(n.id, made.id);
-  }
-  const replacements = [...idMap, ...fileMap];
-  for (const n of tree) {
-    let content = n.content;
-    for (const [from, to] of replacements) if (content.includes(from)) content = content.split(from).join(to);
-    if (content !== n.content) await dst.updateNote(idMap.get(n.id)!, { content });
+  try {
+    for (const n of tree) {
+      const parentId = n.id === rootId ? null : (idMap.get(n.parentId ?? '') ?? null);
+      const made = await dst.createNote({
+        title: n.title,
+        content: n.content,
+        parentId,
+        folder: n.folder,
+        createdAt: n.createdAt,
+        tags: n.tags.map((t) => tagMap.get(t)).filter((t): t is string => !!t),
+        starred: n.starred,
+        template: n.template,
+      });
+      idMap.set(n.id, made.id);
+    }
+    const replacements = [...idMap, ...fileMap];
+    for (const n of tree) {
+      let content = n.content;
+      for (const [from, to] of replacements) if (content.includes(from)) content = content.split(from).join(to);
+      if (content !== n.content) await dst.updateNote(idMap.get(n.id)!, { content });
+    }
+  } catch (err) {
+    for (const id of [...idMap.values()].reverse()) {
+      try {
+        await dst.deleteNote(id);
+        await dst.purgeNote(id);
+      } catch (undoErr) {
+        console.warn(`Mitschrift: Notiz ${id} ließ sich nach dem abgebrochenen Transfer im Ziel nicht entfernen`, undoErr);
+      }
+    }
+    throw err;
   }
 
   if (mode === 'move') for (const n of [...tree].reverse()) await src.deleteNote(n.id);

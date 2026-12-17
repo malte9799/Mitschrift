@@ -82,4 +82,19 @@ describe('App-Speicher-Vaults (je Vault eine eigene IndexedDB)', () => {
     expect(await dbNames()).toContain(`mitschrift-v-${y.id}`);
     expect((await createIdbAdapter(dbNameFor(y.id)).listNotes()).map((n) => n.title)).toEqual(['Y']);
   });
+
+  it('Entfernen bei noch offener Datenbank in einem anderen Tab: Eintrag bleibt, Hinweis zum Schließen', async () => {
+    const x = createAppVault('Blockiert');
+    // Eine Verbindung, die auf `versionchange` nicht schließt (wie ein anderer Tab, der die Datenbank noch hält).
+    const held = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(dbNameFor(x.id), 1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await expect(removeAppVault(x.id)).rejects.toThrow(/anderen Tab/);
+    expect(getAppVault(x.id)).toBeDefined();
+    held.close(); // danach klappt es
+    await removeAppVault(x.id);
+    expect(getAppVault(x.id)).toBeUndefined();
+  });
 });

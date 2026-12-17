@@ -81,4 +81,31 @@ describe('Transferieren zwischen zwei App-Speichern', () => {
     expect(subtreeOf([mk('a', 'b'), mk('b', 'a')], 'a').map((n) => n.id)).toEqual(['a', 'b']);
     expect(subtreeOf([mk('a', null)], 'x')).toEqual([]);
   });
+
+  it('Erstellungsdatum und Ordner kommen mit', async () => {
+    const { a, b } = vaultPair();
+    const n = await a.createNote({ title: 'Alt', content: '', folder: 'Schule' });
+    await a.putSynced!(n.id, { createdAt: 12345 });
+    const r = await transferNote(a, b, n.id, 'copy');
+    const got = await b.getNote(r.rootId);
+    expect(got?.createdAt).toBe(12345);
+    expect(got?.folder).toBe('Schule');
+  });
+
+  it('Scheitert das Kopieren mittendrin: im Ziel bleibt nichts zurück, die Quelle ist unberührt (auch bei „Verschieben“)', async () => {
+    const { a, b } = vaultPair();
+    const f = await fixture(a);
+    await b.createNote({ title: 'Schon da', content: '' });
+    const real = b.createNote.bind(b);
+    let calls = 0;
+    b.createNote = async (init) => {
+      if (++calls === 3) throw new Error('Platte voll');
+      return real(init);
+    };
+    await expect(transferNote(a, b, f.root.id, 'move')).rejects.toThrow('Platte voll');
+    expect((await b.listNotes()).map((x) => x.title)).toEqual(['Schon da']);
+    expect(await b.listTrash()).toEqual([]);
+    expect((await a.listNotes()).length).toBe(4); // Quelle: nichts gelöscht
+    expect(await a.listTrash()).toEqual([]);
+  });
 });

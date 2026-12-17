@@ -7,7 +7,7 @@ import { FakeServer } from '../../server/test/fakeServer';
 import { installFolderWatchEnv, type MemoryStorage } from '@/test/env';
 import { createIdbAdapter } from '@/storage/idbAdapter';
 import { createAppVault, dbNameFor, resetAppVaultCache } from '@/storage/appVaults';
-import { openFolderAdapter, type FolderAdapter } from '@/storage/vault/folderAdapter';
+import { openFolderAdapter, SYNC_LINK_PATH, type FolderAdapter } from '@/storage/vault/folderAdapter';
 import { memoryFs, newMemoryFolder } from '@/storage/vault/memoryFs';
 import type { Note, StorageAdapter } from '@/storage/types';
 import { KeyRing, generateSecret } from './crypto';
@@ -16,7 +16,7 @@ import { FIELD } from './engine';
 import { disableFor, enableFor, type SwitchDeps } from './switch';
 import { HttpStatusError, type ConnectionHandlers, type Transport } from './transport';
 import { readLink, writeLink } from './vaultLink';
-import { createVaultSync, type VaultSync } from './vaultSync';
+import { createVaultSync, type VaultSync, type VaultSyncOptions } from './vaultSync';
 
 // Der Markdown-Spiegel (Editor-Module) ist hier nicht Thema und braucht ein DOM.
 vi.mock('@/storage/vault/mirror', () => ({ buildMirror: async () => '' }));
@@ -44,14 +44,17 @@ interface Device {
 }
 
 /** Ein Gerät: geöffneter Vault (`adapter`) mit laufendem Sync gegen den (Fake-)Server. */
-async function device(server: FakeServer, ring: KeyRing, adapter: StorageAdapter, transport?: Transport): Promise<Device> {
+async function device(server: FakeServer, ring: KeyRing, adapter: StorageAdapter, transport?: Transport, extra: { trackVanished?: boolean; dbName?: string; confirmVanished?: VaultSyncOptions['confirmVanished'] } = {}): Promise<Device> {
   const vs = createVaultSync({
     keys: ring,
-    db: await SyncDb.open(`vs-test-${dbSeq++}`),
+    db: await SyncDb.open(extra.dbName ?? `vs-test-${dbSeq++}`),
+    trackVanished: extra.trackVanished,
+    confirmVanished: extra.confirmVanished,
     transport: transport ?? server.client().transport,
     adapter: () => adapter,
     schema: () => schema,
     backoff: [10],
+    recheckMs: 20,
   });
   running.push(vs);
   await vs.start();
@@ -315,5 +318,201 @@ describe('Sync ausschalten: Cloud-Kopie behalten oder löschen', () => {
     await writeLink(t2, { spaceId: 'fremd' });
     await disableFor(d, t1, 'keep');
     expect((await readLink(t2))?.spaceId).toBe('fremd');
+  });
+});
+
+describe('Datensicherheit: Lesefehler, Löschen, Wiederverbinden', () => {
+  it('Lesefehler im Ordner zählt nicht als Löschen: Notiz bleibt, solange die Datei noch aufgelistet wird', async () => {
+    const fs = memoryFs(newMemoryFolder(), 'F');
+    const real = { read: fs.read, modified: fs.modified };
+    let mode: 'ok' | 'throw-read' | 'undef-read' | 'throw-modified' | 'undef-modified' = 'ok';
+    const flaky = {
+      ...fs,
+      read: async (path: string) => {
+        if (path.startsWith('.mitschrift/notizen/') && mode === 'throw-read') throw new Error('EBUSY');
+        if (path.startsWith('.mitschrift/notizen/') && mode === 'undef-read') return undefined;
+        return real.read(path);
+      },
+      modified: async (path: string) => {
+        if (path.startsWith('.mitschrift/notizen/') && mode === 'throw-modified') throw new Error('EBUSY');
+        if (path.startsWith('.mitschrift/notizen/') && mode === 'undef-modified') return undefined;
+        return real.modified(path);
+      },
+    };
+    const adapter = await openFolderAdapter(flaky);
+    const stop = adapter.watch();
+    const n = await adapter.createNote({ title: 'Wichtig', content: doc('x') });
+    const touch = async (i: number) => {
+      fs.edit(`anderes-${i}.txt`, String(i)); // weckt die Beobachtung
+      await new Promise((r) => setTimeout(r, 450));
+    };
+    let i = 0;
+    for (const m of ['throw-read', 'undef-read', 'throw-modified', 'undef-modified'] as const) {
+      mode = m;
+      await touch(i++);
+      expect(await adapter.getNote(n.id), m).toBeDefined();
+    }
+    mode = 'ok';
+    await touch(i++);
+    expect((await adapter.getNote(n.id))?.title).toBe('Wichtig');
+    // Wirklich gelöscht (Datei weg): jetzt verschwindet sie.
+    const f = (await findNoteFile(fs, n.id))!;
+    fs.erase(f.path);
+    await until(async () => !(await adapter.getNote(n.id)));
+    stop();
+  });
+
+  it('Datei kurz weg und wieder da (atomares Speichern): nicht als gelöscht gemeldet; bleibt sie weg, schon', async () => {
+    const a = await folderVault();
+    const n = await a.adapter.createNote({ title: 'Atom', content: doc('x') });
+    const gone = await a.adapter.createNote({ title: 'Wirklich weg', content: doc('y') });
+    const A = await device(server, ring, a.adapter);
+    await until(() => synced(A));
+    const e = A.vs.engine;
+    // kurz weg: Adapter meldet die Notiz für eine Weile nicht; danach ist sie wieder da
+    const realGet = a.adapter.getNote.bind(a.adapter);
+    let hide = true;
+    a.adapter.getNote = async (id) => (hide && id === n.id ? undefined : realGet(id));
+    setTimeout(() => (hide = false), 5);
+    const { reconcileIds } = await import('./reconcile');
+    const { createApplier } = await import('./bridge');
+    const deps = { engine: e, adapter: () => a.adapter, applier: createApplier(() => e, () => a.adapter), recheckMs: 40 };
+    await reconcileIds(deps, [n.id]);
+    expect(e.getMeta(n.id)?.deleted).toBe(false);
+    // wirklich weg
+    const before = Date.now();
+    a.adapter.getNote = async (id) => (id === gone.id ? undefined : realGet(id));
+    await reconcileIds(deps, [gone.id]);
+    expect(e.getMeta(gone.id)?.deleted).toBe(true);
+    expect(e.getMeta(gone.id)?.updatedAt).toBeGreaterThanOrEqual(before);
+    a.stopWatching();
+  });
+
+  it('Beim Start fehlende Datei (bei geschlossener App gelöscht) wird als gelöscht übernommen', async () => {
+    const folder = newMemoryFolder();
+    const a1 = await folderVault(memoryFs(folder, 'V'));
+    const keep = await a1.adapter.createNote({ title: 'Bleibt', content: doc('a') });
+    const weg = await a1.adapter.createNote({ title: 'Weg', content: doc('b') });
+    const A1 = await device(server, ring, a1.adapter, undefined, { trackVanished: true, dbName: 'vs-keep' });
+    await until(() => synced(A1));
+    const peek = await SyncDb.open('vs-keep');
+    await until(async () => !!(await peek.getMeta('knownNotes'))); // der Stand der bekannten Notizen ist gesichert
+    peek.close();
+    A1.vs.stop();
+    a1.stopWatching();
+    const fs2 = memoryFs(folder, 'V');
+    fs2.erase((await findNoteFile(fs2, weg.id))!.path);
+    const a2 = await folderVault(fs2);
+    const A2 = await device(server, ring, a2.adapter, undefined, { trackVanished: true, dbName: 'vs-keep' });
+    const b = createIdbAdapter(dbNameFor(createAppVault('B').id));
+    await device(server, ring, b);
+    await until(() => A2.vs.engine.getMeta(weg.id)?.deleted === true);
+    await until(async () => !!(await b.getNote(keep.id)));
+    expect(await b.getNote(weg.id)).toBeUndefined();
+    expect((await b.listTrash()).some((t) => t.id === weg.id) || !(await b.getNote(weg.id))).toBe(true);
+    expect(await a2.adapter.getNote(weg.id)).toBeUndefined(); // kommt nicht zurück
+    a2.stopWatching();
+  });
+});
+
+describe('„Behalten“ und wieder einschalten: kein zweiter Bereich, keine Duplikate', () => {
+  function deps() {
+    const state = { spaces: new Set<string>(), created: 0, offline: false };
+    const d: SwitchDeps = {
+      async createSpace() {
+        state.created++;
+        const id = `space-${state.created}`;
+        state.spaces.add(id);
+        return id;
+      },
+      async deleteSpace(id) {
+        state.spaces.delete(id);
+      },
+      async destroyLocal() {},
+      async spaceExists(id) {
+        if (state.offline) throw new Error('offline');
+        return state.spaces.has(id);
+      },
+    };
+    return { d, state };
+  }
+
+  it('App-Speicher: behalten, dann wieder an → derselbe Bereich, nichts Neues angelegt', async () => {
+    const { d, state } = deps();
+    const t = { kind: 'app' as const, id: 'v-keep' };
+    const first = await enableFor(d, t, 'Schule');
+    await disableFor(d, t, 'keep');
+    expect(await readLink(t)).toBeNull();
+    const again = await enableFor(d, t, 'Schule');
+    expect(again.spaceId).toBe(first.spaceId);
+    expect(again.reconnected).toBe(true);
+    expect(state.created).toBe(1);
+    // Danach ist der Merker aufgebraucht: aus (löschen) und an → neuer Bereich.
+    await disableFor(d, t, 'delete');
+    const fresh = await enableFor(d, t, 'Schule');
+    expect(fresh.spaceId).not.toBe(first.spaceId);
+    expect(state.created).toBe(2);
+  });
+
+  it('Ordner: der Merker steht in sync.json; ist die Cloud-Kopie inzwischen weg, wird ein neuer Bereich angelegt; offline legt nichts an', async () => {
+    const { d, state } = deps();
+    const a = await folderVault();
+    const t = { kind: 'folder' as const, adapter: a.adapter };
+    const first = await enableFor(d, t, 'Ordner');
+    await disableFor(d, t, 'keep');
+    expect(await a.adapter.readKeptSpace()).toBe(first.spaceId);
+    state.offline = true;
+    await expect(enableFor(d, t, 'Ordner')).rejects.toThrow('offline'); // ungeklärt: nichts Neues anlegen
+    expect(state.created).toBe(1);
+    expect(await readLink(t)).toBeNull();
+    state.offline = false;
+    state.spaces.clear(); // Cloud-Kopie wurde woanders gelöscht
+    const next = await enableFor(d, t, 'Ordner');
+    expect(next.spaceId).not.toBe(first.spaceId);
+    expect(await a.adapter.readKeptSpace()).toBeNull();
+    a.stopWatching();
+  });
+
+  it('Lesefehler der Verknüpfung: „Sync einschalten“ legt keinen Bereich an', async () => {
+    const { d, state } = deps();
+    const a = await folderVault();
+    const t = { kind: 'folder' as const, adapter: a.adapter };
+    a.fs.folder.files.set(SYNC_LINK_PATH, { text: new Blob(['{kaputt']), mtime: 9 });
+    await expect(enableFor(d, t, 'X')).rejects.toThrow(/ließ sich nicht lesen/);
+    expect(state.created).toBe(0);
+    await expect(disableFor(d, t, 'keep')).rejects.toThrow();
+    a.stopWatching();
+  });
+
+  it('Wiederverbinden gleicht ohne Duplikate ab: dieselben Notizen, lokal und in der Cloud', async () => {
+    const { d } = deps();
+    const a = await folderVault();
+    const t = { kind: 'folder' as const, adapter: a.adapter };
+    const n1 = await a.adapter.createNote({ title: 'Eins', content: doc('a') });
+    await a.adapter.createNote({ title: 'Zwei', content: doc('b') });
+    await enableFor(d, t, 'Ordner');
+    const A = await device(server, ring, a.adapter, undefined, { dbName: 'rc-1' });
+    await until(() => synced(A));
+    const b = createIdbAdapter(dbNameFor(createAppVault('B').id));
+    const B = await device(server, ring, b);
+    await until(async () => (await b.listNotes()).length === 2);
+    // Trennen mit „behalten“, nebenher eine neue Notiz hier und eine auf B.
+    await disableFor(d, t, 'keep', () => A.vs.stop());
+    await a.adapter.createNote({ title: 'Nur lokal', content: doc('c') });
+    await appUpdate(B, n1.id, { title: 'Eins (B)' });
+    await until(() => synced(B));
+    // Wieder an: gleicher Bereich, frischer lokaler Sync-Zustand.
+    const again = await enableFor(d, t, 'Ordner');
+    expect(again.reconnected).toBe(true);
+    const A2 = await device(server, ring, a.adapter, undefined, { dbName: 'rc-2' });
+    await until(() => synced(A2));
+    await until(async () => (await b.listNotes()).length === 3);
+    await new Promise((r) => setTimeout(r, 150));
+    const titles = async (x: StorageAdapter) => (await x.listNotes()).map((n) => n.title).sort();
+    expect((await a.adapter.listNotes()).length).toBe(3);
+    expect((await b.listNotes()).length).toBe(3);
+    expect(A2.vs.engine.noteIds().length).toBe(3);
+    expect(await titles(a.adapter)).toEqual(await titles(b));
+    a.stopWatching();
   });
 });

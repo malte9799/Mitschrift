@@ -18,6 +18,16 @@ export interface SyncConfig {
 export interface FolderLink {
   readSyncLink(): Promise<{ spaceId: string } | null>;
   writeSyncLink(link: { spaceId: string } | null): Promise<void>;
+  readKeptSpace(): Promise<string | null>;
+  writeKeptSpace(spaceId: string | null): Promise<void>;
+}
+
+/** Die Verknüpfung ließ sich nicht lesen (Datei unlesbar, kaputt) – nicht dasselbe wie „kein Sync“: dann darf nichts Neues angelegt werden. */
+export class LinkReadError extends Error {
+  constructor(cause?: unknown) {
+    super('Die Sync-Einstellung dieses Vaults ließ sich nicht lesen. Es wurde nichts geändert; versuche es später noch einmal.', { cause });
+    this.name = 'LinkReadError';
+  }
 }
 
 export type LinkTarget = { kind: 'app'; id: string } | { kind: 'folder'; adapter: FolderLink; path?: string };
@@ -37,13 +47,28 @@ const defaultStore = (): Store | null => {
 const valid = (c: unknown): c is SyncConfig => !!c && typeof c === 'object' && typeof (c as SyncConfig).spaceId === 'string' && !!(c as SyncConfig).spaceId;
 const clean = (c: SyncConfig): SyncConfig => ({ spaceId: c.spaceId, ...(c.secret ? { secret: c.secret } : {}) });
 
-function readMap(s: Store | null): Record<string, SyncConfig> {
+/** `strict`: kaputte oder unlesbare Zuordnung wirft `LinkReadError` statt „leer“ zu liefern (wo daraus etwas geschrieben oder angelegt wird). */
+function readMap(s: Store | null, strict = false): Record<string, SyncConfig> {
   try {
     const m = JSON.parse(s?.getItem(MAP_KEY) ?? '{}') as Record<string, unknown>;
     const out: Record<string, SyncConfig> = {};
     for (const [k, v] of Object.entries(m ?? {})) if (valid(v)) out[k] = clean(v);
     return out;
-  } catch {
+  } catch (err) {
+    if (strict) throw new LinkReadError(err);
+    return {};
+  }
+}
+
+export const KEPT_KEY = 'mitschrift:sync-kept';
+function readKeptMap(s: Store | null, strict = false): Record<string, string> {
+  try {
+    const m = JSON.parse(s?.getItem(KEPT_KEY) ?? '{}') as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(m ?? {})) if (typeof v === 'string' && v) out[k] = v;
+    return out;
+  } catch (err) {
+    if (strict) throw new LinkReadError(err);
     return {};
   }
 }
@@ -75,9 +100,35 @@ export function migrateLegacyConfig(s: Store | null = defaultStore()): 'none' | 
 }
 
 export async function readLink(t: LinkTarget, s: Store | null = defaultStore()): Promise<SyncConfig | null> {
-  if (t.kind === 'folder') return t.adapter.readSyncLink();
+  if (t.kind === 'folder') {
+    try {
+      return await t.adapter.readSyncLink();
+    } catch (err) {
+      throw new LinkReadError(err);
+    }
+  }
   migrateLegacyConfig(s);
-  return readMap(s)[t.id] ?? null;
+  return readMap(s, true)[t.id] ?? null;
+}
+
+/** Bereich, der beim Ausschalten mit „Cloud-Kopie behalten“ zurückblieb (`null`: keiner). */
+export async function readKept(t: LinkTarget, s: Store | null = defaultStore()): Promise<string | null> {
+  if (t.kind === 'folder') {
+    try {
+      return await t.adapter.readKeptSpace();
+    } catch (err) {
+      throw new LinkReadError(err);
+    }
+  }
+  return readKeptMap(s, true)[t.id] ?? null;
+}
+
+export async function writeKept(t: LinkTarget, spaceId: string | null, s: Store | null = defaultStore()): Promise<void> {
+  if (t.kind === 'folder') return t.adapter.writeKeptSpace(spaceId);
+  const map = readKeptMap(s);
+  if (spaceId) map[t.id] = spaceId;
+  else delete map[t.id];
+  s?.setItem(KEPT_KEY, JSON.stringify(map));
 }
 
 export async function writeLink(t: LinkTarget, c: SyncConfig | null, s: Store | null = defaultStore()): Promise<void> {
@@ -87,7 +138,7 @@ export async function writeLink(t: LinkTarget, c: SyncConfig | null, s: Store | 
     return;
   }
   migrateLegacyConfig(s);
-  const map = readMap(s);
+  const map = readMap(s, true); // eine kaputte Zuordnung nicht überschreiben
   if (c) map[t.id] = clean(c);
   else delete map[t.id];
   s?.setItem(MAP_KEY, JSON.stringify(map));

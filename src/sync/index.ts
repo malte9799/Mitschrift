@@ -6,6 +6,7 @@ import { ApiError, api, authHeaders } from '@/account/client';
 import { getKeyState, refreshKeyState } from '@/account/keyState';
 import { currentUser } from '@/account/useSession';
 import { isTauri } from '@/platform';
+import { choiceDialog } from '@/ui/Dialog';
 import { betaEnabled } from './beta';
 import { KeyRing } from './crypto';
 import { SyncDb } from './db';
@@ -16,7 +17,7 @@ import { keepSharesLocally, setSharingEngine } from './sharing';
 import { apiBase, httpTransport, linkOrigin } from './transport';
 import { disableFor, enableFor, type CloudCopy, type SwitchDeps } from './switch';
 import { createVaultSync, type VaultSync } from './vaultSync';
-import { appVaultSpace, linkedSpaceIds, readLink, writeLink, type LinkTarget, type SyncConfig } from './vaultLink';
+import { appVaultSpace, linkedSpaceIds, readLink, writeLink, LinkReadError, type LinkTarget, type SyncConfig } from './vaultLink';
 
 export type { SyncConfig } from './vaultLink';
 
@@ -27,6 +28,8 @@ const DB_PREFIX = 'mitschrift-sync:';
 // und danach synchron aus dem Zwischenspeicher geliefert.
 
 let link: SyncConfig | null = null;
+/** Die Verknüpfung des offenen Vaults ließ sich nicht lesen: der Vault gilt dann *nicht* als „Sync aus“ (siehe `loadVaultLink`). */
+let linkError: LinkReadError | null = null;
 let linkVersion = 0;
 const listeners = new Set<() => void>();
 const bump = () => {
@@ -52,9 +55,31 @@ export function currentVaultName(): string {
 /** Beim Start aufrufen, nachdem der Speicherort feststeht und bevor `startSync()` läuft. */
 export async function loadVaultLink(): Promise<SyncConfig | null> {
   const t = currentLinkTarget();
-  link = t ? await readLink(t).catch(() => null) : null;
+  linkError = null;
+  link = null;
+  if (t) {
+    try {
+      link = await readLink(t);
+    } catch (err) {
+      // Nicht „kein Sync“: Fehler merken, der Sync bleibt aus und „Sync einschalten“ legt keinen neuen Bereich an.
+      console.error('Mitschrift Sync: Verknüpfung nicht lesbar', err);
+      linkError = err instanceof LinkReadError ? err : new LinkReadError(err);
+    }
+  }
   bump();
   return link;
+}
+
+/** Fehler, wenn die Sync-Verknüpfung des offenen Vaults nicht gelesen werden konnte (`null`: alles in Ordnung). */
+export const getLinkError = () => linkError;
+export function useLinkError(): LinkReadError | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => linkError,
+  );
 }
 
 /** Sync-Verknüpfung des offenen Vaults (`null`: Sync für diesen Vault aus). */
@@ -151,7 +176,9 @@ export function startSync(): Promise<void> {
   if (!betaEnabled()) return Promise.resolve();
   // Noch nichts zu starten (kein Vault mit Sync offen): nicht als „gestartet“ merken, sonst bliebe ein späteres Einschalten ohne Wirkung.
   if (!engine && (!getSyncConfig() || !runnableKind())) return Promise.resolve();
+  const gen = generation;
   starting ??= doStart().catch((err) => {
+    if (gen !== generation) return; // inzwischen angehalten: der Fehler gehört zu einem Lauf, den es nicht mehr gibt
     starting = null;
     console.error('Mitschrift Sync:', err);
     setGate('error');
@@ -159,6 +186,8 @@ export function startSync(): Promise<void> {
   return starting;
 }
 let starting: Promise<void> | null = null;
+/** Zählt `stopSync()`-Aufrufe: Ein Start, der währenddessen lief, bricht ab und räumt auf (siehe `doStart`). */
+let generation = 0;
 let waitTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Das Geheimnis aus Phase 1 aus dem lokalen Speicher entfernen (es liegt jetzt verpackt auf dem Server). */
@@ -170,11 +199,19 @@ async function dropLegacySecret(c: SyncConfig) {
 }
 
 async function doStart() {
+  const gen = generation;
   const config = getSyncConfig();
   if (!config || engine || !runnableKind()) return;
+  /** Wurde der Sync inzwischen angehalten oder der Vault anders verknüpft? Dann gilt nichts von dem, was dieser Start in der Hand hat. */
+  const stale = () => gen !== generation || getSyncConfig()?.spaceId !== config.spaceId;
+  /** Start abgeben, damit ein späteres `startSync()` wieder laufen darf – nicht, wenn `stopSync` das schon getan hat (ein neuer Start könnte laufen). */
+  const release = () => {
+    if (gen === generation) starting = null;
+  };
   const ks = getKeyState() === 'unknown' ? await refreshKeyState() : getKeyState();
+  if (stale()) return release();
   if (ks !== 'ready') {
-    starting = null;
+    release();
     return setGate(ks === 'signed-out' ? 'signed-out' : 'locked');
   }
   // Altbestand: Geheimnis aus dem lokalen Speicher als Version 1 für dieses Konto auf den Server legen.
@@ -184,8 +221,9 @@ async function doStart() {
       await migrateLegacySecret(config.spaceId, config.secret);
       await dropLegacySecret(config);
     } catch (e) {
+      if (stale()) return release();
       if (e instanceof ApiError && e.status === 410) {
-        starting = null;
+        release();
         return void (await handleGone(config.spaceId));
       }
       if (!(e instanceof ApiError) || e.status >= 500) {
@@ -193,13 +231,15 @@ async function doStart() {
         legacy = await KeyRing.fromSecrets({ 1: config.secret });
       } else console.error('Mitschrift Sync: Migration', e);
     }
+    if (stale()) return release();
   }
   let ring = legacy;
   if (!ring) {
     try {
       ring = await loadKeyRing(config.spaceId);
     } catch (e) {
-      starting = null;
+      if (stale()) return release();
+      release();
       // Der Bereich wurde auf einem anderen Gerät gelöscht („Cloud-Kopie löschen“): hier lokal ausschalten, Notizen bleiben.
       if (e instanceof ApiError && e.status === 410) return void (await handleGone(config.spaceId));
       if (e instanceof ApiError && e.status === 403) {
@@ -208,6 +248,7 @@ async function doStart() {
           gone = err instanceof ApiError && err.status === 410;
           return null;
         });
+        if (stale()) return;
         if (gone) return void (await handleGone(config.spaceId));
         if (me?.status === 'pending_key') {
           setGate('waiting');
@@ -219,11 +260,16 @@ async function doStart() {
       if (e instanceof ApiError && e.status === 401) return setGate('signed-out');
       throw e;
     }
+    if (stale()) return release();
   }
   if (!ring) throw new Error('Kein Bereichs-Schlüssel');
+  const db = await SyncDb.open(DB_PREFIX + config.spaceId);
+  if (stale()) {
+    db.close();
+    return release();
+  }
   keyRing = ring;
   setGate('ok');
-  const db = await SyncDb.open(DB_PREFIX + config.spaceId);
   const vs = createVaultSync({
     keys: ring,
     db,
@@ -231,6 +277,9 @@ async function doStart() {
     adapter: getActiveAdapter,
     schema: editorSchema,
     onNotice: (kind) => void onNotice(config.spaceId, kind),
+    // Nur Ordner: Dateien können von außen (oder bei geschlossener App) verschwinden; bei vielen auf einmal wird gefragt.
+    trackVanished: getVaultState().kind === 'folder',
+    confirmVanished: askAboutVanished,
   });
   const e = vs.engine;
   vaultSync = vs;
@@ -242,11 +291,39 @@ async function doStart() {
   });
   setSyncHooks(vs.hooks);
   await vs.start();
+  if (stale()) {
+    // Während des Starts angehalten (oder anders verknüpft): alles Geöffnete wieder schließen; `stopSync` hat den Rest schon getan.
+    vs.stop();
+    if (engine === e) {
+      engine = null;
+      vaultSync = null;
+      keyRing = null;
+      setSyncHooks(null);
+      setSharingEngine(null);
+    }
+    release();
+    listeners.forEach((l) => l());
+    return;
+  }
   // Teilen läuft unabhängig vom Sync; mit Sync liegen Liste und Notizen der Freigaben im Bereich (alle Geräte vermitteln).
   setSharingEngine(e);
   listeners.forEach((l) => l());
   void ownerDuties(config.spaceId);
   void pushCloudName(config.spaceId, ring);
+}
+
+/** Auffällig viele Notizen sind aus dem Ordner verschwunden: Nicht einfach überall löschen, sondern fragen. */
+async function askAboutVanished({ count, total }: { count: number; total: number }): Promise<'restore' | 'delete'> {
+  const choice = await choiceDialog(
+    `${count} von ${total} Notizen fehlen plötzlich in diesem Ordner. Wurde der Ordner verschoben oder ist das Laufwerk nicht eingehängt?\nWenn du sie gelöscht hast, kannst du das für alle Geräte übernehmen – sonst holt Mitschrift sie aus der Cloud zurück.`,
+    [
+      { value: 'restore', label: 'Aus der Cloud wiederherstellen (empfohlen)' },
+      { value: 'delete', label: `Löschen auf allen Geräten übernehmen (${count} Notizen)`, danger: true },
+    ],
+    { cancelLabel: 'Später (nichts ändern)' },
+  );
+  // Abbrechen heißt: nichts löschen. Wiederherstellen ist die sichere Seite.
+  return choice === 'delete' ? 'delete' : 'restore';
 }
 
 async function onNotice(spaceId: string, kind: string) {
@@ -322,6 +399,11 @@ const switchDeps: SwitchDeps = {
     }
   },
   destroyLocal: (spaceId) => SyncDb.destroy(DB_PREFIX + spaceId).catch(() => undefined),
+  async spaceExists(spaceId) {
+    // Wirft ohne Netz: dann wird bewusst kein neuer Bereich angelegt (das würde den Vault von seiner Cloud-Kopie trennen).
+    const { spaces } = await api<{ spaces: ServerSpace[] }>('GET', '/api/spaces');
+    return spaces.some((s) => s.id === spaceId && s.role === 'owner' && s.status === 'active');
+  },
 };
 
 function sameTarget(a: LinkTarget, b: LinkTarget | null): boolean {
@@ -335,9 +417,11 @@ function sameTarget(a: LinkTarget, b: LinkTarget | null): boolean {
  * und lädt alle Notizen hoch; sonst beim nächsten Öffnen. `name`: so heißt der Vault in der Cloud (verschlüsselt).
  */
 export async function enableSyncFor(target: LinkTarget, name: string): Promise<SyncConfig> {
-  const c = await enableFor(switchDeps, target, name);
+  // Ließ sich die Verknüpfung nicht lesen, steht „kein Sync“ nur scheinbar da: `enableFor` liest neu und wirft, solange es nicht geht.
+  const { reconnected: _r, ...c } = await enableFor(switchDeps, target, name);
   rememberName(c.spaceId, name);
   if (sameTarget(target, currentLinkTarget())) {
+    linkError = null;
     setCurrentLink(c);
     void startSync();
   } else bump();
@@ -457,11 +541,29 @@ export async function openCloudInAppStorage(v: CloudVault): Promise<void> {
 /** App-Speicher-Vault entfernen: lokale Daten löschen und die Sync-Verknüpfung dieses Geräts aufgeben. Die Cloud-Kopie bleibt (sie erscheint wieder unter „In der Cloud“). */
 export async function removeAppVaultAndLink(id: string): Promise<void> {
   const spaceId = appVaultSpace(id);
+  // Die Verknüpfung erst lösen, wenn die Datenbank wirklich gelöscht ist (`removeAppVault` wirft sonst, z. B. bei offenem Vault).
   await removeAppVault(id);
   if (spaceId) {
     await writeLink({ kind: 'app', id }, null);
     await switchDeps.destroyLocal(spaceId);
     bump();
+  }
+}
+
+/** Ungesendete Änderungen eines (nicht offenen) App-Speicher-Vaults mit Sync: Anzahl, `0` ohne Sync oder ohne Wartendes, `null` wenn sich das nicht klären lässt. */
+export async function pendingChangesOfAppVault(id: string): Promise<number | null> {
+  const spaceId = appVaultSpace(id);
+  if (!spaceId) return 0;
+  if (id === activeAppVaultId() && engine) return engine.getStatus().pending;
+  try {
+    const db = await SyncDb.open(DB_PREFIX + spaceId);
+    try {
+      return await db.outboxCount();
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
   }
 }
 
@@ -477,13 +579,19 @@ export function folderLinkFor(path: string): LinkTarget {
     adapter: {
       readSyncLink: async () => (await import('@/storage/vault/folderAdapter')).readSyncLinkFile(await load()),
       writeSyncLink: async (l) => (await import('@/storage/vault/folderAdapter')).writeSyncLinkFile(await load(), l),
+      readKeptSpace: async () => (await import('@/storage/vault/folderAdapter')).readKeptSpaceFile(await load()),
+      writeKeptSpace: async (id) => (await import('@/storage/vault/folderAdapter')).writeKeptSpaceFile(await load(), id),
     },
   };
 }
 
-export function joinSpace(spaceId: string) {
+export async function joinSpace(spaceId: string) {
   const t = currentLinkTarget();
-  if (!t) return Promise.resolve();
+  if (!t) return;
+  // Ein Bereich gehört zu genau einem Vault je Gerät: zwei Vaults mit demselben Bereich würden sich gegenseitig überschreiben.
+  if (linkedSpaceIds().has(spaceId) && getSyncConfig()?.spaceId !== spaceId) {
+    throw new Error('Dieser Bereich ist auf diesem Gerät schon mit einem anderen Vault verbunden.');
+  }
   return writeLink(t, { spaceId }).then(() => setCurrentLink({ spaceId }));
 }
 
@@ -529,12 +637,17 @@ export async function completePendingJoin(): Promise<JoinResult> {
     return { kind: 'error', message };
   }
   sessionStorage.removeItem(PENDING_KEY);
-  await joinSpace(p.spaceId);
+  try {
+    await joinSpace(p.spaceId);
+  } catch (e) {
+    return { kind: 'error', message: e instanceof Error ? e.message : 'Der Beitritt hat nicht geklappt.' };
+  }
   return { kind: 'joined', waiting };
 }
 
 /** Engine und Link-Relay anhalten (z. B. wenn der Sync-Schalter ausgeht oder der Vault getrennt wird). Notizen, Konto und Schlüssel bleiben; `startSync()` setzt wieder auf. */
 export function stopSync() {
+  generation++;
   vaultSync?.stop();
   vaultSync = null;
   engine = null;

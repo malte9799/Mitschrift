@@ -112,12 +112,14 @@ export function renameAppVault(id: string, name: string) {
 export async function removeAppVault(id: string): Promise<void> {
   if (id === DEFAULT_APP_VAULT) throw new Error('Den Standard-App-Speicher kannst du nicht entfernen.');
   if (id === activeAppVaultId()) throw new Error('Dieser Vault ist gerade offen. Wechsle erst zu einem anderen.');
+  // Den Eintrag erst entfernen, wenn die Datenbank wirklich gelöscht ist – sonst bliebe ein „Geister-Vault“ ohne Verwaltung zurück
+  // (oder, umgekehrt, die Notizen lägen noch da, während der Vault aus der Liste verschwunden ist).
   await new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase(dbNameFor(id));
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error ?? new Error('Löschen fehlgeschlagen'));
-    // Ein anderer Tab hält die Datenbank noch offen: das Löschen läuft, sobald er sie loslässt.
-    req.onblocked = () => resolve();
+    // Ein anderer Tab hält die Datenbank noch offen: Der Vault bleibt in der Liste, bis das Löschen wirklich durch ist.
+    req.onblocked = () => reject(new Error('Dieser Vault ist noch in einem anderen Tab oder Fenster geöffnet. Schließe die anderen Tabs von Mitschrift und versuche es dann noch einmal.'));
   });
   write(read().filter((v) => v.id !== id));
 }

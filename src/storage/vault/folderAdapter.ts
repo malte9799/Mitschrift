@@ -87,6 +87,9 @@ export interface FolderAdapter extends StorageAdapter {
   readSyncLink(): Promise<{ spaceId: string } | null>;
   /** Setzt oder (mit `null`) entfernt die Verknüpfung. */
   writeSyncLink(link: { spaceId: string } | null): Promise<void>;
+  /** Bereich, der beim Ausschalten („Cloud-Kopie behalten“) zurückblieb – beim erneuten Einschalten wird er wieder verbunden statt einen zweiten anzulegen. */
+  readKeptSpace(): Promise<string | null>;
+  writeKeptSpace(spaceId: string | null): Promise<void>;
   /** Welche Notizen dieses Ordners geteilt werden (`.mitschrift/shares.json`, Text; Inhalt gehört `sync/shareRegistry.ts`). */
   readSharesFile(): Promise<string | null>;
   writeSharesFile(text: string | null): Promise<void>;
@@ -451,6 +454,13 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     const readEntry = async (stem: string) => {
       const path = notePath(stem);
       const knownId = idByStem.get(stem);
+      /**
+       * Datei ist aufgelistet, ließ sich aber nicht lesen (Fehler, Datei gerade ersetzt, iCloud lädt sie noch): den bekannten Stand
+       * behalten. Gelöscht gilt eine Notiz nur, wenn die Datei beim nächsten Durchlauf nicht mehr aufgelistet wird.
+       */
+      const keepKnown = () => {
+        if (knownId && notes.has(knownId)) addCandidate({ stem, path, note: notes.get(knownId)!, text: texts.get(path) });
+      };
       // Beim ersten Einlesen wird ohnehin gelesen – die Änderungszeit liefert `read` gleich mit.
       let unchanged = false;
       if (!initial) {
@@ -458,9 +468,9 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         try {
           modified = await fs.modified(path);
         } catch {
-          return;
+          return keepKnown();
         }
-        if (modified === undefined) return;
+        if (modified === undefined) return keepKnown();
         unchanged = stamps.get(path) === modified;
       }
       // Unverändert seit dem letzten Lesen: den bekannten Stand übernehmen, ohne die Datei zu öffnen.
@@ -476,10 +486,15 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       try {
         file = await fs.read(path);
       } catch {
-        return;
+        return keepKnown();
       }
-      if (!file) return;
-      const text = await file.blob.text();
+      if (!file) return keepKnown();
+      let text: string;
+      try {
+        text = await file.blob.text();
+      } catch {
+        return keepKnown();
+      }
       stamps.set(path, file.lastModified);
       if (!initial && knownId && texts.get(path) === text && notes.has(knownId)) {
         addCandidate({ stem, path, note: notes.get(knownId)!, text });
@@ -717,6 +732,8 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
 
     readSyncLink: () => readSyncLinkFile(fs),
     writeSyncLink: (link) => writeSyncLinkFile(fs, link),
+    readKeptSpace: () => readKeptSpaceFile(fs),
+    writeKeptSpace: (id) => writeKeptSpaceFile(fs, id),
     async readSharesFile() {
       try {
         const f = await fs.read(SHARES_PATH);
@@ -1130,18 +1147,66 @@ export async function folderIsEmpty(fs: VaultFs) {
   return (await fs.list('')).every((e) => junk.has(e.name.toLowerCase()));
 }
 
-/** Sync-Verknüpfung eines Ordners lesen, ohne ihn als Vault zu öffnen (z. B. für Vaults, die gerade nicht offen sind). */
+interface SyncFile {
+  spaceId?: string;
+  /** Zuletzt mit „Cloud-Kopie behalten“ getrennter Bereich. */
+  keptSpaceId?: string;
+}
+
+/** `.mitschrift/sync.json` lesen. Fehlt die Datei, ist das „keine Verknüpfung“; ein Lesefehler oder kaputter Inhalt wirft (nie als „aus“ deuten). */
+async function readSyncFile(fs: VaultFs): Promise<SyncFile> {
+  const f = await fs.read(SYNC_LINK_PATH);
+  if (!f) return {};
+  const data = JSON.parse(await f.blob.text()) as SyncFile | null;
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  return { spaceId: str(data?.spaceId), keptSpaceId: str(data?.keptSpaceId) };
+}
+
+async function writeSyncFile(fs: VaultFs, data: SyncFile) {
+  const out: SyncFile = { ...(data.spaceId ? { spaceId: data.spaceId } : {}), ...(data.keptSpaceId ? { keptSpaceId: data.keptSpaceId } : {}) };
+  if (Object.keys(out).length) await fs.write(SYNC_LINK_PATH, `${JSON.stringify(out, null, 2)}\n`);
+  else await fs.remove(SYNC_LINK_PATH);
+}
+
+/** Beim Schreiben ein kaputtes Altstück überschreiben statt daran zu scheitern (Lesen wirft vorher schon). */
+const readForWrite = (fs: VaultFs) => readSyncFile(fs).catch((): SyncFile => ({}));
+
+/** Sync-Verknüpfung eines Ordners lesen, ohne ihn als Vault zu öffnen (z. B. für Vaults, die gerade nicht offen sind). Wirft bei Lesefehlern. */
 export async function readSyncLinkFile(fs: VaultFs): Promise<{ spaceId: string } | null> {
-  try {
-    const f = await fs.read(SYNC_LINK_PATH);
-    const data = f ? (JSON.parse(await f.blob.text()) as { spaceId?: unknown }) : null;
-    return typeof data?.spaceId === 'string' && data.spaceId ? { spaceId: data.spaceId } : null;
-  } catch {
-    return null;
-  }
+  const { spaceId } = await readSyncFile(fs);
+  return spaceId ? { spaceId } : null;
 }
 
 export async function writeSyncLinkFile(fs: VaultFs, link: { spaceId: string } | null): Promise<void> {
-  if (link) await fs.write(SYNC_LINK_PATH, `${JSON.stringify({ spaceId: link.spaceId }, null, 2)}\n`);
-  else await fs.remove(SYNC_LINK_PATH);
+  const cur = await readForWrite(fs);
+  await writeSyncFile(fs, { ...cur, spaceId: link?.spaceId });
+}
+
+export async function readKeptSpaceFile(fs: VaultFs): Promise<string | null> {
+  return (await readSyncFile(fs)).keptSpaceId ?? null;
+}
+
+export async function writeKeptSpaceFile(fs: VaultFs, spaceId: string | null): Promise<void> {
+  const cur = await readForWrite(fs);
+  await writeSyncFile(fs, { ...cur, keptSpaceId: spaceId ?? undefined });
+}
+
+/**
+ * Ordner, in den ein Cloud-Vault geladen werden darf: leer – oder er enthält nur die Verknüpfung (`.mitschrift/sync.json`) mit demselben
+ * Bereich (ein früherer Versuch ist abgebrochen; Wiederholen soll nicht an „nicht leer“ scheitern).
+ */
+export async function folderIsEmptyOrLinkedTo(fs: VaultFs, spaceId: string): Promise<boolean> {
+  if (await folderIsEmpty(fs)) return true;
+  const junk = new Set(['.ds_store', 'thumbs.db', 'desktop.ini', '.localized']);
+  for (const e of await fs.list('')) {
+    if (junk.has(e.name.toLowerCase())) continue;
+    if (e.kind !== 'directory' || e.name !== META_DIR) return false;
+  }
+  const inside = (await fs.list(META_DIR)).filter((e) => !junk.has(e.name.toLowerCase()));
+  if (inside.length !== 1 || inside[0].kind !== 'file' || `${META_DIR}/${inside[0].name}` !== SYNC_LINK_PATH) return false;
+  try {
+    return (await readSyncFile(fs)).spaceId === spaceId;
+  } catch {
+    return false;
+  }
 }

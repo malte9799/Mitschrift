@@ -28,9 +28,11 @@ import {
   folderLinkFor,
   listCloudVaults,
   openCloudInAppStorage,
+  pendingChangesOfAppVault,
   removeAppVaultAndLink,
   renameVault,
   useGoneNotices,
+  useLinkError,
   useLinkVersion,
   useSyncConfig,
 } from '@/sync';
@@ -89,6 +91,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
   const link = useSyncConfig();
   useLinkVersion(); // Cloud-Symbole der nicht offenen Vaults nachziehen, wenn sich eine Verknüpfung ändert
   const gone = useGoneNotices();
+  const linkError = useLinkError();
   const pretty = useHome();
   const sync = useVaultSyncActions();
   const [view, setView] = useState<'home' | 'create'>('home');
@@ -155,7 +158,13 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
 
   async function removeRow(r: VaultRow) {
     if (r.kind === 'folder') return r.path ? forgetVault(r.path) : undefined;
-    const cloud = r.spaceId ? ' Die Cloud-Kopie bleibt bestehen und erscheint danach unter „In der Cloud“.' : '';
+    let cloud = r.spaceId ? ' Die Cloud-Kopie bleibt bestehen und erscheint danach unter „In der Cloud“.' : '';
+    if (r.spaceId) {
+      // Noch nicht hochgeladene Änderungen gibt es nur auf diesem Gerät – sie wären weg.
+      const pending = await pendingChangesOfAppVault(r.appId!);
+      if (pending === null) cloud += ' Ob noch Änderungen auf ihren Upload warten, ließ sich nicht prüfen – sie gingen verloren.';
+      else if (pending > 0) cloud += ` ACHTUNG: ${pending} Änderung${pending === 1 ? '' : 'en'} ${pending === 1 ? 'ist' : 'sind'} noch nicht in der Cloud und ${pending === 1 ? 'geht' : 'gehen'} verloren. Öffne den Vault besser erst mit Internetverbindung, bis alles hochgeladen ist.`;
+    }
     const ok = await confirmDialog(`App-Speicher „${r.name}“ entfernen? Alle Notizen darin werden von diesem Gerät gelöscht.${cloud}`, { confirmLabel: 'Entfernen', danger: true });
     if (ok) await run(() => removeAppVaultAndLink(r.appId!));
   }
@@ -169,7 +178,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
             { type: 'separator' },
             r.spaceId
               ? { label: 'Sync ausschalten …', action: () => void turnOff(r) }
-              : { label: 'Sync einschalten', action: () => void turnOn(r) },
+              : { label: 'Sync einschalten', disabled: r.current && !!linkError, action: () => void turnOn(r) },
           ] as CtxEntry[])
         : []),
       { type: 'separator' },
@@ -243,6 +252,11 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
         {shownError && (
           <p className="vm-error" role="alert">
             {shownError}
+          </p>
+        )}
+        {linkError && (
+          <p className="vm-error" role="alert">
+            Der Sync-Status dieses Vaults ließ sich nicht lesen („Sync aus“ ist hier nicht sicher). {linkError.message} Der Sync wurde nicht eingeschaltet.
           </p>
         )}
         {gone.map((n) => (

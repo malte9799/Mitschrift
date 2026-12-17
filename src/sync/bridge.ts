@@ -36,9 +36,9 @@ function fields(meta: NoteMeta) {
 
 /**
  * Schreibt Änderungen anderer Geräte in den gerade offenen Speicher (App-Speicher oder Ordner) – direkt, ohne die Sync-Hooks, kein Echo.
- * `adapter` ist nur für Tests austauschbar.
+ * `adapter` ist nur für Tests austauschbar. `holdBack`: IDs, die nicht neu angelegt werden, solange sie dort stehen.
  */
-export function createApplier(engine: () => SyncEngine, adapter: () => StorageAdapter = getActiveAdapter): Applier {
+export function createApplier(engine: () => SyncEngine, adapter: () => StorageAdapter = getActiveAdapter, holdBack?: ReadonlySet<string>): Applier {
   return {
     async metaChanged(ids, opts) {
       const e = engine();
@@ -56,6 +56,8 @@ export function createApplier(engine: () => SyncEngine, adapter: () => StorageAd
           }
           continue;
         }
+        // Bei geschlossener App gelöscht? Erst der Abgleich (`reconcileAll`) entscheidet, ob die Notiz zurückkommt.
+        if (!local && holdBack?.has(id)) continue;
         if (!local) local = await adapter().restoreNote(id);
         if (!local) {
           const content = await e.readContent(id);
@@ -117,7 +119,10 @@ export function createHooks(engine: () => SyncEngine): SyncHooks {
         // Inhalt kommt aus dem Editor (hängt am Y.Doc). Nur wenn das Dokument noch leer ist (Import …) übernehmen.
         if (patch.content !== undefined) await e.fillIfEmpty(note.id, patch.content);
       }),
-    afterDelete: (id) => run((e) => void (e.hasNote(id) && e.setMeta(id, { deleted: true }))),
-    afterRestore: (note: Note) => run((e) => void (e.hasNote(note.id) ? e.setMeta(note.id, { deleted: false, parentId: note.parentId ?? null }) : e.seedNotes([note], false))),
+    // Löschen und Wiederherstellen sind Bearbeitungen und bekommen eine neue Zeit – sonst setzt eine ältere Bearbeitung von einem anderen
+    // Gerät die Notiz wieder ins Leben (Der Abgleich entscheidet nach `updatedAt`).
+    afterDelete: (id) => run((e) => void (e.hasNote(id) && e.setMeta(id, { deleted: true, updatedAt: Date.now() }))),
+    afterRestore: (note: Note) =>
+      run((e) => void (e.hasNote(note.id) ? e.setMeta(note.id, { deleted: false, parentId: note.parentId ?? null, updatedAt: Math.max(Date.now(), note.updatedAt) }) : e.seedNotes([note], false))),
   };
 }
