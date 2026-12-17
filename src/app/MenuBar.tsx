@@ -33,7 +33,7 @@ import { builtinStorageName, isTauri } from '@/platform';
 import { syncNativeMenu, type NativeEntry, type NativeMenu } from '@/platform/nativeMenu';
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
-import { SettingsDialog } from './SettingsDialog';
+import { isSettingsPath, setSettingsActions, settingsPath, settingsReturn } from './settingsNav';
 import { openAiDialog } from '@/connectors/events';
 import { pasteInto } from '@/ui/clipboard';
 import { ContextMenuHost } from '@/ui/contextMenu';
@@ -202,7 +202,6 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   /** Hervorgehobener Eintrag je Ebene: [Index im Menü, Index im Untermenü …]. */
   const [path, setPath] = useState<number[]>([]);
   const [about, setAbout] = useState(false);
-  const [settings, setSettings] = useState(false);
   const vault = useVaultState();
   const vaults = useVaultList();
   const managerOpen = useVaultManagerOpen();
@@ -332,7 +331,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         { label: 'Über Mitschrift', action: () => setAbout(true) },
         ...(isTauri ? [{ label: 'Nach Updates suchen …', action: () => void checkForUpdates({ manual: true }) }] : []),
         SEP,
-        { label: 'Einstellungen …', shortcut: '⌘,', bind: true, action: () => setSettings((v) => !v) },
+        { label: 'Einstellungen …', shortcut: '⌘,', bind: true, action: () => navigate(isSettingsPath(pathname) ? settingsReturn() : settingsPath()) },
         SEP,
         {
           label: isTauri ? 'Vault' : 'Speicherort',
@@ -690,6 +689,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   const clock = `${now.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}  ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
 
+  setSettingsActions({ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome });
+
   const dialogs = (
     <>
       <AboutDialog open={about} onClose={() => setAbout(false)} />
@@ -697,11 +698,6 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       <ContextMenuHost />
       <ReportDialogHost />
       {(isTauri || import.meta.env.DEV) && <UpdateNotice />}
-      <SettingsDialog
-        open={settings}
-        onClose={() => setSettings(false)}
-        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome, openRoute: (path) => { setSettings(false); navigate(path); } }}
-      />
     </>
   );
 

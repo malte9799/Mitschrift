@@ -119,7 +119,7 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
   const previewNote = preview && tabs.includes(preview.path) ? notes?.find((n) => noteHref(n.id) === preview.path) : undefined;
   const lastHome = useRef(HOME);
   if (home) lastHome.current = pathname;
-  const [homeTitle, homeIcon]: [string, IconName] = pathname.startsWith('/handbuch') ? ['Handbuch', 'sparkle'] : (views[pathname] ?? ['Mitschrift', 'file']);
+  const [homeTitle, homeIcon]: [string, IconName] = pathname.startsWith('/handbuch') ? ['Handbuch', 'sparkle'] : pathname.startsWith('/einstellungen') ? ['Einstellungen', 'gear'] : (views[pathname] ?? ['Mitschrift', 'file']);
 
   const title = (path: string) => notes?.find((n) => noteHref(n.id) === path)?.title || 'Ohne Titel';
 

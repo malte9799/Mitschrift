@@ -6,6 +6,7 @@ import { AppLayout } from './app/AppLayout';
 import { HomePage } from './app/HomePage';
 import { NotePage } from './app/NotePage';
 import { TasksPage } from './app/TasksPage';
+import { SettingsPage } from './app/SettingsPage';
 import { GraphPage } from './app/GraphPage';
 import { ShowcasePage } from './app/ShowcasePage';
 import { HandbuchPage } from './app/HandbuchPage';
@@ -51,6 +52,7 @@ import './styles/tools.css';
 import './styles/images.css';
 import './styles/connectors.css';
 import './styles/shell.css';
+import './styles/settings.css';
 
 // Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
 initBeta();
@@ -89,6 +91,8 @@ const router = createBrowserRouter(
             { path: '/n/:id', element: <NotePage /> },
             { path: '/graph', element: <GraphPage /> },
             { path: '/aufgaben', element: <TasksPage /> },
+            { path: '/einstellungen', element: <SettingsPage /> },
+            { path: '/einstellungen/:section', element: <SettingsPage /> },
             { path: '/showcase', element: <ShowcasePage /> },
             { path: '/handbuch', element: <HandbuchPage /> },
             { path: '/handbuch/:key', element: <HandbuchPage /> },

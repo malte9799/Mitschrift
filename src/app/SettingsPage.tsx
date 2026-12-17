@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { themeMeta, useTheme, type Theme } from './theme';
 import { codeThemeMeta, useCodeTheme, type CodeTheme } from './codeTheme';
 import { ZOOM_STEPS, setZoom, useDocZoom } from './docZoom';
@@ -23,50 +23,52 @@ import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
 import { version as APP_VERSION } from '../../package.json';
-import { useFocusTrap } from '@/ui/useFocusTrap';
+import { useIsMobile } from '@/hooks/useMedia';
+import { getSettingsActions, sectionFromSlug, settingsPath, settingsReturn, type SectionId, type SettingsActions } from './settingsNav';
 import type { ConnectorEntry } from '@/connectors/settings';
 
-/** Aktionen, die im Menü liegen (sie brauchen dessen Dialoge und Router-Zugriff) und hier nur angestoßen werden. */
-export interface SettingsActions {
-  pickFolder: () => void;
-  unlinkFolder: () => void;
-  backup: () => void;
-  restore: () => void;
-  openWelcome: () => void;
-  /** Einstellungen schließen und eine Seite der App öffnen (z. B. `/dateien`). */
-  openRoute: (path: string) => void;
-}
+/** Menü-Aktionen plus Navigation innerhalb der App. */
+type Actions = SettingsActions & { openRoute: (path: string) => void };
 
-type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
-type NavIcon = 'lock' | 'sliders' | 'palette' | 'folder' | 'kbd' | 'sparkle' | 'pencil' | 'cards';
-
-const NAV: { label: string; items: { id: SectionId; label: string; icon: NavIcon }[] }[] = [
+const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
   {
     label: 'Präferenzen',
     items: [
-      { id: 'general', label: 'Allgemein', icon: 'sliders' },
-      { id: 'writing', label: 'Schreiben', icon: 'pencil' },
-      { id: 'learning', label: 'Lernen', icon: 'cards' },
-      { id: 'appearance', label: 'Erscheinungsbild', icon: 'palette' },
+      { id: 'general', label: 'Allgemein' },
+      { id: 'writing', label: 'Schreiben' },
+      { id: 'learning', label: 'Lernen' },
+      { id: 'appearance', label: 'Erscheinungsbild' },
     ],
   },
-  ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren', icon: 'sparkle' as const }] }] : []),
+  ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren' }] }] : []),
   {
     label: 'Daten',
     items: [
-      { id: 'storage', label: 'Speicher & Backup', icon: 'folder' },
-      { id: 'account', label: 'Konto', icon: 'lock' },
+      { id: 'storage', label: 'Speicher & Backup' },
+      { id: 'account', label: 'Konto' },
     ],
   },
   {
     label: 'Hilfe',
     items: [
-      { id: 'shortcuts', label: 'Tastenkürzel', icon: 'kbd' },
-      { id: 'about', label: 'Über Mitschrift', icon: 'sparkle' },
+      { id: 'shortcuts', label: 'Tastenkürzel' },
+      { id: 'about', label: 'Über Mitschrift' },
     ],
   },
 ];
 const SECTION_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))) as Record<SectionId, string>;
+/** Ein Satz unter der Bereichsüberschrift. */
+const SECTION_INTRO: Record<SectionId, string> = {
+  general: 'Dokument-Zoom, Glossar und der Einstieg.',
+  writing: 'Wie Text in Notizen aussieht und sich schreibt.',
+  learning: 'Wie oft und wie viel du wiederholst.',
+  appearance: 'Farben, Bedienung und der Cursor.',
+  connectors: 'KI-Agenten und andere Programme an deine Notizen anschließen.',
+  storage: 'Wo deine Notizen liegen und wie du sie sicherst.',
+  account: 'Anmeldung, Verschlüsselung, Geräte und Abo.',
+  shortcuts: 'Alle Tastenkürzel auf einen Blick.',
+  about: 'Version, Handbuch und Rechtliches.',
+};
 
 interface Entry {
   section: SectionId;
@@ -76,6 +78,8 @@ interface Entry {
   hint?: string;
   keywords?: string;
   control?: ReactNode;
+  /** Bedienelement unter dem Text statt daneben (z. B. Kacheln). */
+  wide?: boolean;
 }
 
 const SHORTCUTS: { group: string; items: [string, string][] }[] = [
@@ -126,34 +130,53 @@ function formatBytes(n: number) {
 }
 
 
-/** Zuletzt besuchten Bereich merken, solange die Seite offen ist. */
+/** Zuletzt besuchten Bereich merken, solange die App offen ist. */
 let lastSection: SectionId = 'general';
+
+/** Vorschaufarben der Designs (Papier, Schrift, Akzent), wie in tokens.css. */
+const THEME_SWATCH: Partial<Record<Theme, [string, string, string]>> = {
+  light: ['#FAFAF9', '#1C1C1E', '#5B5BD6'],
+  dark: ['#121214', '#F2F2F3', '#9B9BFF'],
+  mist: ['#F4F5F6', '#20232A', '#3E63DD'],
+  linen: ['#FAF7F2', '#2A251E', '#B9722F'],
+  sepia: ['#F6EFE1', '#3A2E20', '#A8702C'],
+  graphite: ['#161616', '#EDEDED', '#8C8CF0'],
+  slate: ['#0E1520', '#E4EBF5', '#5FA8E0'],
+  midnight: ['#12131F', '#E7E8F5', '#8A93F5'],
+};
+
+/** Kleines Fenster in den Farben eines Designs; „Automatisch“ halb hell, halb dunkel. */
+function ThemeThumb({ theme }: { theme: Theme }) {
+  const one = (t: Theme) => {
+    const [paper, ink, accent] = THEME_SWATCH[t]!;
+    return (
+      <span className="st-thumb-half" style={{ background: paper, color: ink }}>
+        <i style={{ background: accent }} />
+        <b />
+        <b />
+      </span>
+    );
+  };
+  return <span className="st-thumb">{theme === 'system' ? [one('light'), one('dark')].map((x, i) => <span key={i} className="st-thumb-split">{x}</span>) : one(theme)}</span>;
+}
+
+/** Auswahl als Kacheln mit Vorschau (Design, Palette, Schrift). */
+function Tiles<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { value: T; label: string; preview: ReactNode }[]; onPick: (v: T) => void }) {
+  return (
+    <div className="st-tiles" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className="st-tile" onClick={() => onPick(o.value)}>
+          {o.preview}
+          <span className="st-tile-label">{o.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const BASE_THEMES: Theme[] = ['light', 'dark', 'system'];
 const PALETTES = themeMeta.filter((t) => !BASE_THEMES.includes(t.value));
 const norm = (t: string) => t.toLowerCase();
-
-/** Einstellungen (⌘,): Bereichsliste mit Suche links, Inhalt rechts. */
-export function SettingsDialog({ open, onClose, actions }: { open: boolean; onClose: () => void; actions: SettingsActions }) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div className="mb-about-backdrop" onMouseDown={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <SettingsPanel panelRef={ref} onClose={onClose} actions={actions} />
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
 
 /** So blinkt der Cursor mit den aktuellen Werten. */
 function CaretPreview() {
@@ -171,7 +194,7 @@ function CaretPreview() {
   );
 }
 
-function useEntries(actions: SettingsActions): Entry[] {
+function useEntries(actions: Actions): Entry[] {
   const zoom = useDocZoom();
   const highlight = useHighlight();
   const { theme, setTheme } = useTheme();
@@ -296,7 +319,14 @@ function useEntries(actions: SettingsActions): Entry[] {
       title: 'Schriftart',
       hint: 'Gilt für den Text in Notizen, nicht für Menüs und Leisten.',
       keywords: 'font serif sans mono',
-      control: seg<DocFont>('Schriftart', prefs.font, DOC_FONTS, (v) => setPref('font', v)),
+      control: (
+        <Tiles
+          label="Schriftart"
+          value={prefs.font}
+          options={(Object.keys(DOC_FONTS) as DocFont[]).map((f) => ({ value: f, label: DOC_FONTS[f].label, preview: <span className="st-font" style={{ fontFamily: DOC_FONTS[f].css }}>Aa</span> }))}
+          onPick={(v) => setPref('font', v)}
+        />
+      ),
     },
     {
       section: 'writing',
@@ -380,31 +410,30 @@ function useEntries(actions: SettingsActions): Entry[] {
       title: 'Design',
       hint: 'Hell, dunkel oder passend zum System.',
       keywords: 'theme hell dunkel automatisch system',
+      wide: true,
       control: (
-        <div className="mb-seg" role="radiogroup" aria-label="Design">
-          {BASE_THEMES.map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={theme === t} onClick={() => setTheme(t)}>
-              {themeMeta.find((m) => m.value === t)?.label}
-            </button>
-          ))}
-        </div>
+        <Tiles
+          label="Design"
+          value={BASE_THEMES.includes(theme) ? theme : ('' as Theme)}
+          options={(['light', 'system', 'dark'] as Theme[]).map((t) => ({ value: t, label: themeMeta.find((m) => m.value === t)!.label, preview: <ThemeThumb theme={t} /> }))}
+          onPick={setTheme}
+        />
       ),
     },
     {
       section: 'appearance',
       group: 'Darstellung',
       title: 'Farbpalette',
-      hint: 'Eigenständige Paletten statt Hell/Dunkel.',
-      keywords: 'mist linen sepia graphite slate midnight theme',
+      hint: 'Eigenständige Farbwelten statt Hell/Dunkel. Sie bringen ihre eigene Akzentfarbe mit.',
+      keywords: 'mist linen sepia graphite slate midnight theme akzent akzentfarbe farbe',
+      wide: true,
       control: (
-        <select value={BASE_THEMES.includes(theme) ? '' : theme} onChange={(e) => setTheme((e.target.value || 'system') as Theme)}>
-          <option value="">Keine</option>
-          {PALETTES.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+        <Tiles
+          label="Farbpalette"
+          value={theme}
+          options={PALETTES.map((t) => ({ value: t.value, label: t.label, preview: <ThemeThumb theme={t.value} /> }))}
+          onPick={setTheme}
+        />
       ),
     },
     {
@@ -474,13 +503,16 @@ function useEntries(actions: SettingsActions): Entry[] {
       section: 'appearance',
       group: 'Cursor',
       title: 'Farbe',
+      hint: prefs.caretColor ? 'Eigene Farbe.' : 'Folgt der Akzentfarbe des Designs.',
       keywords: 'cursor caret farbe',
       control: (
         <span className="mb-range">
           <input type="color" aria-label="Cursor-Farbe" value={prefs.caretColor || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()} onChange={(e) => setPref('caretColor', e.target.value)} />
-          <button type="button" className="b-btn" disabled={!prefs.caretColor} onClick={() => setPref('caretColor', '')}>
-            Akzentfarbe
-          </button>
+          {prefs.caretColor && (
+            <button type="button" className="b-btn" onClick={() => setPref('caretColor', '')}>
+              Zurücksetzen
+            </button>
+          )}
         </span>
       ),
     },
@@ -681,88 +713,160 @@ function useEntries(actions: SettingsActions): Entry[] {
   ];
 }
 
-function SettingsPanel({ panelRef, onClose, actions }: { panelRef: RefObject<HTMLDivElement>; onClose: () => void; actions: SettingsActions }) {
-  const [section, setSection] = useState<SectionId>(lastSection);
+/** Einstellungen (⌘,) als eigene Seite: links Suche und Bereiche, rechts der Bereich. Aufbau angelehnt an die Claude-App. */
+export function SettingsPage() {
+  const { section: slug } = useParams();
+  const navigate = useNavigate();
+  const mobile = useIsMobile();
+  const fromUrl = sectionFromSlug(slug);
+  // Auf dem Handy zeigt `/einstellungen` erst die Liste, am Desktop gleich den zuletzt offenen Bereich.
+  const section: SectionId | null = fromUrl ?? (mobile ? null : lastSection);
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+
+  const actions = useMemo<Actions>(() => {
+    const menu = getSettingsActions();
+    const noop = () => {};
+    return {
+      pickFolder: menu?.pickFolder ?? noop,
+      unlinkFolder: menu?.unlinkFolder ?? noop,
+      backup: menu?.backup ?? noop,
+      restore: menu?.restore ?? noop,
+      openWelcome: menu?.openWelcome ?? noop,
+      openRoute: (path) => navigate(path),
+    };
+  }, [navigate]);
   const entries = useEntries(actions);
-  useFocusTrap(panelRef, true, () => searchRef.current);
+
+  useEffect(() => {
+    document.title = 'Einstellungen – Mitschrift';
+  }, []);
+  useEffect(() => {
+    if (fromUrl) lastSection = fromUrl;
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [fromUrl]);
+
+  // Esc: erst die Suche leeren, dann zurück dahin, wo man herkam. Offene Dialoge haben Vorrang.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role=dialog],[role=alertdialog],.ctx-menu')) return;
+      if (query) {
+        setQuery('');
+        return;
+      }
+      navigate(settingsReturn());
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [query, navigate]);
+
   const pick = (id: SectionId) => {
-    lastSection = id;
-    setSection(id);
     setQuery('');
+    navigate(settingsPath(id), { replace: !mobile });
   };
 
   const q = norm(query.trim());
   const shown = useMemo(() => {
-    if (!q) return entries.filter((e) => e.section === section);
-    return entries.filter((e) => norm(`${e.title} ${e.hint ?? ''} ${e.keywords ?? ''} ${SECTION_LABEL[e.section]} ${e.group}`).includes(q));
+    if (q) return entries.filter((e) => norm(`${e.title} ${e.hint ?? ''} ${e.keywords ?? ''} ${SECTION_LABEL[e.section]} ${e.group}`).includes(q));
+    return section ? entries.filter((e) => e.section === section) : [];
   }, [entries, q, section]);
 
-  // Gruppen in Reihenfolge; bei der Suche mit Bereichsname davor.
-  const groups: { key: string; title: string; items: Entry[] }[] = [];
+  if (slug && !fromUrl) return <Navigate to={settingsPath()} replace />;
+
+  // Gruppen in Reihenfolge; bei der Suche mit dem Bereich davor.
+  const groups: { key: string; section: SectionId; title: string; items: Entry[] }[] = [];
   for (const e of shown) {
-    const title = q ? `${SECTION_LABEL[e.section]} · ${e.group}` : e.group;
-    let g = groups.find((x) => x.title === title);
-    if (!g) groups.push((g = { key: title, title, items: [] }));
+    const key = `${e.section}·${e.group}`;
+    let g = groups.find((x) => x.key === key);
+    if (!g) groups.push((g = { key, section: e.section, title: e.group, items: [] }));
     g.items.push(e);
   }
+  // Nur eine Gruppe, die wie der Bereich heißt: keine doppelte Überschrift.
+  const single = !q && groups.length === 1 && section && groups[0].title === SECTION_LABEL[section];
 
-  return (
-    <motion.div
-      ref={panelRef}
-      className="mb-settings"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Einstellungen"
-      onMouseDown={(e) => e.stopPropagation()}
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ type: 'spring', bounce: 0.2, duration: 0.35 }}
-    >
-      <header className="mb-settings-head">
-        <h2>Einstellungen</h2>
-        <button type="button" className="mb-settings-close" onClick={onClose} aria-label="Schließen">
-          <Icon name="x" />
-        </button>
-      </header>
-      <div className="mb-settings-body">
-        <nav className="mb-settings-nav" aria-label="Bereiche">
-          <label className="mb-settings-search">
-            <Icon name="search" />
-            <input ref={searchRef} type="search" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Einstellungen durchsuchen" />
-          </label>
-          {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
-            <div key={g.label} className="mb-settings-navgroup">
-              <span className="mb-settings-navlabel">{g.label}</span>
-              {g.items.map((s) => (
-                <button key={s.id} type="button" className="mb-settings-tab" aria-current={!q && section === s.id ? 'page' : undefined} onClick={() => pick(s.id)}>
-                  <Icon name={s.icon} />
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="mb-settings-content">
-          {groups.length === 0 && <p className="mb-settings-empty">Keine Einstellung gefunden für „{query}“.</p>}
-          {groups.map((g) => (
-            <section key={g.key} className="mb-settings-group">
-              <h3>{g.title}</h3>
-              {g.items.map((e) => (
-                <div key={`${e.section}-${e.title}`} className="mb-settings-row">
-                  <div className="mb-settings-text">
-                    <span className="mb-settings-title">{e.title}</span>
-                    {e.hint && <span className="mb-settings-hint">{e.hint}</span>}
-                  </div>
-                  {e.control && <div className="mb-settings-control">{e.control}</div>}
-                </div>
-              ))}
-            </section>
+  const nav = (
+    <nav className="st-nav" aria-label="Bereiche">
+      <label className="st-search">
+        <Icon name="search" />
+        <input ref={searchRef} type="search" placeholder="Einstellungen suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Einstellungen durchsuchen" />
+      </label>
+      {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
+        <div key={g.label} className="st-navgroup">
+          <span className="st-navlabel">{g.label}</span>
+          {g.items.map((s) => (
+            <button key={s.id} type="button" className="st-navitem" aria-current={!q && section === s.id ? 'page' : undefined} onClick={() => pick(s.id)}>
+              {s.label}
+              {mobile && <Icon name="chevron" />}
+            </button>
           ))}
         </div>
+      ))}
+    </nav>
+  );
+
+  const showMain = !mobile || section || q;
+  return (
+    <div className={`mb-settings st-page${mobile ? ' is-mobile' : ''}`}>
+      <div className="st-inner">
+        {(!mobile || !section || q) && (
+          <header className="st-head">
+            <h1>Einstellungen</h1>
+          </header>
+        )}
+        <div className="st-body">
+          {(!mobile || (!section && !q) || q) && nav}
+          {showMain && (
+            <main ref={mainRef} className="st-main">
+              {mobile && section && !q && (
+                <button type="button" className="st-back" onClick={() => navigate(settingsPath())}>
+                  <Icon name="chevron" /> Einstellungen
+                </button>
+              )}
+              {q ? (
+                <header className="st-section-head">
+                  <h2>Suchergebnisse</h2>
+                  {groups.length === 0 && <p>Keine Einstellung gefunden für „{query}“.</p>}
+                </header>
+              ) : (
+                section && (
+                  <header className="st-section-head">
+                    <h2>{SECTION_LABEL[section]}</h2>
+                    <p>{SECTION_INTRO[section]}</p>
+                  </header>
+                )
+              )}
+              {groups.map((g) => (
+                <section key={g.key} className="st-group">
+                  {!single &&
+                    (q ? (
+                      <h3>
+                        <button type="button" className="st-crumb" onClick={() => pick(g.section)}>
+                          {SECTION_LABEL[g.section]}
+                        </button>
+                        <span aria-hidden="true"> · </span>
+                        {g.title}
+                      </h3>
+                    ) : (
+                      <h3>{g.title}</h3>
+                    ))}
+                  <div className="st-rows">
+                    {g.items.map((e) => (
+                      <div key={`${e.section}-${e.title}`} className={`mb-settings-row${e.wide ? ' is-wide' : ''}`}>
+                        <div className="mb-settings-text">
+                          <span className="mb-settings-title">{e.title}</span>
+                          {e.hint && <span className="mb-settings-hint">{e.hint}</span>}
+                        </div>
+                        {e.control && <div className="mb-settings-control">{e.control}</div>}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </main>
+          )}
+        </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

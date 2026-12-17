@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { rememberReturn } from './settingsNav';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { MenuBar } from './MenuBar';
@@ -47,6 +48,9 @@ export function AppLayout() {
 
   const navigate = useNavigate();
   const focus = useFocus();
+  const { pathname } = useLocation();
+  // Rückweg aus den Einstellungen (Esc, ⌘,).
+  useEffect(() => rememberReturn(pathname), [pathname]);
 
   // Esc beendet den Fokus-Modus – aber nicht, wenn Esc gerade ein Menü oder einen Dialog schließt.
   useEffect(() => {

@@ -1,0 +1,71 @@
+/* Einstellungen als Seite (⌘,) – Aufbau wie in der Claude-App: großer Titel, links schlichte Bereichsliste,
+   rechts ein schmaler Inhalt mit Zeilen. Die Klasse .mb-settings bleibt für die eingebetteten Bausteine
+   (Schalter, Auswahl, Konto …), Größe und Rahmen des alten Dialogs werden hier zurückgenommen. */
+.mb-settings.st-page{display:block;width:auto;height:auto;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:visible}
+.st-inner{max-width:1080px;margin:0 auto;padding:44px 40px 96px}
+.st-head h1{margin:0 0 30px;font-size:27px;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
+.st-body{display:grid;grid-template-columns:210px minmax(0,1fr);gap:56px;align-items:start}
+
+/* Linke Spalte */
+.st-nav{position:sticky;top:20px;display:flex;flex-direction:column;gap:20px}
+.st-search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink-faint);transition:border-color .15s}
+.st-search:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}
+.st-search svg{width:15px;height:15px;flex:none}
+.st-search input{all:unset;flex:1;min-width:0;font-size:13.5px;color:var(--ink)}
+.st-search input::placeholder{color:var(--ink-faint)}
+.st-search input::-webkit-search-cancel-button{display:none}
+.st-navgroup{display:flex;flex-direction:column;gap:1px}
+.st-navlabel{padding:0 10px 6px;font-size:12px;font-weight:500;color:var(--ink-faint)}
+.st-navitem{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:8px;font-size:14px;color:var(--ink-soft);cursor:default;transition:background .12s,color .12s}
+.st-navitem:hover{background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink)}
+.st-navitem[aria-current=page]{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-weight:500}
+.st-navitem:focus-visible,.st-back:focus-visible,.st-crumb:focus-visible,.st-tile:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.st-navitem svg{width:16px;height:16px;transform:rotate(-90deg);color:var(--ink-faint)}
+
+/* Rechte Spalte */
+.st-main{max-width:680px;min-width:0}
+.st-section-head{margin-bottom:10px}
+.st-section-head h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.012em;color:var(--ink)}
+.st-section-head p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--ink-soft)}
+.st-group{padding-top:26px}
+.st-group+.st-group{margin-top:10px;border-top:1px solid var(--line)}
+.st-group>h3{margin:0 0 2px;font-size:14px;font-weight:600;color:var(--ink)}
+.st-crumb{all:unset;color:var(--ink-soft);cursor:pointer}
+.st-crumb:hover{color:var(--accent)}
+.st-rows .mb-settings-row{gap:24px;padding:15px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.st-rows .mb-settings-row:last-child{border-bottom:0}
+.st-rows .mb-settings-row.is-wide{flex-direction:column;align-items:stretch;gap:14px}
+.st-rows .mb-settings-row.is-wide>.mb-settings-text{flex:none}
+.st-rows .mb-settings-title{font-size:14px;font-weight:500}
+.st-rows .mb-settings-hint{font-size:13px;color:var(--ink-soft)}
+.st-page .mb-settings-empty{text-align:left;margin:16px 0}
+
+/* Kacheln mit Vorschau (Design, Palette, Schrift) */
+.st-tiles{display:flex;flex-wrap:wrap;gap:12px}
+.st-tile{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:default}
+.st-tile>.st-thumb,.st-tile>.st-font{box-sizing:border-box;width:104px;height:66px;border-radius:10px;border:1px solid var(--line);overflow:hidden;transition:box-shadow .15s,border-color .15s}
+.st-tile:hover>.st-thumb,.st-tile:hover>.st-font{border-color:var(--ink-faint)}
+.st-tile[aria-checked=true]>.st-thumb,.st-tile[aria-checked=true]>.st-font{border-color:var(--accent);box-shadow:0 0 0 1.5px var(--accent)}
+.st-tile-label{font-size:12.5px;color:var(--ink-soft)}
+.st-tile[aria-checked=true] .st-tile-label{color:var(--ink);font-weight:500}
+.st-thumb{display:flex}
+.st-thumb-split{flex:1;display:flex;min-width:0}
+.st-thumb-half{flex:1;display:flex;flex-direction:column;gap:5px;padding:11px 10px;min-width:0}
+.st-thumb-half i{display:block;width:44%;height:6px;border-radius:3px}
+.st-thumb-half b{display:block;height:4px;border-radius:2px;background:currentColor;opacity:.28}
+.st-thumb-half b:last-child{width:70%}
+.st-font{display:grid;place-items:center;font-size:25px;color:var(--ink);background:var(--card)}
+.st-tiles .st-tile>.st-font{width:84px}
+
+/* Handy: erst die Liste, dann der Bereich mit Zurück */
+.st-back{all:unset;display:inline-flex;align-items:center;gap:4px;margin:0 0 14px -4px;font-size:14px;color:var(--accent);cursor:pointer}
+.st-back svg{width:18px;height:18px;transform:rotate(90deg)}
+@media (max-width:760px){
+  .st-inner{padding:24px 18px 80px}
+  .st-head h1{margin-bottom:20px;font-size:24px}
+  .st-body{grid-template-columns:1fr;gap:20px}
+  .st-nav{position:static}
+  .st-navitem{padding:12px 10px;font-size:15px}
+  .st-page.is-mobile .st-navgroup{border-radius:12px;background:var(--card);padding:4px;border:1px solid var(--line)}
+  .st-rows .mb-settings-row{gap:12px}
+}

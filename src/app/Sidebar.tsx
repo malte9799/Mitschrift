@@ -164,6 +164,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const links = [
     { path: '/dateien', label: 'Dateien', icon: 'folder' },
     { path: '/papierkorb', label: 'Papierkorb', icon: 'trash' },
+    { path: '/einstellungen', label: `Einstellungen (${formatShortcut('⌘,')})`, icon: 'gear' },
   ] as const;
 
   useEffect(() => {
