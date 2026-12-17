@@ -299,6 +299,16 @@ kommt nie zum Server (die Seite `/s/:id` setzt `Referrer-Policy: no-referrer` un
 - **Was der Server sieht:** dass es eine Freigabe zu einem Bereich gibt, Erstell- und Widerrufszeit, Größe und Zeitpunkte der verschlüsselten Updates, die
   IP-Adresse von Besuchern nur für die Mengenbegrenzung (24 h). Weder `K_s` noch Titel oder Inhalt.
 
+**Absicherung des Teilens (Stand 0.8):**
+- **Ticket-Bindung:** Das 60-Sekunden-Ticket für die Verbindung zum Raum ist an Schlüssel-Version, Zugriffsart und (bei Besitzer/Mitglied) das Konto gebunden, bei Link-Bearbeitern zusätzlich an den Anfang des Schreib-Nachweises. Nach einer Rotation oder Zugriffsänderung gilt ein altes Ticket nicht mehr; offene Link-Verbindungen schließt der Server bei einer Zugriffsänderung.
+- **Rotationssperre:** Wird eine Person entfernt oder der Link-Zugriff entzogen, setzt der Server `needs_rotation`. Bis ein Besitzer-Gerät den Schlüssel erneuert hat, gibt er nur dem Besitzer Tickets, und Einladen, Versiegeln und Rollenwechsel antworten mit 409 (`rotated`).
+- **Schlüssel-Pinning (TOFU):** Der öffentliche Schlüssel einer eingeladenen Person wird beim ersten Mal lokal gemerkt (`invitee:<E-Mail>`), ebenso der des Besitzers beim Öffnen einer Freigabe (`owner:<E-Mail>`). Weicht er später ab, gibt es `KeyChangedError`; der Besitzer muss nach Rückfrage bei der Person bestätigen (`trustInviteeKey`), erst dann wird versiegelt. Beim Besitzer-Schlüssel zeigt die Freigabe eine Warnung (`ownerKeyChanged`).
+- **Herkunfts-MAC:** Der versiegelte Freigabe-Schlüssel trägt einen HMAC, den der Besitzer mit dem gemeinsamen X25519-Geheimnis aus seinem Konto-Schlüssel und dem Schlüssel der Person bildet; der Empfänger prüft ihn gegen den (gepinnten) Besitzer-Schlüssel. Grenze: Der **erste** Abruf des Besitzer-Schlüssels vom Server ist nicht überprüfbar (Vertrauen beim ersten Sehen); ältere Freigaben ohne MAC zeigen „Herkunft nicht bestätigt“ (`keyAuthenticated: false`).
+- **Bestätigte E-Mail:** Teilen und Eingeladenwerden setzen `emailVerified = 1` voraus (Einladungen laufen über die Adresse). Konten ohne bestätigte Adresse, etwa Microsoft ohne den Claim `email_verified`, können weder teilen noch eingeladen werden.
+- **Grabsteine:** Beim Widerruf oder Löschen einer Freigabe bleibt ihre ID in `share_gone` stehen und wird nie wieder vergeben; die Zeile `share` selbst räumt der Lauf nach 30 Tagen weg.
+- **Einladungs-Mails:** höchstens eine Mail je Freigabe und Empfänger am Tag, je Empfänger höchstens drei am Tag, dazu ein Tagesdeckel und 30 Einladungen je Stunde und Konto. Die Zähler speichern nur Hashes, keine Adressen. Die Einladung gilt auch, wenn keine Mail rausgeht.
+- **Aufbewahrung:** Freigaben eines Besitzers ohne gültiges Abo werden nach 90 Tagen samt Personen gelöscht (Durable Object geleert, Grabstein, Zeilen); etwa 14 Tage vorher kommt die Warn-Mail (`deletion_warned_for`).
+
 **Krypto-Bausteine**: WebCrypto reicht (AES-256-GCM, X25519, HKDF, PBKDF2/Argon2 per WASM für Passphrasen).
 Kein eigenes Protokoll erfinden; Ablauf vor dem Launch von jemand Zweitem prüfen lassen.
 

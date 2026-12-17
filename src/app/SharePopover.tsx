@@ -6,7 +6,7 @@ import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { ApiError, SUBSCRIPTION_HINT, openKeyDialog, openLogin, useBilling, useKeyState, useSession } from '@/account';
 import { betaEnabled } from '@/sync/beta';
 import { entryAccess, type MemberRole, type ShareAccess, type ShareEntry } from '@/sync/share';
-import { createShare, inviteByEmail, loadMembers, removeMember, setAccess, setMemberRole, shareUrl, stopShare, useItemShare, useVaultShares, type MembersResponse } from '@/sync/sharing';
+import { KeyChangedError, createShare, inviteByEmail, loadMembers, removeMember, setAccess, setMemberRole, shareUrl, stopShare, trustInviteeKey, useItemShare, useVaultShares, type MembersResponse } from '@/sync/sharing';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
 import { storage, type Note } from '@/storage';
 import { transferNote } from '@/storage/transfer';
@@ -202,7 +202,18 @@ function Manage({ shareId, kind, onClose }: { shareId: string; kind: 'note' | 'f
     setError('');
     setInfo('');
     try {
-      await fn();
+      try {
+        await fn();
+      } catch (e) {
+        if (!(e instanceof KeyChangedError)) throw e;
+        const sure = await confirmDialog(
+          `${e.message}\n\nDer Schlüssel dieser Person hat sich geändert. Das ist normal, wenn sie ein neues Konto angelegt oder ihren Schlüssel verloren hat. Es kann aber auch bedeuten, dass jemand versucht, mitzulesen. Frage die Person über einen anderen Weg, zum Beispiel per Telefon, bevor du dem neuen Schlüssel vertraust.`,
+          { confirmLabel: 'Neuem Schlüssel vertrauen', danger: true },
+        );
+        if (!sure) return;
+        trustInviteeKey(e.email, e.publicKey);
+        await fn();
+      }
       if (ok) setInfo(ok);
     } catch (e) {
       setError(e instanceof ApiError && e.status === 403 ? SUBSCRIPTION_HINT : errText(e, 'Das ging leider nicht.'));

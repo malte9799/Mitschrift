@@ -164,6 +164,12 @@ export function SharedViewPage() {
     <div className="cal-screen">
       <Bar title={title || item?.title || 'Geteilt'} sub={item ? `${KIND_LABEL[item.kind]} von ${item.ownerName || item.ownerEmail}${ready ? ` · ${canEdit ? 'du kannst bearbeiten' : 'nur ansehen'}` : ''}` : undefined} />
       <main className="cal-page share-main shared-view">
+        {item?.ownerKeyChanged && (
+          <p className="share-notice" role="alert">
+            <strong>Achtung:</strong> Der Schlüssel der Besitzerin bzw. des Besitzers ({item.ownerName || item.ownerEmail}) hat sich geändert. Das ist normal, wenn sie oder er ein neues Konto eingerichtet hat, kann aber auch ein Angriff sein. Frage über einen anderen Weg nach, bevor du hier etwas Vertrauliches schreibst.
+          </p>
+        )}
+        {item && item.key && !item.keyAuthenticated && !item.ownerKeyChanged && <p className="share-notice">Ältere Freigabe – Herkunft nicht bestätigt. Lass dich bei Bedarf neu einladen.</p>}
         {!gate.ready ? (
           gate.node
         ) : message ? (
