@@ -32,7 +32,7 @@ export function SyncSettings() {
         : gate === 'waiting'
           ? 'Warte auf Freigabe durch ein anderes deiner Geräte. Das geht automatisch, sobald eines online ist.'
           : gate === 'removed'
-            ? 'Kein Zugriff auf den Bereich dieses Vaults.'
+            ? 'Kein Zugriff auf die Cloud-Kopie dieses Vaults.'
             : gate === 'error'
               ? 'Die Schlüssel des Vaults konnten nicht geladen werden.'
               : status.paused
@@ -48,7 +48,7 @@ export function SyncSettings() {
                       : status.conn === 'denied'
                         ? status.denied === 401
                           ? 'Nicht angemeldet – bitte anmelden, um zu synchronisieren.'
-                          : 'Kein Zugriff auf den Bereich dieses Vaults.'
+                          : 'Kein Zugriff auf die Cloud-Kopie dieses Vaults.'
                         : `Offline${pending}`;
 
   return (
@@ -97,7 +97,7 @@ export function SyncSettings() {
               </button>
             </span>
           )}
-          {role && role !== 'owner' && <span className="mb-settings-value">Du bist in diesem Bereich nicht Besitzer – nur Besitzer können die Cloud-Kopie löschen.</span>}
+          {role && role !== 'owner' && <span className="mb-settings-value">Du bist hier nicht Besitzer – nur Besitzer können die Cloud-Kopie löschen.</span>}
           <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
             <button type="button" className="b-btn" disabled={sync.busy || !target} onClick={() => target && void sync.turnOff(target, name)}>
               Sync ausschalten …

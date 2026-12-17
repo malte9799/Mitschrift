@@ -18,7 +18,7 @@ export function BillingSettings({ userId }: { userId: string }) {
       {back === 'waiting' && <span role="status">Danke! Wir warten auf die Bestätigung der Zahlung …</span>}
       {back === 'late' && <span role="status">Zahlung eingegangen, Freischaltung dauert noch einen Moment. Die Seite aktualisiert sich nicht von selbst: Lade sie in einer Minute neu.</span>}
       {info && !info.active && info.status !== 'none' && (
-        <span className="mb-settings-value">Deine Bereiche sind pausiert: Alle können weiter lesen, aber niemand kann Änderungen speichern. Mit einem Abo geht es sofort weiter, es wird nichts gelöscht.</span>
+        <span className="mb-settings-value">Deine Vaults in der Cloud sind pausiert: Alle können weiter lesen, aber niemand kann Änderungen speichern. Mit einem Abo geht es sofort weiter. Ohne Abo werden sie nach 90 Tagen endgültig gelöscht.</span>
       )}
       <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
         {info && !info.active && (

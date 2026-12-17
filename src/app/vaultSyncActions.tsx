@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '@/ui/useFocusTrap';
 import { ApiError, openKeyDialog, openLogin, useBilling, useKeyState, useSession } from '@/account';
 import { BillingSettings } from '@/account/BillingViews';
 import { fetchBilling } from '@/account/billing';
@@ -8,9 +9,18 @@ import type { LinkTarget } from '@/sync/vaultLink';
 
 /** Hinweis mit der Abo-Ansicht, wenn jemand ohne Abo den Sync einschalten will. */
 function SubscriptionModal({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(cardRef, true, () => cardRef.current?.querySelector<HTMLElement>('.vm-actions button'));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div className="vm-modal" onMouseDown={onClose}>
-      <div className="vm-card" role="dialog" aria-modal="true" aria-label="Abo" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={cardRef} className="vm-card" role="dialog" aria-modal="true" aria-label="Abo" onMouseDown={(e) => e.stopPropagation()}>
         <h2>Für den Sync brauchst du ein Abo</h2>
         <p className="vm-note" style={{ marginBottom: 12 }}>
           Ohne Abo bleibt alles lokal auf diesem Gerät – nichts geht verloren. Mit einem Abo hältst du deine Vaults auf allen deinen Geräten aktuell.
@@ -76,7 +86,7 @@ export function useVaultSyncActions() {
     if (
       choice === 'delete' &&
       !(await confirmDialog(
-        `Die Cloud-Kopie von „${name}“ wird gelöscht. Auf deinen anderen Geräten bleiben die Notizen, werden aber nicht mehr synchronisiert („nicht mehr synchronisiert“). Das lässt sich nicht rückgängig machen.`,
+        `Die Cloud-Kopie von „${name}“ wird gelöscht. Auf deinen anderen Geräten bleiben die Notizen erhalten, werden aber nicht mehr abgeglichen. Das lässt sich nicht rückgängig machen.`,
         { confirmLabel: 'Cloud-Kopie löschen', danger: true },
       ))
     ) {

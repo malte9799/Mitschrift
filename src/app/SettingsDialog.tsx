@@ -529,7 +529,7 @@ function useEntries(actions: SettingsActions): Entry[] {
       section: 'account' as const,
       group: 'Konto',
       title: 'Konto',
-      hint: 'Anmeldung per E-Mail-Code oder Google, Apple, GitHub, Microsoft. Nötig für Sync und gemeinsame Bereiche; lokal arbeitest du auch ohne Konto.',
+      hint: 'Anmeldung per E-Mail-Code oder Google, Apple, GitHub, Microsoft. Nötig für Sync und Teilen; lokal arbeitest du auch ohne Konto.',
       keywords: 'konto anmelden login abmelden geräte sitzungen löschen account verschlüsselung wiederherstellungsschlüssel entsperren koppeln',
       control: <AccountSettings />,
     },

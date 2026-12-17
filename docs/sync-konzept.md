@@ -51,7 +51,7 @@ Grobe Kosten (gegenprüfen):
 
 Das Abo (3 €/Monat, 30 €/Jahr) deckt das bei Weitem; der größte Kostenblock sind die Gebühren des Zahlungsanbieters.
 
-## Sync je Vault (Stand 0.9, ohne Teams)
+## Sync je Vault (Stand 0.8, ohne Teams)
 
 Sync ist eine **Option eines Vaults**, kein globaler Schalter: ein Vault wird als Ganzes mit einem eigenen Bereich (Space) abgeglichen, nur zwischen den Geräten desselben Kontos. **Teilen ist davon getrennt:** Es gilt je Notiz oder Ordner (Notiz samt Unterseiten) und geht in **jedem** Vault, auch ohne Sync (App-Speicher oder Ordner). Eine Freigabe gehört dem Konto, nicht einem Bereich (siehe „Teilen je Notiz oder Ordner“ unten). Bereichs-Mitglieder und -Einladungen bleiben im Servercode, die App zeigt sie nicht; Teams kommen später. Tags und Bilder bleiben ungesynct.
 

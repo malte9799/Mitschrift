@@ -33,6 +33,10 @@ jobs:
       - id: v
         name: Version lesen
         run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases lassen sich nur von main aus bauen (aktuell: $GITHUB_REF). Starte den Workflow auf dem Branch main."
+            exit 1
+          fi
           tag="v$(node -p "require('./package.json').version")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
@@ -63,7 +67,7 @@ jobs:
     needs: version
     # Von Hand gestartet (workflow_dispatch): bestehendes Release neu bauen, z. B. wenn ein System fehlgeschlagen ist.
     # Gleichnamige Dateien ersetzt tauri-action, latest.json wird zusammengeführt.
-    if: needs.version.outputs.new == 'true' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (needs.version.outputs.new == 'true' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:

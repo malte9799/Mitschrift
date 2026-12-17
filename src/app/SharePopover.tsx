@@ -27,16 +27,40 @@ export function SharePopover({ anchor, note, onClose }: { anchor: HTMLElement; n
   const tabs: { id: Tab; label: string }[] = [...(beta ? [{ id: 'share' as const, label: 'Teilen' }] : []), { id: 'export', label: 'Exportieren' }, { id: 'transfer', label: 'Transferieren' }];
   return (
     <Popover anchor={anchor} onClose={onClose} align="end" label="Teilen, exportieren, transferieren" className="sp-pop">
-      <div className="sp-tabs" role="tablist">
+      <div
+        className="sp-tabs"
+        role="tablist"
+        aria-label="Teilen, exportieren, transferieren"
+        onKeyDown={(e) => {
+          const i = tabs.findIndex((t) => t.id === tab);
+          const next = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length : -1;
+          if (next < 0) return;
+          e.preventDefault();
+          setTab(tabs[next].id);
+          document.getElementById(`sp-tab-${tabs[next].id}`)?.focus();
+        }}
+      >
         {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+          <button
+            key={t.id}
+            id={`sp-tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls="sp-panel"
+            tabIndex={tab === t.id ? 0 : -1}
+            className={tab === t.id ? 'active' : ''}
+            onClick={() => setTab(t.id)}
+          >
             {t.label}
           </button>
         ))}
       </div>
-      {tab === 'share' && <ShareTab note={note} onClose={onClose} />}
-      {tab === 'export' && <ExportTab note={note} onClose={onClose} />}
-      {tab === 'transfer' && <TransferTab note={note} onClose={onClose} />}
+      <div id="sp-panel" role="tabpanel" aria-labelledby={`sp-tab-${tab}`}>
+        {tab === 'share' && <ShareTab note={note} onClose={onClose} />}
+        {tab === 'export' && <ExportTab note={note} onClose={onClose} />}
+        {tab === 'transfer' && <TransferTab note={note} onClose={onClose} />}
+      </div>
     </Popover>
   );
 }
@@ -205,7 +229,7 @@ function Manage({ shareId, kind, onClose }: { shareId: string; kind: 'note' | 'f
         <h3 className="sp-h">
           <Icon name="group" /> Lade jemanden ein
         </h3>
-        <p className="sp-sub">{kind === 'folder' ? 'Der ganze Ordner mit allen Unterseiten, auch späteren.' : 'Einfach zusammenarbeiten, auch ohne Abo.'}</p>
+        <p className="sp-sub">{kind === 'folder' ? 'Der ganze Ordner mit allen Unterseiten, auch späteren.' : 'Die eingeladene Person braucht nur ein kostenloses Konto.'}</p>
         <div className="sp-invite">
           <input
             className="sp-input"
@@ -369,8 +393,10 @@ function TransferTab({ note, onClose }: { note: Note; onClose: () => void }) {
     try {
       const r = await transferNote(storage, await target.open(), note.id, mode);
       if (mode === 'move') {
-        if (own) await stopShare(own.shareId).catch(() => undefined);
+        let stopErr = '';
+        if (own) await stopShare(own.shareId).catch((e) => void (stopErr = errText(e, 'Unbekannter Fehler')));
         notifyNotesChanged();
+        if (stopErr) await alertDialog(`Verschoben, aber das Teilen ließ sich nicht beenden: ${stopErr}. Beende es im Original unter „Teilen“.`);
         onClose();
         navigate('/');
         return;

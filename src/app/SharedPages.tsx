@@ -125,16 +125,21 @@ export function SharedViewPage() {
     return { key: item.key, version: item.keyVersion };
   }, [item]);
   const [live, setLive] = useState<ShareSession | null>(null);
+  const [keyFailed, setKeyFailed] = useState(false);
   useEffect(() => {
     if (!session) return setLive(null);
     let cancelled = false;
     let s: ShareSession | null = null;
-    void shareKeyRing(session.key).then((keys) => {
-      if (cancelled) return;
-      s = new ShareSession({ keys, transport: httpShareTransport(id, apiBase(isTauri), { member: true, keyVersion: session.version, headers: authHeaders }) });
-      s.start();
-      setLive(s);
-    });
+    setKeyFailed(false);
+    shareKeyRing(session.key).then(
+      (keys) => {
+        if (cancelled) return;
+        s = new ShareSession({ keys, transport: httpShareTransport(id, apiBase(isTauri), { member: true, keyVersion: session.version, headers: authHeaders }) });
+        s.start();
+        setLive(s);
+      },
+      () => !cancelled && setKeyFailed(true),
+    );
     return () => {
       cancelled = true;
       s?.stop();
@@ -150,6 +155,7 @@ export function SharedViewPage() {
   let message = '';
   if (failed || item === null) message = 'Diese Freigabe gibt es nicht, oder sie ist nicht für dein Konto.';
   else if (item && item.status === 'pending') message = 'Du bist eingeladen. Die Person muss das Teilen auf einem ihrer Geräte noch freigeben – das geschieht, sobald Mitschrift dort geöffnet ist.';
+  else if (keyFailed) message = 'Die Freigabe ließ sich nicht entschlüsseln. Versuche es später noch einmal oder lass dich erneut einladen.';
   else if (item && !item.key) message = 'Der Schlüssel für diese Freigabe ließ sich nicht öffnen. Bitte lass dich erneut einladen.';
   else if (status?.conn === 'revoked') message = 'Das Teilen wurde beendet.';
   else if (status?.conn === 'denied' || status?.conn === 'bad-key') message = 'Dein Zugriff wurde erneuert oder entzogen. Öffne die Liste „Mit mir geteilt“ noch einmal.';

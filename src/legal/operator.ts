@@ -28,7 +28,7 @@ export interface Operator {
 export const OPERATOR: Operator = {
   name: 'Malte Hilpert',
   street: 'Gallentiner Chaussee 3',
-  city: 'Bad Kleinen',
+  city: '23996 Bad Kleinen',
   email: 'hilpertmalte@gmail.com',
   phone: null,
   responsible: null,
