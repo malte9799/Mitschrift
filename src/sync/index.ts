@@ -14,7 +14,7 @@ import { SyncEngine, type SyncStatus } from './engine';
 import { acceptInviteWithProof, approvePending, createInvite, createSpaceWithKey, fetchMembers, loadKeyRing, migrateLegacySecret, removeMemberAndRotate, rotateKey } from './spaceKeys';
 import { ShareRelay, addShareEntry, listShares, observeShares, removeShareEntry } from './shareRelay';
 import { buildShareUrl, hashWriteSecret, httpShareTransport, newShareCredentials, type ShareEntry, type ShareRole } from './share';
-import { apiBase, httpTransport } from './transport';
+import { apiBase, httpTransport, linkOrigin } from './transport';
 
 const CONFIG_KEY = 'mitschrift:sync';
 const DB_PREFIX = 'mitschrift-sync:';
@@ -41,7 +41,7 @@ export interface SyncLink {
   inviteSecret: string;
 }
 
-export const buildInviteLink = (l: SyncLink, origin = location.origin) => `${origin}/#sync=${l.spaceId}.${l.invite}.${l.inviteSecret}`;
+export const buildInviteLink = (l: SyncLink, origin = linkOrigin(isTauri)) => `${origin}/#sync=${l.spaceId}.${l.invite}.${l.inviteSecret}`;
 
 /** Liest `…#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` (oder nur den Teil nach „sync=“). */
 export function parseLink(text: string): SyncLink | null {
@@ -274,9 +274,8 @@ export async function listMySpaces() {
   return (await api<{ spaces: { id: string; role: string; status: string }[] }>('GET', '/api/spaces')).spaces;
 }
 
-/** Sync auf diesem Gerät beenden; lokale Notizen bleiben, der lokale Sync-Zustand wird gelöscht. */
-export async function leaveSpace() {
-  const c = getSyncConfig();
+/** Engine und Link-Relay anhalten (z. B. wenn der Sync-Schalter ausgeht). Notizen, Konfiguration, Konto und Schlüssel bleiben; `startSync()` setzt wieder auf. */
+export function stopSync() {
   relay?.stop();
   relay = null;
   engine?.stop();
@@ -285,6 +284,13 @@ export async function leaveSpace() {
   starting = null;
   clearTimeout(waitTimer);
   setSyncHooks(null);
+  listeners.forEach((l) => l());
+}
+
+/** Sync auf diesem Gerät beenden; lokale Notizen bleiben, der lokale Sync-Zustand wird gelöscht. */
+export async function leaveSpace() {
+  const c = getSyncConfig();
+  stopSync();
   localStorage.removeItem(CONFIG_KEY);
   if (c) await SyncDb.destroy(DB_PREFIX + c.spaceId).catch(() => undefined);
 }
@@ -322,7 +328,7 @@ export function useMyRole() {
 // ---- Link-Freigaben ----------------------------------------------------------------------------------------------------
 
 /** Adresse, die man weitergibt: in der App immer die Web-Adresse (nicht die lokale), sonst die der Seite. */
-export const shareOrigin = () => (isTauri ? 'https://notes.maltee.dev' : location.origin);
+export const shareOrigin = () => linkOrigin(isTauri);
 
 export const shareLinkFor = (shareId: string, e: ShareEntry) => buildShareUrl({ shareId, key: e.key, writeSecret: e.writeSecret }, shareOrigin());
 

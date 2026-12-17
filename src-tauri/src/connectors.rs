@@ -23,8 +23,8 @@ const MAX_BODY: u64 = 4 * 1024 * 1024;
 
 // ---------- Schlüsselbund ----------
 
-/// Nur diese Einträge darf die Oberfläche lesen und schreiben.
-const SECRETS: [&str; 4] = ["anthropic", "openai", "github", "ical"];
+/// Nur diese Einträge darf die Oberfläche lesen und schreiben. `mitschrift-sync-session` ist das Sitzungs-Token des Sync-Kontos.
+const SECRETS: [&str; 5] = ["anthropic", "openai", "github", "ical", "mitschrift-sync-session"];
 
 fn entry(name: &str) -> Result<keyring::Entry, String> {
     if !SECRETS.contains(&name) {

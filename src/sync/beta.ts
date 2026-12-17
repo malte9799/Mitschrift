@@ -1,6 +1,7 @@
 /**
- * Beta-Schalter für Konto und Sync. Im öffentlichen Build ist beides unsichtbar, bis jemand `?beta=sync` öffnet
- * (`?beta=off` schaltet wieder aus). Der Wert bleibt in localStorage; in der Entwicklung ist er immer an.
+ * Schalter „Sync (experimentell)“ für Konto und Sync. Im öffentlichen Build ist beides unsichtbar, bis jemand ihn in den Einstellungen
+ * einschaltet (siehe `betaSwitch.ts`) oder `?beta=sync` öffnet (`?beta=off` schaltet wieder aus). Der Wert bleibt in localStorage;
+ * in der Entwicklung ist er immer an.
  * Ein Einladungslink (`#sync=`) oder die Kopplungsseite (`/koppeln`) schaltet ihn von selbst ein.
  */
 const KEY = 'mitschrift:beta-sync';
@@ -58,8 +59,12 @@ export function applyBetaParam(search: string, s: Store | null = store()): strin
 }
 
 /** Beim Start: Parameter anwenden, aus der Adresszeile entfernen; `#sync=`-Links und `/koppeln` schalten ein. */
-export function initBeta(loc: Pick<Location, 'search' | 'hash' | 'pathname'> = location) {
-  const search = applyBetaParam(loc.search);
-  if (search !== null) history.replaceState(history.state, '', loc.pathname + search + loc.hash);
-  if (loc.hash.startsWith('#sync=') || loc.pathname.replace(/\/+$/, '').endsWith('/koppeln')) setBeta(true);
+export function initBeta(
+  loc: Pick<Location, 'search' | 'hash' | 'pathname'> = location,
+  s: Store | null = store(),
+  replace: (url: string) => void = (url) => history.replaceState(history.state, '', url),
+) {
+  const search = applyBetaParam(loc.search, s);
+  if (search !== null) replace(loc.pathname + search + loc.hash);
+  if (loc.hash.startsWith('#sync=') || loc.pathname.replace(/\/+$/, '').endsWith('/koppeln')) setBeta(true, s);
 }

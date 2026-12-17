@@ -25,6 +25,8 @@ export function useSession() {
 /** Einmalige Abfrage (außerhalb von React). */
 export async function currentUser(): Promise<AccountUser | null> {
   if (!betaEnabled()) return null;
-  const { data } = await authClient.getSession();
+  const { data, error } = await authClient.getSession();
+  // Server nicht erreichbar oder gestört (5xx): wie offline behandeln, nicht als „abgemeldet“ – sonst stoppt der Sync, obwohl die Sitzung gilt.
+  if (!data && error && error.status >= 500) throw new Error(`Server: ${error.status}`);
   return (data?.user as AccountUser | undefined) ?? null;
 }

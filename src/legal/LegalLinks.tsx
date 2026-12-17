@@ -1,4 +1,7 @@
 import { Link } from 'react-router-dom';
+import { isTauri } from '@/platform';
+import { openExternal } from '@/platform/openExternal';
+import { PROD_ORIGIN } from '@/sync/transport';
 
 /** „Impressum · Datenschutz“ als Links, wo es keinen Router gibt (Dialoge), als Adresse im neuen Tab, sonst über `onNavigate`/Router. */
 export function LegalLinks({ onNavigate, newTab = false }: { onNavigate?: (path: string) => void; newTab?: boolean }) {
@@ -9,6 +12,17 @@ export function LegalLinks({ onNavigate, newTab = false }: { onNavigate?: (path:
         onClick={(e) => {
           e.preventDefault();
           onNavigate(path);
+        }}
+      >
+        {label}
+      </a>
+    ) : newTab && isTauri ? (
+      // App: ein neuer Tab ist dort nicht möglich – die Seite öffnet im System-Browser.
+      <a
+        href={PROD_ORIGIN + path}
+        onClick={(e) => {
+          e.preventDefault();
+          void openExternal(PROD_ORIGIN + path);
         }}
       >
         {label}

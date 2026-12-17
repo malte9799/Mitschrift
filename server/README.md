@@ -41,6 +41,10 @@ In `wrangler.toml` die Route `notes.maltee.dev/api/*` eintragen (Zone `maltee.de
 `/api/*` geht weiter an GitHub Pages. Für Resend die Absender-Domain verifizieren. `ALLOW_LOCAL_ORIGINS` nicht setzen.
 Neue Migrationen: Dateien in `migrations/` ablegen und `db:migrate:remote` erneut ausführen.
 
+## Desktop-App gegen den lokalen Worker
+
+`pnpm app:dev` (= `tauri dev`, Vite auf :1420) spricht im Entwicklungsbuild nie mit der Produktion, sondern mit `VITE_SYNC_API` (Vorgabe `http://localhost:8787`, WebSocket entsprechend). Dafür muss der Worker laufen (`pnpm --filter mitschrift-sync-server dev`) und in `.dev.vars` `ALLOW_LOCAL_ORIGINS=1` stehen – das erlaubt `http://localhost:1420`; `tauri://localhost` und `http://tauri.localhost` (gebaute App) sind ohnehin zugelassen. Anmeldecode: im Log von `wrangler dev`. Das Sitzungs-Token liegt im Schlüsselbund (Eintrag `mitschrift-sync-session` des Dienstes `dev.maltee.notes`).
+
 ## Täglicher Aufräum-Lauf (Cron)
 
 `wrangler.toml` hat einen Cron Trigger (`0 3 * * *`, täglich 03:00 UTC); der Worker führt dann `scheduled` aus

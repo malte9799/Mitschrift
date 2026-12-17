@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { isTauri } from '@/platform';
+import { openExternal } from '@/platform/openExternal';
 import { api } from './client';
 import { takeCheckoutReturn } from './checkoutReturn';
 
@@ -40,6 +42,12 @@ export type Plan = keyof typeof PRICES;
 
 export async function openBillingPage(kind: 'checkout' | 'portal', plan: Plan = 'monthly'): Promise<void> {
   const { url } = await api<{ url: string }>('POST', `/api/billing/${kind}`, kind === 'checkout' ? { plan } : {});
+  // App: Zahlung im System-Browser (nie im Webview, dort fehlen Passwort-Manager und Apple Pay); danach Stand bei Fokus neu laden.
+  if (isTauri) {
+    if (kind === 'checkout') setCheckoutReturn('waiting');
+    await openExternal(url);
+    return;
+  }
   location.assign(url);
 }
 
@@ -85,7 +93,7 @@ export function useBilling(userId: string | undefined): BillingInfo | null {
     if (!userId) return setInfo(null);
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const started = Date.now();
+    let started = Date.now();
     const load = () =>
       fetchBilling().then(
         (b) => {
@@ -103,9 +111,19 @@ export function useBilling(userId: string | undefined): BillingInfo | null {
         },
       );
     void load();
+    // App: der Checkout läuft im System-Browser. Kommt das Fenster zurück in den Vordergrund, Stand neu abfragen.
+    const onFocus = () => {
+      if (!live) return;
+      if (checkoutReturn === 'late') setCheckoutReturn('waiting');
+      clearTimeout(timer);
+      started = Date.now();
+      void load();
+    };
+    if (isTauri) window.addEventListener('focus', onFocus);
     return () => {
       live = false;
       clearTimeout(timer);
+      if (isTauri) window.removeEventListener('focus', onFocus);
     };
   }, [userId]);
   return info;

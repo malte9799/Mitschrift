@@ -18,6 +18,11 @@ describe('originAllowed', () => {
     expect(originAllowed('http://geraet2.localhost:5191', dev)).toBe(true);
   });
 
+  it('Entwicklung: Tauri-Ursprünge der App (tauri dev auf :1420, gebaute App)', () => {
+    for (const o of ['tauri://localhost', 'http://tauri.localhost', 'http://localhost:1420']) expect(originAllowed(o, dev)).toBe(true);
+    expect(originAllowed('http://localhost:1420', prod)).toBe(false);
+  });
+
   it('Entwicklung: keine fremden Hosts, die nur so aussehen', () => {
     expect(originAllowed('http://localhost.evil.com:5191', dev)).toBe(false);
     expect(originAllowed('http://evil.com/.localhost:5191', dev)).toBe(false);
