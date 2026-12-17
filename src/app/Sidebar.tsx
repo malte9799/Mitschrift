@@ -372,12 +372,15 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
             >
               {vault.image ? <img className="side-vault-img" src={vault.image} alt="" /> : <span className="side-logo" aria-hidden="true" />}
               <span className="side-brand-name">{vault.name}</span>
+              {/* Ordner ist der Normalfall (ohne Symbol); App-Speicher und Cloud werden angezeigt. */}
               {vault.synced ? (
                 <CloudBadge live className="side-brand-kind" />
               ) : (
-                <span className="side-brand-kind" title={vault.kind === 'folder' ? 'Ordner auf diesem Gerät' : builtinStorageName} role="img" aria-label={vault.kind === 'folder' ? 'Ordner' : builtinStorageName}>
-                  <Icon name={vault.kind === 'folder' ? 'folder' : 'laptop'} />
-                </span>
+                vault.kind === 'app' && (
+                  <span className="side-brand-kind" title={builtinStorageName} role="img" aria-label={builtinStorageName}>
+                    <Icon name="laptop" />
+                  </span>
+                )
               )}
             </button>
             <span className="side-head-actions">
