@@ -557,7 +557,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
               { label: 'Lernmodus', checked: active.learning, action: () => active.setLearning(!active.learning) },
               { label: 'Favorit', checked: note.starred, action: () => active.toggleStar() },
               { label: 'Präsentieren', action: () => active.present() },
-              ...(canShareLinks() ? [{ label: 'Link teilen', action: () => openShareDialog(note) }] : []),
+              { label: 'Teilen', action: () => requestShare(note.id) },
               pickEntry('Ablage', 'Exportieren'),
               { label: 'Versionsverlauf', action: () => active.openHistory() },
               { label: 'Löschen …', action: () => active.remove() },
