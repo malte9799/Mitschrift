@@ -33,7 +33,7 @@ export function DatenschutzPage() {
         <li>Deine Notizen, Einstellungen und Dateien liegen im Browser-Speicher (IndexedDB, localStorage) bzw. in dem Ordner, den du in der App wählst. Das bleibt auf deinem Gerät.</li>
         <li>Die App legt sich per Service Worker in den Browser-Cache, damit sie offline läuft.</li>
         <li>
-          <strong>Keine Cookies</strong>, außer nach der Anmeldung für den Sync: ein Sitzungs-Cookie (<code>better-auth.session_token</code>), das nötig ist, um dich eingeloggt zu halten. In der Desktop-App liegt stattdessen ein Anmelde-Token im lokalen Speicher der App.
+          <strong>Keine Cookies</strong>, außer nach der Anmeldung für den Sync: ein Sitzungs-Cookie (<code>better-auth.session_token</code>), das nötig ist, um dich eingeloggt zu halten. In der Desktop-App (seit Version 0.8.0) liegt stattdessen ein Anmelde-Token im Schlüsselbund deines Systems, nicht im lokalen Speicher der App.
         </li>
         <li>Mit Konto liegen zusätzlich verschlüsselte Schlüssel in der IndexedDB deines Geräts.</li>
       </ul>
@@ -110,7 +110,7 @@ export function DatenschutzPage() {
           <strong>Geräte koppeln und entsperren:</strong> kurzlebige Anfragen (2 Minuten gültig) mit Browsertyp und grobem Ort (Stadt/Land laut Cloudflare), damit du erkennst, welches Gerät fragt.
         </li>
         <li>
-          <strong>Bereiche und Mitglieder:</strong> welche Bereiche es gibt, wer Mitglied ist und mit welcher Rolle, Einladungen (nur als Prüfwert), Zeitpunkte. Mitglieder eines Bereichs sehen sich gegenseitig mit E-Mail-Adresse und Namen.
+          <strong>Cloud-Kopien deiner Vaults:</strong> welche Cloud-Kopien (Sync) es gibt, wem sie gehören und mit welcher Rolle, Zeitpunkte. Die Namen deiner Vaults sind verschlüsselt; der Server sieht sie nicht. Einladungen zu Vaults (Teams kommen später) speichern wir nur als Prüfwert.
         </li>
         <li>
           <strong>Abo:</strong> Status, Plan, Laufzeit und die Kennungen deines Abos bei unserem Zahlungsanbieter (Abschnitt 8).
@@ -118,23 +118,26 @@ export function DatenschutzPage() {
       </ul>
       <h3>Was der Server sehen kann und was nicht</h3>
       <p>
-        Deine Notizen werden auf deinem Gerät verschlüsselt, bevor sie hochgeladen werden. Die Schlüssel kennt nur du: Der Server speichert sie nur „verpackt“ und kann sie nicht öffnen. Er sieht trotzdem: deine E-Mail-Adresse, welche Bereiche es gibt und wer darin ist, Anzahl und Größe der verschlüsselten Datenpakete und deren Zeitpunkte.
+        Deine Notizen werden auf deinem Gerät verschlüsselt, bevor sie hochgeladen werden. Die Schlüssel kennt nur du: Der Server speichert sie nur „verpackt“ und kann sie nicht öffnen. Er sieht trotzdem: deine E-Mail-Adresse, welche Cloud-Kopien (Vaults mit Sync) es gibt und wem sie gehören, Anzahl und Größe der verschlüsselten Datenpakete und deren Zeitpunkte.
         <strong> Er sieht keine Titel, Tags, Inhalte oder Dateinamen.</strong> Das heißt auch: Verlierst du alle Geräte und den Wiederherstellungsschlüssel, können wir die Daten nicht retten.
       </p>
       <p>Rechtsgrundlage: Vertrag bzw. vorvertragliche Maßnahmen (Art. 6 Abs. 1 lit. b DSGVO) für Konto und Sync; Sicherheit und Missbrauchsabwehr (Art. 6 Abs. 1 lit. f DSGVO) für Sitzungen und Zähler.</p>
 
-      <h3>Link-Freigabe (Notiz per Link teilen)</h3>
+      <h3>Teilen (Notizen und Ordner, Einladungen und Links)</h3>
       <p>
-        Mit einem Abo kannst du eine einzelne Notiz per Link zum Lesen oder Bearbeiten teilen; wer den Link öffnet, braucht <strong>kein Konto</strong>. Auch das ist Ende-zu-Ende-verschlüsselt: Der Schlüssel steht nur im Link hinter dem „#“, dieser Teil wird vom Browser nie an einen Server geschickt. Wir
-        können die geteilte Notiz nicht lesen. Der Server sieht, <strong>dass</strong> eine Freigabe zu einem Bereich existiert (mit Zufalls-Kennung), wann sie erstellt oder widerrufen wurde, wie groß die verschlüsselten Daten sind und wann sich etwas geändert hat. Bei Bearbeiten-Links prüft der Server ein
+        Mit einem Abo kannst du eine Notiz oder einen Ordner (eine Notiz mit allen Unterseiten) teilen, in jedem Vault, auch ohne Sync: Du lädst Personen per E-Mail-Adresse ein (zum Lesen oder Bearbeiten) und/oder gibst einen Link frei. Wer über einen Link öffnet, braucht <strong>kein Konto</strong>. Auch das ist Ende-zu-Ende-verschlüsselt: Der Schlüssel steht nur im Link hinter dem „#“, dieser Teil wird vom Browser nie an einen Server geschickt. Wir
+        können die geteilte Notiz nicht lesen. Der Server sieht, <strong>dass</strong> eine Freigabe deines Kontos existiert (mit Zufalls-Kennung, ob Notiz oder Ordner und wie sie zugänglich ist), wann sie erstellt oder widerrufen wurde, wie groß die verschlüsselten Daten sind und wann sich etwas geändert hat. Bei Bearbeiten-Links prüft der Server ein
         Schreib-Geheimnis, das beim Verbinden kurz bei ihm ankommt; gespeichert wird nur dessen Prüfwert (Hash), nie das Geheimnis selbst. Das Geheimnis erlaubt kein Entschlüsseln.
+      </p>
+      <p>
+        <strong>Eingeladene Personen:</strong> Wenn du jemanden einlädst, verarbeiten wir <strong>deren E-Mail-Adresse</strong> (und, falls sie ein Konto hat, den Namen und den öffentlichen Schlüssel), um die Einladung zuzuordnen und den Freigabe-Schlüssel für deren Konto zu verpacken. Die Adresse liegt, solange die Freigabe besteht, bei uns (Rolle, Status, Zeitpunkt). Du als Besitzer siehst sie in der Personenliste; die eingeladene Person sieht unter „Mit mir geteilt“ deinen Namen und deine E-Mail-Adresse, nicht ihre eigene. Beim ersten Einladen schicken wir der Person über <strong>Resend</strong> eine einzelne E-Mail mit dem Hinweis, dass dein Name etwas geteilt hat (hat sie noch kein Konto, mit dem Hinweis, dass sie ein kostenloses anlegen kann); die E-Mail enthält <strong>weder Inhalt noch Schlüssel</strong>. Damit niemand mit Einladungen Mails an Fremde verschickt, begrenzen wir die Mails je Empfänger und Freigabe; die Zähler speichern nur Prüfwerte (Hashes) der Adressen, nicht die Adressen selbst, und werden spätestens nach 24 Stunden gelöscht. Rechtsgrundlage: dein Vertrag mit uns und die berechtigten Interessen der Zusammenarbeit (Art. 6 Abs. 1 lit. b, f DSGVO). Entfernst du eine Person oder beendest die Freigabe, löschen wir die Zeile sofort; dein Konto zu löschen entfernt alle deine Freigaben samt Einladungen.
       </p>
       <p>
         <strong>Besucher ohne Konto:</strong> Beim Öffnen eines Links verarbeitet der Server die IP-Adresse des Besuchers, um Anfragen je Adresse zu begrenzen (Missbrauchsabwehr, Art. 6 Abs. 1 lit. f DSGVO). Dieser Zähler wird spätestens nach 24 Stunden gelöscht. Wir setzen keine Cookies und speichern die geteilte Notiz nicht im Browser des Besuchers. Der Gast-Name bei Bearbeiten-Links (frei wählbar) liegt nur in dessen
         Browser (lokaler Speicher) und erscheint für andere Bearbeiter am Cursor.
       </p>
       <p>
-        <strong>Widerruf und Löschen:</strong> Du kannst jeden Link jederzeit widerrufen; er funktioniert dann sofort nicht mehr, der Server löscht den Inhalt der Freigabe, und die Zeile mit Kennung und Zeitpunkten bleibt noch bis zu 30 Tage stehen (damit Besucher „widerrufen“ statt „unbekannt“ sehen), danach entfernt sie der tägliche Aufräum-Lauf. Löschst du den Bereich oder dein Konto, verschwinden alle Freigaben mit. Endet dein Abo, ist eine Freigabe pausiert (lesbar, nicht änderbar) und wird zusammen mit dem Bereich nach 90 Tagen gelöscht.
+        <strong>Widerruf und Löschen:</strong> Du kannst jeden Link jederzeit widerrufen; er funktioniert dann sofort nicht mehr, der Server löscht den Inhalt der Freigabe, und die Zeile mit Kennung und Zeitpunkten bleibt noch bis zu 30 Tage stehen (damit Besucher „widerrufen“ statt „unbekannt“ sehen), danach entfernt sie der tägliche Aufräum-Lauf. Löschst du dein Konto, verschwinden alle deine Freigaben mit. Endet dein Abo, ist eine Freigabe pausiert (lesbar, nicht änderbar) und wird nach 90 Tagen samt den Personen gelöscht, zusammen mit deinen Cloud-Kopien; etwa 14 Tage vorher schreiben wir dir eine E-Mail. Die Kennung einer beendeten Freigabe bleibt als „Grabstein“ stehen, damit sie nie wieder vergeben wird.
       </p>
 
       <h2>6. Empfänger und Orte der Verarbeitung</h2>
@@ -143,7 +146,7 @@ export function DatenschutzPage() {
           <strong>Cloudflare</strong> (Proxy, Workers, D1-Datenbank in Westeuropa, Durable Objects mit EU-Jurisdiktion): Die gespeicherten Daten liegen in der EU. Die Anfragen laufen über das weltweite Netz von Cloudflare und werden dort kurz verarbeitet.
         </li>
         <li>
-          <strong>Resend</strong>: Versand der Anmelde-E-Mails (deine Adresse und der Code).
+          <strong>Resend</strong>: Versand der Anmelde-E-Mails (deine Adresse und der Code) und der Einladungs-E-Mails beim Teilen (Adresse der eingeladenen Person, Name der einladenden Person; kein Inhalt).
         </li>
         <li>
           <strong>GitHub</strong>: Hosting der Web-App, Downloads und Updates der Desktop-App.
@@ -162,12 +165,12 @@ export function DatenschutzPage() {
         <li>Ein Aufräum-Lauf auf unserem Server läuft täglich (nachts) und löscht, was unten als abgelaufen genannt ist. Bis dahin können abgelaufene Zeilen noch bis zu einem Tag liegen bleiben; sie sind aber nicht mehr nutzbar.</li>
         <li>Anmeldecodes (und E-Mail-Wechsel, beide mit deiner Adresse): 5 Minuten gültig, danach spätestens beim nächsten Lauf gelöscht.</li>
         <li>Sitzungen: gültig für 7 Tage ab der letzten Nutzung (Standardwert der Anmelde-Bibliothek); du kannst sie jederzeit unter Einstellungen → Konto beenden. Abgelaufene Sitzungen löschen wir beim nächsten Lauf.</li>
-        <li>Kopplungs- und Entsperr-Anfragen (2 Minuten gültig), Einladungen (7 Tage gültig, eingelöste und abgelaufene werden gelöscht) und Verbindungs-Tickets: nach Ablauf beim nächsten Lauf (Kopplungen und Entsperr-Anfragen nach etwa einer Stunde).</li>
+        <li>Kopplungs- und Entsperr-Anfragen (2 Minuten gültig), Einladungen zu Vaults (7 Tage gültig) und Verbindungs-Tickets: nach Ablauf beim nächsten Lauf (Kopplungen und Entsperr-Anfragen nach etwa einer Stunde). Eine abgelaufene Einladung bleibt nur so lange liegen, wie noch jemand auf die Schlüssel-Freigabe wartet; danach wird sie gelöscht. Einladungen zum Teilen (Notiz oder Ordner) laufen nicht ab; sie bleiben, bis du die Person entfernst oder die Freigabe beendest.</li>
         <li>Zähler zur Missbrauchsabwehr (mit IP-Adresse bzw. E-Mail-Adresse im Schlüssel, auch für Besucher von Link-Freigaben): spätestens 24 Stunden, gelöscht beim nächsten Lauf.</li>
-        <li>Konto, Bereiche und Verschlüsseltes: bis du löschst. Unter Einstellungen → Konto → „Konto löschen“ entfernen wir sofort alle Zeilen zu deinem Konto und die Daten deiner eigenen Bereiche (deren Mitglieder verlieren dann den Zugriff).</li>
+        <li>Konto, Cloud-Kopien und Verschlüsseltes: bis du löschst. Unter Einstellungen → Konto → „Konto löschen“ entfernen wir sofort alle Zeilen zu deinem Konto und die Daten deiner eigenen Cloud-Kopien und Freigaben.</li>
         <li>
-          Endet ein Abo, wird nichts sofort gelöscht: Deine Bereiche sind pausiert, bleiben aber 90 Tage lesbar erhalten. Danach löscht der tägliche Lauf sie vollständig (verschlüsselte Inhalte, Mitglieder, Schlüssel, Einladungen); Mitglieder verlieren den Zugang, dein Konto bleibt bestehen. Etwa 14 Tage vorher schreiben wir dir eine E-Mail. Schließt du vorher wieder ein Abo ab, bleibt alles erhalten. Beta-Zugänge laufen nicht von selbst
-          ab. Pro Lauf löschen wir eine begrenzte Zahl von Bereichen; bei sehr vielen auf einmal kann sich die Löschung um einige Tage verschieben.
+          Endet ein Abo, wird nichts sofort gelöscht: Deine Cloud-Kopien sind pausiert, bleiben aber 90 Tage lesbar erhalten. Danach löscht der tägliche Lauf sie vollständig (verschlüsselte Inhalte, Schlüssel, Einladungen); dein Konto bleibt bestehen. Etwa 14 Tage vorher schreiben wir dir eine E-Mail. Schließt du vorher wieder ein Abo ab, bleibt alles erhalten. Beta-Zugänge laufen nicht von selbst
+          ab. Pro Lauf löschen wir eine begrenzte Zahl von Cloud-Kopien; bei sehr vielen auf einmal kann sich die Löschung um einige Tage verschieben.
         </li>
         <li>Zahlungsereignisse, die der Zahlungsanbieter an uns meldet (nur Kennung, Anbieter, Zeitpunkt): 90 Tage.</li>
         <li>

@@ -18,7 +18,7 @@ export function BillingSettings({ userId }: { userId: string }) {
       {back === 'waiting' && <span role="status">Danke! Wir warten auf die Bestätigung der Zahlung …</span>}
       {back === 'late' && <span role="status">Zahlung eingegangen, Freischaltung dauert noch einen Moment. Die Seite aktualisiert sich nicht von selbst: Lade sie in einer Minute neu.</span>}
       {info && !info.active && info.status !== 'none' && (
-        <span className="mb-settings-value">Deine Bereiche sind pausiert: Alle können weiter lesen, aber niemand kann Änderungen speichern. Mit einem Abo geht es sofort weiter, es wird nichts gelöscht.</span>
+        <span className="mb-settings-value">Deine Vaults in der Cloud sind pausiert: Alle können weiter lesen, aber niemand kann Änderungen speichern. Mit einem Abo geht es sofort weiter. Ohne Abo werden sie nach 90 Tagen endgültig gelöscht.</span>
       )}
       <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
         {info && !info.active && (
@@ -39,7 +39,7 @@ export function BillingSettings({ userId }: { userId: string }) {
       </span>
       {info && !info.active && (
         <span className="mb-settings-value">
-          {PRICES.monthly} € im Monat oder {PRICES.yearly} € im Jahr (zwei Monate geschenkt). Damit syncst du eigene Notizen und teilst Bereiche und Links; mitarbeiten geht auch ohne Abo.
+          {PRICES.monthly} € im Monat oder {PRICES.yearly} € im Jahr (zwei Monate geschenkt). Damit syncst du deine eigenen Vaults und teilst Notizen und Ordner; mitarbeiten, wenn andere dich einladen, geht auch ohne Abo.
         </span>
       )}
       {info && !info.active && !info.checkoutAvailable && <span className="mb-settings-value">Das Bezahlen ist noch nicht freigeschaltet. Bis dahin gibt es Zugänge auf Einladung (Beta).</span>}

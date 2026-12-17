@@ -12,10 +12,10 @@ export const SHARE_MAX_BYTES = 25 * 1024 * 1024;
 /**
  * Wie `handleClientMessage`, mit den Regeln einer Freigabe:
  *  - Betrachter schreiben nie und bleiben unsichtbar (ihre Präsenz wird nicht weitergegeben),
- *  - der Raum hält genau ein Dokument (die Dokument-ID des ersten Updates; andere werden abgelehnt),
+ *  - ein Notiz-Raum hält genau ein Dokument (die Dokument-ID des ersten Updates; andere werden abgelehnt); ein Ordner-Raum (`multi`) beliebig viele,
  *  - Obergrenze für die Gesamtgröße.
  */
-export function handleShareMessage(store: SpaceStore, raw: string, role: ShareRole, paused = false, maxBytes = SHARE_MAX_BYTES): MessageResult {
+export function handleShareMessage(store: SpaceStore, raw: string, role: ShareRole, paused = false, maxBytes = SHARE_MAX_BYTES, multi = false): MessageResult {
   let t: string | undefined;
   let docId: unknown;
   let id: number | undefined;
@@ -30,7 +30,7 @@ export function handleShareMessage(store: SpaceStore, raw: string, role: ShareRo
   if (t === 'aware' && role === 'viewer') return {};
   if (t === 'update' && role === 'editor' && !paused) {
     const first = store.list(0, 1).updates[0]?.docId;
-    if (first !== undefined && docId !== first) return { reply: JSON.stringify({ t: 'error', id, message: 'Diese Freigabe enthält nur ein Dokument.' }) };
+    if (!multi && first !== undefined && docId !== first) return { reply: JSON.stringify({ t: 'error', id, message: 'Diese Freigabe enthält nur ein Dokument.' }) };
     if (store.usage().bytes > maxBytes) return { reply: JSON.stringify({ t: 'error', id, message: 'Diese Freigabe ist voll.', code: 'full' }) };
   }
   return handleClientMessage(store, raw, role, paused);

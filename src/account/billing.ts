@@ -18,7 +18,7 @@ export interface BillingInfo {
   portalAvailable: boolean;
 }
 
-export const SUBSCRIPTION_HINT = 'Zum Teilen und Syncen eigener Notizen brauchst du ein Abo. In Bereiche, zu denen du eingeladen bist, kannst du ohne Abo mitarbeiten.';
+export const SUBSCRIPTION_HINT = 'Zum Teilen und Synchronisieren brauchst du ein Abo. Wenn dich jemand einlädt, kannst du ohne Abo mitarbeiten.';
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 

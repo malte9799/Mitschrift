@@ -1,47 +1,66 @@
 import { useRef } from 'react';
 import { Icon } from '@/ui/Icon';
-import { builtinStorageName, isTauri } from '@/platform';
-import { openVault, setVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
+import { showContextMenu, type CtxEntry } from '@/ui/contextMenu';
+import { isTauri } from '@/platform';
+import { openAppVault, openVault, setVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
+import { activeAppVaultId, useAppVaults } from '@/storage/appVaults';
 import { useVaultList } from '@/storage/vault/vaultList';
+import { betaEnabled } from '@/sync/beta';
+import { useLinkVersion, useSyncConfig } from '@/sync';
+import { appVaultSpace } from '@/sync/vaultLink';
+import { CloudBadge } from './CloudBadge';
 import { askMigration } from './vaultPrompts';
 
 /**
- * App: aktueller Vault unten in der Seitenleiste. Ein Klick öffnet ein natives Menü mit allen Vaults
- * und „Vaults verwalten …“ – wie in Obsidian. Im Browser nichts.
+ * Aktueller Vault unten in der Seitenleiste, mit Cloud-Symbol und Zustand, wenn er synchronisiert wird. Ein Klick öffnet ein Menü
+ * mit allen Vaults und „Vaults verwalten …“ – wie in Obsidian. Im Browser nur, wenn es etwas zu wechseln gibt (Sync an, Ordner,
+ * mehrere App-Speicher).
  */
 export function VaultSwitcher() {
   const state = useVaultState();
   const vaults = useVaultList();
+  const appVaults = useAppVaults();
+  const link = useSyncConfig();
+  useLinkVersion();
   const ref = useRef<HTMLButtonElement>(null);
-  if (!isTauri) return null;
+  const syncOn = betaEnabled();
+  if (!isTauri && !syncOn && appVaults.length < 2 && state.kind !== 'folder') return null;
 
+  const currentApp = activeAppVaultId();
   const current = state.kind === 'folder' ? state.path : undefined;
-  const label = state.kind === 'folder' ? state.name : builtinStorageName;
+  const label = state.kind === 'folder' ? state.name : (appVaults.find((v) => v.id === currentApp)?.name ?? 'App-Speicher');
+  const synced = syncOn && !!link;
 
-  async function openMenu() {
-    const { Menu, CheckMenuItem, MenuItem, PredefinedMenuItem } = await import('@tauri-apps/api/menu');
-    const { LogicalPosition } = await import('@tauri-apps/api/dpi');
-    const items = await Promise.all([
-      ...vaults.map((v) =>
-        CheckMenuItem.new({
-          text: vaultName(v.path),
-          checked: v.path === current,
-          action: () => void (v.path !== current && openVault(v.path, askMigration)),
+  function openMenu(e: React.MouseEvent) {
+    const cloud = (spaceId: string | null | undefined) => (syncOn && spaceId ? '  ☁' : '');
+    const entries: CtxEntry[] = [
+      ...appVaults.map(
+        (v): CtxEntry => ({
+          label: `${v.name}${cloud(v.id === currentApp && state.kind === 'browser' ? link?.spaceId : appVaultSpace(v.id))}`,
+          checked: state.kind === 'browser' && v.id === currentApp,
+          action: () => void (!(state.kind === 'browser' && v.id === currentApp) && openAppVault(v.id)),
         }),
       ),
-      ...(vaults.length ? [PredefinedMenuItem.new({ item: 'Separator' })] : []),
-      MenuItem.new({ text: 'Vaults verwalten …', action: () => setVaultManagerOpen(true) }),
-    ]);
-    const menu = await Menu.new({ items });
-    const r = ref.current?.getBoundingClientRect();
-    // Über dem Knopf aufklappen (wie Obsidian); macOS schiebt das Menü selbst in den sichtbaren Bereich.
-    await menu.popup(r ? new LogicalPosition(r.left, r.top - 8 - (vaults.length + 2) * 22) : undefined);
+      ...(isTauri
+        ? vaults.map(
+            (v): CtxEntry => ({
+              label: `${vaultName(v.path)}${cloud(v.path === current ? link?.spaceId : v.spaceId)}`,
+              checked: v.path === current,
+              action: () => void (v.path !== current && openVault(v.path, askMigration)),
+            }),
+          )
+        : []),
+      { type: 'separator' },
+      { label: 'Vaults verwalten …', action: () => setVaultManagerOpen(true) },
+    ];
+    showContextMenu(e, entries);
   }
 
   return (
-    <button ref={ref} type="button" className="vault-switch" onClick={() => void openMenu()} aria-haspopup="menu" title="Vault wechseln">
+    <button ref={ref} type="button" className="vault-switch" onClick={openMenu} aria-haspopup="menu" title="Vault wechseln">
       <Icon name="folder" className="vault-switch-ico" />
       <span className="vault-switch-name">{label}</span>
+      {synced && <CloudBadge live />}
       <Icon name="chevron" className="vault-switch-chev" />
     </button>
   );

@@ -66,3 +66,35 @@
   .vm{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .vm-list{max-height:34vh;border-right:0;border-bottom:1px solid var(--line)}
 }
+
+/* Cloud-Symbol synchronisierter Vaults (Vault-Verwaltung, Vault-Wechsler, Seitenleiste) mit kleinem Statuspunkt */
+.cloud-badge{position:relative;display:inline-grid;place-items:center;flex:none;width:16px;height:16px;color:var(--accent)}
+.cloud-badge svg{width:15px;height:15px}
+.cloud-badge[data-state]::after{
+  content:"";position:absolute;right:-2px;bottom:-2px;width:7px;height:7px;border-radius:50%;
+  background:var(--green,#2e9d5b);box-shadow:0 0 0 1.5px var(--paper-2,var(--paper));
+}
+.cloud-badge[data-state="syncing"]::after{background:var(--accent);animation:cloud-pulse 1.2s ease-in-out infinite}
+.cloud-badge[data-state="offline"]::after{background:var(--ink-faint)}
+.cloud-badge[data-state="locked"]::after,.cloud-badge[data-state="paused"]::after{background:var(--orange,#d98a1e)}
+.cloud-badge[data-state="error"]::after{background:var(--red,#d33)}
+.cloud-badge[data-state="offline"],.cloud-badge[data-state="locked"],.cloud-badge[data-state="error"]{color:var(--ink-soft)}
+@keyframes cloud-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.cloud-badge[data-state="syncing"]::after{animation:none}}
+.cloud-status{font-size:12.5px;color:var(--ink-soft)}
+
+.vm-vault-line{display:flex;align-items:center;gap:6px;min-width:0}
+.vm-vault-line .vm-vault-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vm-vault-line .cloud-badge{margin-left:auto}
+.vm-section{margin:14px 6px 4px;padding:0 8px;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-faint)}
+.vm-cloud-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.vm-cloud-row{align-items:flex-start}
+.vm-cloud-title{display:flex;align-items:center;gap:8px}
+.vm-cloud-title h2{margin:0}
+.vm-note{margin:0;padding:8px 14px;border-radius:10px;font-size:13px;line-height:1.45;background:var(--accent-bg,color-mix(in srgb,var(--accent) 12%,transparent));color:var(--ink)}
+.vm-note-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(560px,100%)}
+.vm-note-row .b-btn{min-width:0;flex:none}
+.vm-modal{position:fixed;inset:0;z-index:2100;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.28)}
+.vm-modal .vm-card{width:min(460px,100%);padding:18px 22px;background:var(--card)}
+.vm-modal h2{margin:0 0 10px;font-size:15px}
+.vm-modal .vm-actions{padding-bottom:0}

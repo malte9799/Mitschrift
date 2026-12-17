@@ -3,7 +3,8 @@ import { setActiveStorage, storage } from '..';
 import { idbAdapter } from '../idbAdapter';
 import { isTauri } from '@/platform';
 import { clearFolderLocation, loadFolderLocation, saveFolderLocation, type FolderLocation } from './handleStore';
-import { folderHasVault, openFolderAdapter } from './folderAdapter';
+import { setActiveAppVault } from '../appVaults';
+import { folderHasVault, folderIsEmptyOrLinkedTo, openFolderAdapter, type FolderAdapter } from './folderAdapter';
 import { handleFs, type VaultFs } from './fs';
 import { builtinChosen, rememberVault, setBuiltinChosen, vaultName } from './vaultList';
 
@@ -29,6 +30,8 @@ export type VaultState =
 export const folderSupported = isTauri || (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function');
 
 let state: VaultState = { kind: 'browser' };
+/** Adapter des offenen Ordners (für die Sync-Verknüpfung in `.mitschrift/sync.json`). */
+let openFolder: FolderAdapter | null = null;
 let pendingHandle: FileSystemDirectoryHandle | null = null;
 
 /** Dateizugriff für einen gemerkten Ordner: Handle (Browser) oder Pfad (App, Modul erst bei Bedarf laden). */
@@ -46,6 +49,9 @@ function setState(next: VaultState) {
   state = next;
   for (const l of listeners) l();
 }
+
+/** Adapter des offenen Ordner-Vaults; `null` bei App-Speicher. */
+export const getFolderAdapter = () => openFolder;
 
 /** Aktueller Speicherort, außerhalb von React. */
 export function getVaultState(): VaultState {
@@ -66,6 +72,7 @@ async function activate(location: FolderLocation) {
   const fs = await fsFor(location);
   const adapter = await openFolderAdapter(fs);
   setActiveStorage(adapter);
+  openFolder = adapter;
   adapter.watch();
   // Markdown-Dateien im Ordner (Obsidian-Vault …) im Hintergrund als Notizen übernehmen – die App wartet nicht darauf.
   void import('@/import/vault').then((m) => m.importVaultMarkdown(fs, adapter));
@@ -146,10 +153,10 @@ export interface ChooseFolderOptions {
 }
 
 /** Ordner-Dialog: im Browser die File System Access API, in der App der Dialog des Systems. `null` = abgebrochen. */
-async function pickFolder(): Promise<FolderLocation | null> {
+async function pickFolder(title?: string): Promise<FolderLocation | null> {
   if (isTauri) {
     const { pickTauriFolder } = await import('./tauriFs');
-    return pickTauriFolder();
+    return pickTauriFolder(title);
   }
   if (!window.showDirectoryPicker) return null;
   try {
@@ -241,6 +248,37 @@ export async function createVault(parent: string, name: string, confirmMigration
   const { createTauriFolder } = await import('./tauriFs');
   const path = await createTauriFolder(parent, name);
   return openVault(path, confirmMigration);
+}
+
+/** App-Speicher-Vault (eigene IndexedDB) öffnen; wirkt nach dem Neuladen. */
+export async function openAppVault(id: string) {
+  setActiveAppVault(id);
+  await clearFolderLocation();
+  if (isTauri) setBuiltinChosen(true);
+  window.location.reload();
+}
+
+/**
+ * Cloud-Vault in einen Ordner laden (Ordner-Dialog; in der App und in Chrome/Edge): Der Ordner muss neu oder leer sein, sonst
+ * wird nichts vermischt und die Funktion wirft. Der Ordner bekommt die Sync-Verknüpfung und wird nach dem Neuladen geöffnet;
+ * die Notizen kommen dann mit dem ersten Abgleich. Liefert `false`, wenn der Dialog abgebrochen wurde.
+ */
+export async function openCloudInFolder(spaceId: string): Promise<boolean> {
+  const picked = await pickFolder('Neuen oder leeren Ordner für den Cloud-Vault wählen');
+  if (!picked) return false;
+  const fs = await fsFor(picked);
+  if (!(await folderIsEmptyOrLinkedTo(fs, spaceId))) {
+    throw new Error(`„${fs.name}“ ist nicht leer. Wähle einen neuen oder leeren Ordner, damit nichts vermischt wird.`);
+  }
+  const adapter = await openFolderAdapter(fs);
+  await adapter.writeSyncLink({ spaceId });
+  await saveFolderLocation(picked);
+  if (typeof picked === 'string') {
+    setBuiltinChosen(false);
+    rememberVault(picked, spaceId);
+  }
+  window.location.reload();
+  return true;
 }
 
 /** In der App ohne Ordner arbeiten (App-Speicher). */

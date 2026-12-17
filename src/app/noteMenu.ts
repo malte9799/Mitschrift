@@ -3,7 +3,7 @@ import { confirmDialog } from '@/ui/Dialog';
 import { CTX_SEP, type CtxEntry } from '@/ui/contextMenu';
 import { createNote, deleteNote, toggleStar, trashMessage } from './actions';
 import { noteHref } from './noteLinks';
-import { canShareLinks, openShareDialog } from './ShareDialog';
+import { requestShare } from './shareStore';
 
 interface NoteMenuOptions {
   navigate: (to: string) => void;
@@ -30,7 +30,7 @@ export function noteMenu(n: Note, { navigate, notes, addChild, remove }: NoteMen
           })),
     },
     { label: n.starred ? 'Aus Favoriten entfernen' : 'Zu Favoriten', action: () => void toggleStar(n.id, !n.starred) },
-    ...(canShareLinks() ? [{ label: 'Link teilen …', action: () => openShareDialog(n) }] : []),
+    { label: 'Teilen …', action: () => (navigate(href), requestShare(n.id)) },
     CTX_SEP,
     {
       label: 'In den Papierkorb …',

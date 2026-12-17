@@ -10,7 +10,16 @@ import type { ShareTransport } from '../../src/sync/share';
 export class FakeShareServer {
   store = new SpaceStore(memorySql());
   /** Schreib-Geheimnis eines Bearbeiten-Links (der Server kennt nur dessen Hash, hier genügt der Vergleich). */
-  constructor(private writeSecret: string | null = null) {}
+  constructor(
+    public writeSecret: string | null = null,
+    /** Wie `shareRoleFor` auf dem Server: nur Eingeladene, Lese-Link oder Bearbeiten-Link. */
+    public access: 'invited' | 'link_read' | 'link_edit' = writeSecret ? 'link_edit' : 'link_read',
+    /** Ordner-Raum: mehrere Dokumente. */
+    public multi = false,
+  ) {}
+  /** Eingeladene Personen mit ihrer Rolle (Name = beliebige Kennung). */
+  members = new Map<string, ShareRole>();
+  keyVersion = 1;
   revoked = false;
   paused = false;
   /** Rolle, die Mitglieder-Geräte (Vermittler) bekommen. */
@@ -19,20 +28,28 @@ export class FakeShareServer {
   log: { role: ShareRole; msg: string }[] = [];
 
   /** `writeSecret`: wie im Link; `relay`: Gerät eines Mitglieds mit Schreibrecht. */
-  client(o: { writeSecret?: string; relay?: boolean } = {}): ShareTransport & { net: { online: boolean } } {
+  client(o: { writeSecret?: string; relay?: boolean; member?: string; keyVersion?: number } = {}): ShareTransport & { net: { online: boolean } } {
     const net = { online: true };
     const server = this;
     let role: ShareRole | null = null;
     const access = (): ShareRole => {
       if (server.revoked) throw new HttpStatusError(410);
       if (o.relay) return 'editor';
+      if (o.member !== undefined) {
+        const r = server.members.get(o.member);
+        if (!r) throw new HttpStatusError(403);
+        return r;
+      }
+      if (server.access === 'invited') throw new HttpStatusError(403, 'invite_only');
+      if ((o.keyVersion ?? 1) !== server.keyVersion) throw new HttpStatusError(410);
       if (!o.writeSecret) return 'viewer';
-      if (server.writeSecret && o.writeSecret === server.writeSecret) return 'editor';
+      if (server.access === 'link_edit' && server.writeSecret && o.writeSecret === server.writeSecret) return 'editor';
       throw new HttpStatusError(403);
     };
     return {
       net,
       role: () => role,
+      kind: () => (server.multi ? 'folder' : 'note'),
       async fetchUpdates(since, limit) {
         if (!net.online) throw new Error('offline');
         if (server.revoked) throw new HttpStatusError(410);
@@ -52,7 +69,7 @@ export class FakeShareServer {
           try {
             role = sock.role = access();
           } catch (e) {
-            if (e instanceof HttpStatusError) return h.onDenied(e.status);
+            if (e instanceof HttpStatusError) return h.onDenied(e.status, e.code);
             throw e;
           }
           server.sockets.add(sock);
@@ -63,7 +80,7 @@ export class FakeShareServer {
           send(text) {
             if (!net.online || server.revoked) return;
             server.log.push({ role: sock.role, msg: text });
-            const res = handleShareMessage(server.store, text, sock.role, server.paused && sock.role === 'editor');
+            const res = handleShareMessage(server.store, text, sock.role, server.paused && sock.role === 'editor', undefined, server.multi);
             if (res.reply) setTimeout(() => net.online && h.onMessage(res.reply!), 0);
             if (res.broadcast) for (const o of server.sockets) if (o !== sock && o.net.online) setTimeout(() => o.net.online && o.h.onMessage(res.broadcast!), 0);
           },
@@ -91,6 +108,17 @@ export class FakeShareServer {
   /** Widerruf: alle Verbindungen zu, neue Zugriffe 410, Inhalt weg. */
   revoke() {
     this.revoked = true;
+    for (const s of [...this.sockets]) {
+      this.sockets.delete(s);
+      setTimeout(() => s.h.onClose(), 0);
+    }
+  }
+
+  /** Schlüssel-Rotation: neuer Raum (alles weg), alle Verbindungen zu, neue Version. */
+  rotate(newWriteSecret: string | null) {
+    this.keyVersion++;
+    this.writeSecret = newWriteSecret;
+    this.store = new SpaceStore(memorySql());
     for (const s of [...this.sockets]) {
       this.sockets.delete(s);
       setTimeout(() => s.h.onClose(), 0);

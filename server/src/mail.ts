@@ -4,6 +4,8 @@ export interface Mailer {
   sendOtp(to: string, code: string): Promise<void>;
   /** Hinweis an den Besitzer: Die Bereiche werden zum angegebenen Zeitpunkt gelöscht, wenn kein Abo mehr besteht. */
   sendDeletionWarning(to: string, deleteAt: number): Promise<void>;
+  /** Einladung zu einer geteilten Notiz oder einem Ordner. Enthält weder Schlüssel noch Inhalt. */
+  sendShareInvite(to: string, opts: { from: string; kind: 'note' | 'folder'; accountExists: boolean; shareId: string; origin: string }): Promise<void>;
 }
 
 export interface MailEnv {
@@ -21,11 +23,48 @@ export function otpMail(code: string) {
 
 export function deletionWarningMail(deleteAt: number) {
   const date = new Date(deleteAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Berlin' });
-  const body = `Dein Mitschrift-Abo ist beendet. Deine Sync-Bereiche sind seitdem pausiert und werden am ${date} samt allen Inhalten auf dem Server gelöscht, sofern du bis dahin nicht wieder ein Abo abschließt. Lokale Kopien auf deinen Geräten bleiben erhalten.`;
+  const body = `Dein Mitschrift-Abo ist beendet. Deine Sync-Bereiche und Freigaben sind seitdem pausiert und werden am ${date} samt allen Inhalten auf dem Server gelöscht, sofern du bis dahin nicht wieder ein Abo abschließt. Lokale Kopien auf deinen Geräten bleiben erhalten.`;
   return {
     subject: 'Mitschrift: Deine Sync-Bereiche werden bald gelöscht',
     text: `${body}\n\nWenn du das nicht möchtest, schließe in Mitschrift unter Einstellungen → Konto ein Abo ab.`,
     html: `<p>${body}</p><p>Wenn du das nicht möchtest, schließe in Mitschrift unter Einstellungen → Konto ein Abo ab.</p>`,
+  };
+}
+
+/**
+ * Name des Absenders für Betreff und Text: kommt vom Konto (frei wählbar), geht an Fremde. Daher ohne Links, Adressen, Zeilenumbrüche und
+ * Steuerzeichen, auf 40 Zeichen gekürzt; bleibt nichts übrig, heißt es „Jemand“.
+ */
+export function safeSenderName(raw: string): string {
+  const cleaned = String(raw ?? '')
+    .normalize('NFKC')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\b(?:https?|ftp|mailto):\S*/gi, ' ')
+    .replace(/\S*@\S*/g, ' ')
+    .replace(/\b\S*\.(?:[a-z]{2,})\S*/gi, ' ')
+    .replace(/[<>"]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const cut = Array.from(cleaned).slice(0, 40).join('').trim();
+  return cut || 'Jemand';
+}
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Einladungsmail: nur Name des Absenders und Art (kein Titel, kein Inhalt, kein Schlüssel). */
+export function shareInviteMail(input: { from: string; kind: 'note' | 'folder'; accountExists: boolean; shareId: string; origin: string }) {
+  const o = { ...input, from: safeSenderName(input.from) };
+  const what = o.kind === 'folder' ? 'einen Ordner' : 'eine Notiz';
+  const link = o.accountExists ? `${o.origin}/s/${o.shareId}` : o.origin;
+  const body = o.accountExists
+    ? `${o.from} hat ${what} mit dir geteilt. Öffne Mitschrift und melde dich an: Du findest sie unter „Mit mir geteilt“.`
+    : `${o.from} hat ${what} mit dir geteilt. Leg dafür ein kostenloses Konto in Mitschrift an, mit derselben E-Mail-Adresse wie diese. Ein Abo brauchst du nicht. Sobald du angemeldet bist, findest du sie unter „Mit mir geteilt“.`;
+  const note = 'Die Notiz bleibt Ende-zu-Ende-verschlüsselt: Diese Mail enthält keinen Inhalt und keinen Schlüssel.';
+  return {
+    subject: `${o.from} hat ${what} mit dir geteilt`,
+    text: `${body}\n\n${link}\n\n${note}`,
+    html: `<p>${esc(body)}</p><p><a href="${esc(link)}">${esc(link)}</a></p><p>${note}</p>`,
   };
 }
 
@@ -38,6 +77,9 @@ export function createMailer(env: MailEnv, fetchFn: typeof fetch = fetch): Maile
       },
       async sendDeletionWarning(to, deleteAt) {
         console.log(`[Mitschrift] Löschwarnung für ${to}: ${new Date(deleteAt).toISOString()}`);
+      },
+      async sendShareInvite(to, o) {
+        console.log(`[Mitschrift] Einladung zum Teilen für ${to} von ${o.from} (${o.kind}, Konto ${o.accountExists ? 'vorhanden' : 'fehlt'}): ${shareInviteMail(o).text.split('\n')[0]}`);
       },
     };
   }
@@ -53,5 +95,6 @@ export function createMailer(env: MailEnv, fetchFn: typeof fetch = fetch): Maile
   return {
     sendOtp: (to, code) => send(to, otpMail(code)),
     sendDeletionWarning: (to, deleteAt) => send(to, deletionWarningMail(deleteAt)),
+    sendShareInvite: (to, o) => send(to, shareInviteMail(o)),
   };
 }

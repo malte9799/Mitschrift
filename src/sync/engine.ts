@@ -29,18 +29,22 @@ export interface SyncStatus {
   /** Updates in der Ausgangs-Warteschlange. */
   pending: number;
   seeding: { done: number; total: number } | null;
-  /** HTTP-Status der Ablehnung, solange `conn === 'denied'`. */
-  denied?: 401 | 403;
+  /** HTTP-Status der Ablehnung, solange `conn === 'denied'` (410: der Bereich wurde gelöscht). */
+  denied?: 401 | 403 | 410;
   /** Der Server nimmt keine Änderungen an (Abo des Besitzers abgelaufen). Lesen geht, Änderungen bleiben lokal in der Warteschlange. */
   paused?: boolean;
 }
 
 /** Wie der Sync Änderungen von anderen Geräten in den lokalen Speicher bringt (siehe bridge.ts). */
 export interface Applier {
-  /** Metadaten dieser Notizen haben sich durch einen anderen Client geändert (oder die Notiz ist neu/gelöscht). */
-  metaChanged(ids: string[]): Promise<void> | void;
+  /**
+   * Metadaten dieser Notizen haben sich durch einen anderen Client geändert (oder die Notiz ist neu/gelöscht).
+   * `initial`: erster Abgleich eines frischen lokalen Sync-Zustands (alles vom Server, nichts bekannt) – was lokal neuer ist,
+   * bleibt dann unberührt und geht beim Abgleich mit dem Speicher (`reconcile`) hoch, statt vom Server überschrieben zu werden.
+   */
+  metaChanged(ids: string[], opts?: { initial?: boolean }): Promise<void> | void;
   /** Inhalt einer (nicht im Editor geöffneten) Notiz hat sich geändert. */
-  contentChanged(id: string, doc: Y.Doc): Promise<void> | void;
+  contentChanged(id: string, doc: Y.Doc, opts?: { initial?: boolean }): Promise<void> | void;
 }
 
 export interface EngineOptions {
@@ -55,6 +59,11 @@ export interface EngineOptions {
   listNotes?: () => Promise<Note[]>;
   /** Wartezeiten für das Wiederverbinden (ms), zum Testen kürzer. */
   backoff?: number[];
+  /**
+   * Gleicht die lokalen Notizen mit dem Bereich ab (nach dem ersten Abgleich und nach jedem Wiederverbinden):
+   * Notizen, die von außen entstanden oder geändert wurden (Ordner-Vault: anderer Editor, Sync-Dienst), gehen in den Sync.
+   */
+  reconcile?: () => Promise<void>;
   /** Hinweis des Servers an alle Geräte des Bereichs (`members`: Mitglieder geändert, `keys`: neue Schlüssel-Version). */
   onNotice?: (kind: string) => void;
 }
@@ -156,7 +165,7 @@ export class SyncEngine {
   private catchingUp = false;
   private stopped = true;
   private attempts = 0;
-  private deniedCode: 401 | 403 | null = null;
+  private deniedCode: 401 | 403 | 410 | null = null;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private chain: Promise<unknown> = Promise.resolve();
   private flushing = false;
@@ -164,6 +173,8 @@ export class SyncEngine {
   private idCache = new Map<string, string>();
   private idToKey = new Map<string, string>();
   private pendingMeta = new Set<string>();
+  /** Lokaler Sync-Zustand ist frisch (noch nie abgeglichen): bis zum Ende des ersten Abgleichs gewinnt neuere lokale Arbeit. */
+  private fresh = false;
   /** Wird nach dem Laden des lokalen Zustands fertig – die App kann dann (auch offline) arbeiten. */
   ready: Promise<void> = Promise.resolve();
 
@@ -194,6 +205,7 @@ export class SyncEngine {
     const state = await this.o.db.getDoc(INDEX);
     if (state) Y.applyUpdate(this.index, state, REMOTE);
     this.lastSeq = (await this.o.db.getMeta<number>('lastSeq')) ?? 0;
+    this.fresh = this.lastSeq === 0;
     this.set({ pending: await this.o.db.outboxCount() });
     this.index.on('update', (update: Uint8Array, origin: unknown) => {
       this.schedulePersist(INDEX, this.index);
@@ -218,7 +230,7 @@ export class SyncEngine {
   }
 
   private deny(status: number) {
-    this.deniedCode = status === 401 ? 401 : 403;
+    this.deniedCode = status === 401 ? 401 : status === 410 ? 410 : 403;
     this.set({ conn: 'denied', denied: this.deniedCode });
   }
 
@@ -372,6 +384,32 @@ export class SyncEngine {
     const json = contentToDocJson(content);
     // Nicht selbst ins Dokument schreiben (eigene zufällige clientID), sondern das deterministische Seed-Update einspielen.
     if (!frag.length && json) Y.applyUpdate(e.doc, await buildSeedUpdate(await this.o.schema(), id, json));
+    this.dropIfUnused(noteKey(id));
+  }
+
+  /**
+   * Ersetzt den Inhalt einer Notiz durch `content` (Änderung von außen, z. B. Datei in einem anderen Editor bearbeitet).
+   * Yjs bekommt nur die Unterschiede (Diff), gleicher Inhalt ändert nichts. Auch bei geöffneter Notiz: Der Editor hängt am Y.Doc.
+   */
+  async replaceContent(id: string, content: string) {
+    if (!this.hasNote(id)) return;
+    const json = contentToDocJson(content);
+    if (!json) return;
+    const e = await this.loadDoc(noteKey(id));
+    const schema = await this.o.schema();
+    try {
+      prosemirrorJSONToYXmlFragment(schema, json, e.doc.getXmlFragment(FIELD));
+    } catch (err) {
+      console.warn(`[Sync] Inhalt der Notiz ${id} ließ sich nicht übernehmen`, err);
+    }
+    this.dropIfUnused(noteKey(id));
+  }
+
+  /** Gibt den Inhalt der Notiz aus dem Bereich an den lokalen Speicher weiter (siehe `Applier.contentChanged`). */
+  async pullContent(id: string) {
+    if (!this.hasNote(id)) return;
+    const e = await this.loadDoc(noteKey(id));
+    await this.o.applier.contentChanged(id, e.doc);
     this.dropIfUnused(noteKey(id));
   }
 
@@ -555,9 +593,17 @@ export class SyncEngine {
   }
 
   private async afterFirstSync() {
-    if (!this.o.listNotes || (await this.o.db.getMeta('seeded'))) return;
-    await this.seedNotes(await this.o.listNotes());
-    await this.o.db.putMeta('seeded', true);
+    if (this.o.listNotes && !(await this.o.db.getMeta('seeded'))) {
+      await this.seedNotes(await this.o.listNotes());
+      await this.o.db.putMeta('seeded', true);
+    }
+    try {
+      await this.o.reconcile?.();
+    } catch (err) {
+      if (!this.stopped) console.error('Mitschrift Sync: Abgleich mit dem Speicher', err);
+    } finally {
+      this.fresh = false;
+    }
   }
 
   private async onMessage(text: string) {
@@ -599,6 +645,7 @@ export class SyncEngine {
   /** Wendet Server-Updates an (nacheinander) und merkt sich die Position im Log. */
   private applyRemote(updates: WireUpdate[]): Promise<void> {
     const run = async () => {
+      const initial = this.fresh;
       const byDoc = new Map<string, Uint8Array[]>();
       for (const u of updates) {
         try {
@@ -619,14 +666,14 @@ export class SyncEngine {
         const e = await this.loadDoc(docKey);
         e.doc.transact(() => list.forEach((p) => Y.applyUpdate(e.doc, p, REMOTE)), REMOTE);
         if (e.refs === 0) {
-          await this.o.applier.contentChanged(idOf(docKey), e.doc);
+          await this.o.applier.contentChanged(idOf(docKey), e.doc, { initial });
           this.dropIfUnused(docKey);
         }
       }
       if (this.pendingMeta.size) {
         const ids = [...this.pendingMeta];
         this.pendingMeta.clear();
-        await this.o.applier.metaChanged(ids);
+        await this.o.applier.metaChanged(ids, { initial });
       }
       const last = updates[updates.length - 1].seq;
       if (last > this.lastSeq) {

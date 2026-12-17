@@ -29,7 +29,10 @@ import { onExternalChange } from '@/storage/changes';
 import { HistoryDialog } from '@/editor/history/HistoryDialog';
 import type { PMNode } from '@/export/model';
 import { Presentation, buildSlides, slideAt } from './Presentation';
-import { canShareLinks, openShareDialog } from './ShareDialog';
+import { SharePopover } from './SharePopover';
+import { clearShareRequest, useShareRequest } from './shareStore';
+import { useItemShare } from '@/sync/sharing';
+import { betaEnabled } from '@/sync/beta';
 
 const PANEL_KEY = 'mitschrift-panel-open';
 
@@ -109,6 +112,20 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   // Nur bewusstes Umschalten merken – nicht das automatische Ausblenden auf schmalen Fenstern.
   const mobile = useIsMobile();
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
+  const shareBtn = useRef<HTMLButtonElement>(null);
+  const moreBtn = useRef<HTMLButtonElement>(null);
+  const itemShare = useItemShare(id);
+  const shared = !!(itemShare.own || itemShare.via);
+  const beta = betaEnabled();
+  // „Teilen …“ aus Menüleiste oder Kontextmenü: Popover an dem Knopf öffnen, der gerade sichtbar ist.
+  const shareReq = useShareRequest();
+  useEffect(() => {
+    if (!shareReq || shareReq.noteId !== id || secondary) return;
+    clearShareRequest();
+    const visible = (el: HTMLElement | null) => (el && el.getClientRects().length ? el : null);
+    setShareAnchor(visible(shareBtn.current) ?? visible(moreBtn.current));
+  }, [shareReq, id, secondary]);
   // Auf dem Handy ist die Block-Leiste ein Blatt von unten und startet immer zu.
   useEffect(() => {
     if (mobile) setPanelOpen(false);
@@ -303,10 +320,10 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               {Math.round(docZoom * 100)} %
             </button>
           )}
-          {/* Link-Freigabe: sichtbar dort, wo man „Teilen“ sucht (nur mit Beta-Schalter). */}
-          {canShareLinks() && !secondary && (
-            <button type="button" className="share-btn desk-only" onClick={() => openShareDialog(note)} title="Notiz per Link teilen">
-              <Icon name="link" /> Teilen
+          {/* Teilen, Exportieren, Transferieren: der Reiter „Teilen“ darin braucht den Beta-Schalter. */}
+          {!secondary && (
+            <button ref={shareBtn} type="button" className="share-btn desk-only" onClick={(e) => setShareAnchor(shareAnchor ? null : e.currentTarget)} title={beta ? 'Teilen, exportieren, transferieren' : 'Exportieren, transferieren'} aria-haspopup="dialog">
+              <Icon name={shared && beta ? 'group' : 'link'} /> {beta ? (shared ? 'Geteilt' : 'Teilen') : 'Exportieren'}
             </button>
           )}
           <button type="button" className="icon-btn desk-only" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
@@ -340,7 +357,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           )}
           {/* Handy: Präsentieren und Zoom wandern in ein Menü, die Leiste bleibt übersichtlich. */}
           {!secondary && (
-            <button type="button" className="icon-btn mobile-only" onClick={(e) => setMoreAnchor(moreAnchor ? null : e.currentTarget)} aria-label="Weitere Aktionen" aria-haspopup="menu">
+            <button ref={moreBtn} type="button" className="icon-btn mobile-only" onClick={(e) => setMoreAnchor(moreAnchor ? null : e.currentTarget)} aria-label="Weitere Aktionen" aria-haspopup="menu">
               <Icon name="more" />
             </button>
           )}
@@ -383,11 +400,9 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
       {moreAnchor && (
         <Popover anchor={moreAnchor} onClose={() => setMoreAnchor(null)} align="end" label="Weitere Aktionen">
           <div className="b-pop-list">
-            {canShareLinks() && (
-              <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); openShareDialog(note); }}>
-                <Icon name="link" className="b-pop-icon" /> Teilen
-              </button>
-            )}
+            <button type="button" className="b-pop-item" onClick={() => { const a = moreAnchor; setMoreAnchor(null); setShareAnchor(a); }}>
+              <Icon name={shared && beta ? 'group' : 'link'} className="b-pop-icon" /> {beta ? (shared ? 'Geteilt' : 'Teilen') : 'Exportieren'}
+            </button>
             <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); present(); }}>
               <Icon name="present" className="b-pop-icon" /> Präsentieren
             </button>
@@ -402,6 +417,8 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           </div>
         </Popover>
       )}
+
+      {shareAnchor && <SharePopover anchor={shareAnchor} note={note} onClose={() => setShareAnchor(null)} />}
 
       {pickAnchor && <SplitPicker anchor={pickAnchor} currentId={id} onClose={() => setPickAnchor(null)} />}
 

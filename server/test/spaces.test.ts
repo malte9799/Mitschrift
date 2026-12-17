@@ -26,8 +26,12 @@ import {
   issueTicket,
   ownedSpaceIds,
   requireRole,
+  deleteSpaceRows,
+  setSpaceName,
+  throwIfGone,
   type Db,
 } from '../src/spaces';
+import { runRetention, SPACE_GONE_KEEP_MS } from '../src/retention';
 import { memorySql } from './nodeSql';
 
 /** Echte Migrationen gegen SQLite im Speicher (D1 ist SQLite). */
@@ -302,7 +306,7 @@ describe('Schlüssel (Phase 2)', () => {
     const a = await createSpace(t.db, 'alice');
     const inv = await invite(a.id, 'alice', 'viewer');
     await accept('bob', inv.token);
-    expect(await userSpaces(t.db, 'bob')).toEqual([{ id: a.id, role: 'viewer', status: 'pending_key' }]);
+    expect(await userSpaces(t.db, 'bob')).toEqual([{ id: a.id, role: 'viewer', status: 'pending_key', nameEnc: null, createdAt: expect.any(Number) }]);
     expect(await userSpaces(t.db, 'carol')).toEqual([]);
   });
 });
@@ -372,5 +376,51 @@ describe('Mitglied entfernen und Schlüssel rotieren', () => {
     expect(b2.closed?.[0]).toBe(4403);
     expect(c1.closed).toBeNull();
     expect(kickUser([c1], 'niemand')).toBe(0);
+  });
+});
+
+describe('Sync je Vault: Name, Liste, Löschen', () => {
+  const NAME = 'bmFtZS1lbmNyeXB0ZWQ';
+
+  it('legt den verschlüsselten Namen beim Erstellen ab, listet ihn für das eigene Konto und lässt ihn nur den Besitzer ändern', async () => {
+    const { id } = await createSpace(t.db, 'alice', { nameEnc: NAME });
+    expect(await userSpaces(t.db, 'alice')).toEqual([{ id, role: 'owner', status: 'active', nameEnc: NAME, createdAt: expect.any(Number) }]);
+    // Nur Base64url: Klartext mit Leerzeichen oder Umlauten wird abgelehnt.
+    expect(await status(createSpace(t.db, 'alice', { nameEnc: 'Mein Vault' }))).toBe(400);
+    await setSpaceName(t.db, id, 'alice', 'bmV1ZXItbmFtZQ');
+    expect((await userSpaces(t.db, 'alice'))[0].nameEnc).toBe('bmV1ZXItbmFtZQ');
+    expect(await status(setSpaceName(t.db, id, 'bob', NAME))).toBe(403);
+    expect(await status(setSpaceName(t.db, id, 'alice', 'kein base64!'))).toBe(400);
+    // Ein Bereich ohne Namen (Altbestand) bleibt gültig.
+    const old = await createSpace(t.db, 'alice');
+    expect((await userSpaces(t.db, 'alice')).find((s) => s.id === old.id)?.nameEnc).toBeNull();
+  });
+
+  it('Löschen: nur der Besitzer; danach 410 statt 403, die Liste ist leer, Zeilen sind weg', async () => {
+    const { id } = await createSpace(t.db, 'alice', { nameEnc: NAME });
+    expect(await status(deleteSpaceRows(t.db, id, 'bob'))).toBe(403);
+    expect((await userSpaces(t.db, 'alice')).length).toBe(1);
+    await deleteSpaceRows(t.db, id, 'alice');
+    expect(await userSpaces(t.db, 'alice')).toEqual([]);
+    for (const table of ['space', 'space_member', 'space_key']) {
+      expect(t.raw.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${table === 'space' ? 'id' : 'space_id'} = ?`).get(id)).toEqual({ n: 0 });
+    }
+    // Jede Abfrage nach dem Löschen, die eine Mitgliedschaft braucht: 410 (Gerät schaltet den Sync lokal aus).
+    expect(await status(requireRole(t.db, id, 'alice'))).toBe(410);
+    expect(await status(getMemberKeys(t.db, id, 'alice'))).toBe(410);
+    expect(await status(issueTicket(t.db, id, 'alice'))).toBe(410);
+    expect(await status(throwIfGone(t.db, id))).toBe(410);
+    // Eine nie vergebene ID bleibt 403.
+    expect(await status(requireRole(t.db, 'x'.repeat(22), 'alice'))).toBe(403);
+  });
+
+  it('der Aufräum-Lauf entfernt Grabsteine nach einem Jahr', async () => {
+    const { id } = await createSpace(t.db, 'alice');
+    await deleteSpaceRows(t.db, id, 'alice');
+    const deps = { wipeSpace: async () => undefined };
+    expect((await runRetention(t.db, deps, Date.now() + SPACE_GONE_KEEP_MS - 60_000)).rows.space_gone).toBe(0);
+    expect(await status(requireRole(t.db, id, 'alice'))).toBe(410);
+    expect((await runRetention(t.db, deps, Date.now() + SPACE_GONE_KEEP_MS + 60_000)).rows.space_gone).toBe(1);
+    expect(await status(requireRole(t.db, id, 'alice'))).toBe(403);
   });
 });

@@ -64,3 +64,7 @@
 @media (max-width:480px){
   .install-tabs{grid-template-columns:repeat(2,1fr)}
 }
+
+/* Eigene Zeile über Vault-Wechsler und Melde-Knopf: sonst bleibt für den Vault-Namen kaum Platz. */
+.side-foot > .install.install{flex:0 0 100%}
+.install-btn{justify-content:center}

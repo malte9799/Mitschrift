@@ -64,7 +64,7 @@ export function ProfileSettings() {
         }}
       >
         <label style={{ display: 'grid', gap: 4 }}>
-          <span className="mb-settings-value">Anzeigename (sehen die Mitglieder deiner Bereiche)</span>
+          <span className="mb-settings-value">Anzeigename (sehen die Personen, mit denen du teilst)</span>
           <input value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} placeholder="Dein Name" aria-label="Anzeigename" autoComplete="name" />
         </label>
         <span className="mb-settings-btns">
@@ -95,7 +95,7 @@ export function ProfileSettings() {
             }}
           >
             <input type="email" required autoComplete="email" placeholder="Neue E-Mail-Adresse" aria-label="Neue E-Mail-Adresse" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} autoFocus />
-            <span className="mb-settings-value">Wir schicken einen 6-stelligen Code an die neue Adresse. Deine Verschlüsselung und alle Bereiche bleiben unverändert.</span>
+            <span className="mb-settings-value">Wir schicken einen 6-stelligen Code an die neue Adresse. Deine Verschlüsselung, deine Vaults und Freigaben bleiben unverändert.</span>
             <span className="mb-settings-btns">
               <button type="submit" className="b-btn b-btn-primary" disabled={busy || !newEmail.trim()}>
                 Code senden

@@ -30,6 +30,9 @@ import { noteMenu } from './noteMenu';
 import { ReportButton } from './ReportDialog';
 import { SidebarLegal } from '@/legal/LegalLinks';
 import { showContextMenu } from '@/ui/contextMenu';
+import { useKeyState, useSession } from '@/account';
+import { betaEnabled } from '@/sync/beta';
+import { useSharedWithMe } from '@/sync/sharing';
 
 interface SidebarProps {
   open: boolean;
@@ -149,6 +152,12 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     const { summary } = planFor(notes, notes, reviews, events ?? [], loadLearnPrefs(), studyStats(), Date.now());
     return summary.due.length + summary.fresh.length;
   }, [notes, reviews, events]);
+
+  // „Mit mir geteilt“: nur mit Konto und entsperrten Schlüsseln; der Zähler zeigt neue Einladungen.
+  const { user: me } = useSession();
+  const keyState = useKeyState();
+  const sharedOn = betaEnabled() && !!me && keyState === 'ready';
+  const shared = useSharedWithMe(sharedOn);
 
   const moreItems = [
     { path: '/', label: 'Übersicht', icon: 'home', active: location.pathname === '/' },
@@ -377,6 +386,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         {item('Graph-Ansicht', 'graph', location.pathname === '/graph', () => go('/graph'))}
         {item('Heute', 'sun', false, () => void ensureDailyNote().then((n) => go(`/n/${n.id}`)))}
         {item('Kalender', 'calendar', location.pathname === '/kalender', () => go('/kalender'))}
+        {sharedOn && shared.items.length > 0 && item(shared.unseen ? `Mit mir geteilt · ${shared.unseen} neu` : 'Mit mir geteilt', 'group', location.pathname.startsWith('/geteilt'), () => go('/geteilt'))}
         {item('Mehr', 'more', !!moreMenu || moreActive, (e) => setMoreMenu(moreMenu ? null : e.currentTarget), {
           'aria-haspopup': 'menu',
           'aria-expanded': !!moreMenu,

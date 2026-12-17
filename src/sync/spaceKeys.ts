@@ -1,6 +1,7 @@
 import { ApiError, api } from '@/account/client';
 import { accountKeyPair, keyUserId } from '@/account/keyState';
 import { loadRing, saveRing } from '@/account/keystore';
+import { encryptName } from './cloudName';
 import { KeyRing, decrypt, encrypt, fromBase64Url, generateSecret, generateSpaceId, toBase64Url } from './crypto';
 import { inviteProof, randomBytes, unwrapSpaceSecret, verifyInviteProof, wrapSpaceSecret } from './keys';
 
@@ -54,11 +55,13 @@ export async function loadKeyRing(spaceId: string): Promise<KeyRing | null> {
 }
 
 /** Neuer Bereich: Geheimnis Version 1 erzeugen und für den Besitzer verpacken; der Server legt Bereich und Schlüssel in einem Schritt an. */
-export async function createSpaceWithKey(): Promise<{ spaceId: string; secret: string }> {
+export async function createSpaceWithKey(vaultName?: string): Promise<{ spaceId: string; secret: string }> {
   const { publicKey } = await accountKeyPair();
   const secret = generateSecret();
   const id = generateSpaceId();
-  await api('POST', '/api/spaces', { id, wrappedKey: await wrapSpaceSecret(publicKey, secret, id, 1) });
+  // Der Name des Vaults geht verschlüsselt mit dem neuen Bereichs-Schlüssel mit: Der Server sieht ihn nie.
+  const nameEnc = vaultName ? await encryptName(await KeyRing.fromSecrets({ 1: secret }), id, vaultName) : undefined;
+  await api('POST', '/api/spaces', { id, wrappedKey: await wrapSpaceSecret(publicKey, secret, id, 1), ...(nameEnc ? { nameEnc } : {}) });
   const user = keyUserId();
   if (user) await saveRing(user, id, { current: 1, secrets: { 1: secret } });
   return { spaceId: id, secret };
@@ -205,4 +208,9 @@ async function doRotate(spaceId: string, ring: KeyRing): Promise<number> {
 export async function removeMemberAndRotate(spaceId: string, userId: string, ring: KeyRing): Promise<void> {
   await api('DELETE', `${root(spaceId)}/members/${enc(userId)}`);
   await rotateKey(spaceId, ring);
+}
+
+/** Name des Vaults in der Cloud ablegen (verschlüsselt mit der aktuellen Version des Bereichs-Schlüssels). Nur der Besitzer darf das. */
+export async function putSpaceName(spaceId: string, ring: KeyRing, name: string): Promise<void> {
+  await api('PUT', `${root(spaceId)}/name`, { nameEnc: await encryptName(ring, spaceId, name) });
 }

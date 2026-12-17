@@ -22,9 +22,13 @@ export const WARNING_DAYS = 14;
 /** Kopplungen und Freigaben sind 2 Minuten gültig; erst nach dieser Frist werden sie entfernt. */
 export const SHORT_LIVED_GRACE_MS = 60 * 60 * 1000;
 export const BILLING_EVENT_KEEP_MS = RETENTION_MS;
+/** Grabsteine gelöschter Bereiche (`space_gone`) bleiben ein Jahr, damit lange offline gewesene Geräte den Sync noch sauber ausschalten. */
+export const SPACE_GONE_KEEP_MS = 365 * DAY;
 
 /** Pro Lauf höchstens so viele Bereiche (je ein Aufruf des Durable Objects und zwei D1-Anfragen; Free-Plan: 50 Unteranfragen je Aufruf). */
 export const SPACE_BATCH = 8;
+/** Pro Lauf höchstens so viele kontoeigene Freigaben (je ein Aufruf des Durable Objects und eine D1-Anfrage). */
+export const SHARE_BATCH = 8;
 /** Pro Lauf höchstens so viele Warn-Mails. */
 export const WARNING_BATCH = 10;
 /** Pro Tabelle und Lauf höchstens so viele Zeilen (gelöscht wird in Portionen, der Rest kommt am nächsten Tag). */
@@ -33,6 +37,9 @@ export const ROW_BATCH = 1000;
 export interface RetentionSummary {
   spacesDeleted: number;
   spacesFailed: number;
+  /** Freigaben, die dem Konto gehören (nicht einem Bereich) und deren Besitzer kein Abo mehr hat. */
+  sharesDeleted: number;
+  sharesFailed: number;
   warningsSent: number;
   warningsFailed: number;
   /** Gelöschte Zeilen je Tabelle (nur Zahlen, keine Inhalte). */
@@ -84,6 +91,37 @@ async function deleteDueSpaces(db: Db, deps: RetentionDeps, now: number): Promis
   return [ok, failed];
 }
 
+/**
+ * Freigaben gehören einem Konto (nicht einem Bereich): Hat der Besitzer seit mehr als 90 Tagen kein gültiges Abo, werden sie samt Personen gelöscht
+ * (Durable Object leeren, dann Grabstein, Mitglieder und Zeile). Bereiche mit Altbestand-Freigaben laufen weiter über `deleteDueSpaces`.
+ */
+async function deleteDueShares(db: Db, deps: RetentionDeps, now: number): Promise<[number, number]> {
+  if (!deps.wipeShare) return [0, 0];
+  let ok = 0;
+  let failed = 0;
+  const due = await db.all<{ id: string }>(
+    `SELECT s.id FROM share s JOIN subscription sub ON sub.user_id = s.owner_id
+      WHERE s.revoked_at IS NULL AND ${NOT_ENTITLED_SQL} AND ${REF_SQL} < ? ORDER BY ${REF_SQL}, s.id LIMIT ?`,
+    now - RETENTION_MS,
+    SHARE_BATCH,
+  );
+  for (const s of due) {
+    try {
+      await deps.wipeShare(s.id);
+      await db.batch([
+        ['INSERT OR IGNORE INTO share_gone (id, deleted_at) VALUES (?, ?)', s.id, now],
+        ['DELETE FROM share_member WHERE share_id = ?', s.id],
+        ['DELETE FROM share WHERE id = ?', s.id],
+      ]);
+      ok++;
+    } catch (e) {
+      failed++;
+      console.error('Aufräumen: Freigabe nicht gelöscht', e instanceof Error ? e.message : 'Fehler');
+    }
+  }
+  return [ok, failed];
+}
+
 /** Warn-Mails: Besitzer, deren Bereiche in höchstens 14 Tagen gelöscht werden und die noch nicht (für dieses Abo-Ende) gewarnt wurden. */
 async function warnOwners(db: Db, deps: RetentionDeps, now: number): Promise<[number, number]> {
   if (!deps.warn) return [0, 0];
@@ -92,7 +130,7 @@ async function warnOwners(db: Db, deps: RetentionDeps, now: number): Promise<[nu
        FROM subscription sub JOIN "user" u ON u.id = sub.user_id
       WHERE ${NOT_ENTITLED_SQL} AND ${REF_SQL} < ? AND ${REF_SQL} >= ?
         AND (sub.deletion_warned_for IS NULL OR sub.deletion_warned_for <> ${REF_SQL})
-        AND EXISTS (SELECT 1 FROM space s WHERE s.owner_id = sub.user_id)
+        AND (EXISTS (SELECT 1 FROM space s WHERE s.owner_id = sub.user_id) OR EXISTS (SELECT 1 FROM share h WHERE h.owner_id = sub.user_id AND h.revoked_at IS NULL))
       ORDER BY ref LIMIT ?`,
     now - RETENTION_MS + WARNING_DAYS * DAY,
     now - RETENTION_MS,
@@ -139,6 +177,8 @@ async function sweepTables(db: Db, now: number): Promise<Record<string, number>>
   rows.rate_limit = await sweep(db, 'rate_limit', 'window_start < ?', now - RATE_LIMIT_KEEP_MS);
   rows.billing_event = await sweep(db, 'billing_event', 'received_at < ?', now - BILLING_EVENT_KEEP_MS);
   // Widerrufene Link-Freigaben (nur noch der Hinweis „widerrufen“ für Besucher).
+  rows.space_gone = await sweep(db, 'space_gone', 'deleted_at < ?', now - SPACE_GONE_KEEP_MS);
+  // Der Grabstein (`share_gone`) steht schon seit dem Widerruf (und bleibt): die ID wird nie wieder vergeben.
   rows.share = await sweep(db, 'share', 'revoked_at IS NOT NULL AND revoked_at < ?', now - REVOKED_KEEP_MS);
   return rows;
 }
@@ -147,12 +187,13 @@ export async function runRetention(db: Db, deps: RetentionDeps, now = Date.now()
   // Erst warnen, dann löschen: Wer gerade erst in die Frist rutscht, bekommt die Mail vor der Löschung (nie am selben Tag).
   const [warningsSent, warningsFailed] = await warnOwners(db, deps, now);
   const [spacesDeleted, spacesFailed] = await deleteDueSpaces(db, deps, now);
+  const [sharesDeleted, sharesFailed] = await deleteDueShares(db, deps, now);
   const rows = await sweepTables(db, now);
-  return { spacesDeleted, spacesFailed, warningsSent, warningsFailed, rows };
+  return { spacesDeleted, spacesFailed, sharesDeleted, sharesFailed, warningsSent, warningsFailed, rows };
 }
 
 /** Eine Zeile fürs Log: nur Zahlen. */
 export function summaryLine(s: RetentionSummary): string {
   const rows = Object.entries(s.rows).map(([t, n]) => `${t}=${n}`).join(' ');
-  return `Aufräumen: Bereiche gelöscht=${s.spacesDeleted} (Fehler ${s.spacesFailed}), Warnungen=${s.warningsSent} (Fehler ${s.warningsFailed}), Zeilen: ${rows}`;
+  return `Aufräumen: Bereiche gelöscht=${s.spacesDeleted} (Fehler ${s.spacesFailed}), Freigaben gelöscht=${s.sharesDeleted} (Fehler ${s.sharesFailed}), Warnungen=${s.warningsSent} (Fehler ${s.warningsFailed}), Zeilen: ${rows}`;
 }

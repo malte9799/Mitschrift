@@ -3,7 +3,7 @@ import { LegalLinks } from '@/legal/LegalLinks';
 import { ShareEditor } from '@/editor/ShareEditor';
 import { isTauri } from '@/platform';
 import { getGuestName, guestColor, setGuestName } from '@/sync/guest';
-import { SHARE_META, ShareSession, httpShareTransport, parseShareFragment, shareKeyRing, type ShareStatus } from '@/sync/share';
+import { SHARE_META, ShareSession, httpShareTransport, parseShareFragment, shareKeyRing, shareNoteKey, type ShareStatus, type TreeEntry } from '@/sync/share';
 import { apiBase } from '@/sync/transport';
 import '@/styles/share.css';
 
@@ -17,10 +17,11 @@ const MESSAGES: Record<string, { title: string; text: string }> = {
   'bad-key': { title: 'Der Schlüssel passt nicht', text: 'Der Link wurde vermutlich verändert oder gekürzt, deshalb lässt sich die Notiz nicht entschlüsseln. Bitte frag nach dem vollständigen Link.' },
   revoked: { title: 'Dieser Link wurde widerrufen', text: 'Die Person, die ihn geteilt hat, hat die Freigabe beendet. Die Notiz ist über diesen Link nicht mehr erreichbar.' },
   'not-found': { title: 'Diesen Link gibt es nicht', text: 'Prüfe, ob er vollständig kopiert wurde, oder frag nach einem neuen.' },
+  'invite-only': { title: 'Nur für eingeladene Personen', text: 'Diese Freigabe ist nicht per Link offen. Melde dich mit dem Konto an, mit dem du eingeladen wurdest – dann findest du sie in der Seitenleiste unter „Mit mir geteilt“.' },
   denied: { title: 'Der Bearbeiten-Link ist ungültig', text: 'Das Schreib-Geheimnis im Link stimmt nicht. Mit dem reinen Lese-Link kannst du die Notiz trotzdem ansehen.' },
 };
 
-function useSession(shareId: string, frag: ReturnType<typeof parseShareFragment>) {
+export function useShareSession(shareId: string, frag: ReturnType<typeof parseShareFragment>) {
   const [session, setSession] = useState<ShareSession | null>(null);
   const keyId = frag ? `${frag.key}.${frag.writeSecret ?? ''}` : '';
   useEffect(() => {
@@ -29,7 +30,7 @@ function useSession(shareId: string, frag: ReturnType<typeof parseShareFragment>
     let s: ShareSession | null = null;
     void shareKeyRing(frag.key).then((keys) => {
       if (cancelled) return;
-      s = new ShareSession({ keys, transport: httpShareTransport(shareId, apiBase(isTauri), { writeSecret: frag.writeSecret }) });
+      s = new ShareSession({ keys, transport: httpShareTransport(shareId, apiBase(isTauri), { writeSecret: frag.writeSecret, keyVersion: frag.keyVersion }) });
       s.start();
       setSession(s);
     });
@@ -43,7 +44,7 @@ function useSession(shareId: string, frag: ReturnType<typeof parseShareFragment>
   return session;
 }
 
-function useStatus(s: ShareSession | null): ShareStatus | null {
+export function useStatus(s: ShareSession | null): ShareStatus | null {
   return useSyncExternalStore(
     (l) => (s ? s.subscribe(l) : () => undefined),
     () => s?.getStatus() ?? null,
@@ -51,7 +52,7 @@ function useStatus(s: ShareSession | null): ShareStatus | null {
 }
 
 /** Titel der Notiz aus dem Raum (ändert sich, wenn ein Mitglieder-Gerät ihn nachzieht). */
-function useTitle(s: ShareSession | null) {
+export function useTitle(s: ShareSession | null) {
   const [title, setTitle] = useState('');
   useEffect(() => {
     if (!s) return;
@@ -67,7 +68,7 @@ function useTitle(s: ShareSession | null) {
 export function SharePage({ shareId }: { shareId: string }) {
   // Einmal beim Laden lesen; das Fragment bleibt in der Adresse (Neuladen funktioniert), wird aber nie an einen Server geschickt.
   const frag = useMemo(() => parseShareFragment(location.hash), []);
-  const session = useSession(shareId, frag);
+  const session = useShareSession(shareId, frag);
   const status = useStatus(session);
   const title = useTitle(session);
   const [name, setName] = useState(() => getGuestName());
@@ -134,7 +135,7 @@ export function SharePage({ shareId }: { shareId: string }) {
             )}
             {status.error && <p className="share-notice is-error" role="alert">{status.error}</p>}
             <h1 className="share-title">{title || 'Ohne Titel'}</h1>
-            <ShareEditor doc={session.doc} awareness={session.awareness} editable={canEdit} guest={guest} />
+            <ShareBody session={session} editable={canEdit} guest={guest} />
           </>
         )}
       </main>
@@ -143,6 +144,66 @@ export function SharePage({ shareId }: { shareId: string }) {
         <LegalLinks />
         <a href="/">Mitschrift</a>
       </footer>
+    </div>
+  );
+}
+
+interface TreeNode {
+  id: string;
+  title: string;
+  children: TreeNode[];
+}
+
+function buildTree(entries: [string, TreeEntry][]): TreeNode[] {
+  const nodes = new Map(entries.map(([id, e]) => [id, { id, title: e.title, children: [] as TreeNode[] }]));
+  const roots: TreeNode[] = [];
+  for (const [id, e] of entries) {
+    const parent = e.parentId ? nodes.get(e.parentId) : undefined;
+    (parent ? parent.children : roots).push(nodes.get(id)!);
+  }
+  return roots;
+}
+
+/** Inhalt einer Freigabe: eine Notiz, oder bei einem Ordner die Baumliste mit der gewählten Notiz daneben. */
+export function ShareBody({ session, editable, guest }: { session: ShareSession; editable: boolean; guest: { name: string; color: string } }) {
+  if (session.kind !== 'folder') return <ShareEditor doc={session.doc} awareness={session.awareness} editable={editable} guest={guest} />;
+  return <FolderBody session={session} editable={editable} guest={guest} />;
+}
+
+function FolderBody({ session, editable, guest }: { session: ShareSession; editable: boolean; guest: { name: string; color: string } }) {
+  const [, force] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    const tick = () => force((n) => n + 1);
+    session.tree.observe(tick);
+    const off = session.onDocs(tick);
+    return () => (session.tree.unobserve(tick), off());
+  }, [session]);
+  const entries = [...session.tree.entries()];
+  const roots = buildTree(entries);
+  const current = picked && session.tree.has(picked) ? picked : (roots[0]?.id ?? null);
+  const row = (n: TreeNode, depth: number): React.ReactNode => (
+    <li key={n.id}>
+      <button type="button" className={`share-tree-item${n.id === current ? ' is-on' : ''}`} style={{ paddingLeft: 10 + depth * 14 }} onClick={() => setPicked(n.id)} aria-current={n.id === current}>
+        {n.title || 'Ohne Titel'}
+      </button>
+      {n.children.length > 0 && <ul>{n.children.map((c) => row(c, depth + 1))}</ul>}
+    </li>
+  );
+  if (!entries.length) return <p className="share-notice">Dieser Ordner ist noch leer.</p>;
+  return (
+    <div className="share-folder">
+      <nav className="share-tree" aria-label="Notizen im Ordner">
+        <ul>{roots.map((r) => row(r, 0))}</ul>
+      </nav>
+      <div className="share-folder-note">
+        {current && (
+          <>
+            <h2 className="share-subtitle">{session.tree.get(current)?.title || 'Ohne Titel'}</h2>
+            <ShareEditor key={current} doc={session.getDoc(shareNoteKey(current))} awareness={session.awarenessFor(shareNoteKey(current))} editable={editable} guest={guest} />
+          </>
+        )}
+      </div>
     </div>
   );
 }
