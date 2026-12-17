@@ -63,7 +63,7 @@ export const HandbuchFigure = Node.create({
   addNodeView: () => ReactNodeViewRenderer(FigureView, { stopEvent: () => true }),
 });
 
-const TRY_ICONS: Partial<Record<TryAction, IconName>> = { learn: 'play', present: 'present', palette: 'search', capture: 'plus', focus: 'eye', print: 'printer' };
+const TRY_ICONS: Partial<Record<TryAction, IconName>> = { learn: 'play', present: 'present', palette: 'search', capture: 'plus', focus: 'eye', print: 'file' };
 
 function TryView({ node }: NodeViewProps) {
   const navigate = useNavigate();
