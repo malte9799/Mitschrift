@@ -2,6 +2,13 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## 1.0.1
+
+- **macOS:** Fragt das System nach dem Schlüsselbund („Mitschrift-WebCrypto-Hauptschlüssel“), erklärt die App das jetzt in einem Hinweis. Bei Ablehnung warnt sie, dass Konto und Sync auf diesem Gerät aus bleiben. Die Notizen sind davon nicht betroffen.
+- **macOS:** Die Ordner-Abfragen (Schreibtisch, Dokumente, Downloads) sagen jetzt, wofür Mitschrift den Zugriff braucht.
+- **macOS:** Die App ist jetzt mit einem festen Zertifikat signiert. Nach diesem Update fragt macOS noch einmal nach Schlüsselbund und Ordnern, bei späteren Updates mit „Immer erlauben“ nicht mehr.
+- Wird der Schlüsselbund-Zugriff verweigert, bleibt der Schlüssel dieses Geräts erhalten, statt ersetzt zu werden.
+
 ## 1.0.0
 
 Die erste große Version: aufgeräumte Oberfläche, Einstellungen als eigene Seite und ein neues Handbuch.
