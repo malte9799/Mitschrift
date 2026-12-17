@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ApiError, openKeyDialog, openLogin, useBilling, useKeyState, useSession } from '@/account';
 import { BillingSettings } from '@/account/BillingViews';
+import { fetchBilling } from '@/account/billing';
 import { choiceDialog, confirmDialog } from '@/ui/Dialog';
 import { disableSyncFor, enableSyncFor } from '@/sync';
 import type { LinkTarget } from '@/sync/vaultLink';
@@ -44,10 +45,12 @@ export function useVaultSyncActions() {
     if (!user) return openLogin(why), false;
     if (keyState === 'setup') return openKeyDialog('setup', why), false;
     if (keyState !== 'ready') return openKeyDialog('unlock', why), false;
-    // Unbekannt (`null`) sperrt nichts, der Server entscheidet.
-    if (billing && !billing.active) return setAbo(true), false;
     setBusy(true);
     try {
+      // Frisch fragen statt den Stand vom Öffnen zu nehmen: Abo kann inzwischen gekauft oder freigeschaltet sein.
+      // Lässt sich der Stand nicht laden, sperrt das nichts – der Server entscheidet.
+      const fresh = await fetchBilling().catch(() => billing);
+      if (fresh && !fresh.active) return setAbo(true), false;
       await enableSyncFor(target, name);
       return true;
     } catch (e) {

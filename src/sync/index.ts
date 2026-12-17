@@ -152,6 +152,8 @@ export const getMyRole = () => myRole;
 /** Beim Start aufrufen, nachdem der Speicherort feststeht. Ohne Anmeldung/Entsperren bleibt der Sync aus; erneut aufrufen, wenn sich das ändert. */
 export function startSync(): Promise<void> {
   if (!betaEnabled()) return Promise.resolve();
+  // Noch nichts zu starten (kein Vault mit Sync offen): nicht als „gestartet“ merken, sonst bliebe ein späteres Einschalten ohne Wirkung.
+  if (!engine && (!getSyncConfig() || !runnableKind())) return Promise.resolve();
   starting ??= doStart().catch((err) => {
     starting = null;
     console.error('Mitschrift Sync:', err);
