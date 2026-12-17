@@ -406,13 +406,14 @@ describe('Datensicherheit: Lesefehler, Löschen, Wiederverbinden', () => {
     const A2 = await device(server, ring, a2.adapter, undefined, { trackVanished: true, dbName: 'vs-keep' });
     const b = createIdbAdapter(dbNameFor(createAppVault('B').id));
     await device(server, ring, b);
-    await until(() => A2.vs.engine.getMeta(weg.id)?.deleted === true);
-    await until(async () => !!(await b.getNote(keep.id)));
+    // Löschen wartet bewusst eine Nachprüfung (~1 s) ab; unter Last der ganzen Suite braucht das mehr Luft.
+    await until(() => A2.vs.engine.getMeta(weg.id)?.deleted === true, 12_000);
+    await until(async () => !!(await b.getNote(keep.id)), 12_000);
     expect(await b.getNote(weg.id)).toBeUndefined();
     expect((await b.listTrash()).some((t) => t.id === weg.id) || !(await b.getNote(weg.id))).toBe(true);
     expect(await a2.adapter.getNote(weg.id)).toBeUndefined(); // kommt nicht zurück
     a2.stopWatching();
-  });
+  }, 30_000);
 });
 
 describe('„Behalten“ und wieder einschalten: kein zweiter Bereich, keine Duplikate', () => {
