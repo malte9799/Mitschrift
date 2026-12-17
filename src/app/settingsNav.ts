@@ -5,11 +5,12 @@ import { isTauri } from '@/platform';
 
 export const SETTINGS_PATH = '/einstellungen';
 
-export type SectionId = 'vault' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
+export type SectionId = 'vault' | 'vaultSync' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
 
 /** Bereich ↔ Adresse, z. B. `/einstellungen/darstellung`. */
 export const SECTION_SLUG: Record<SectionId, string> = {
   vault: 'vault',
+  vaultSync: 'sync',
   general: 'allgemein',
   writing: 'schreiben',
   learning: 'lernen',
@@ -47,8 +48,15 @@ export const settingsReturn = () => returnTo;
 
 /** Bereiche der Einstellungen in Gruppen – die Navigation steht am Desktop in der linken Seitenleiste. */
 export const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
-  // Ohne Überschrift ganz oben: der offene Vault.
-  { label: '', items: [{ id: 'vault', label: 'Vault' }] },
+  // Ganz oben: der offene Vault.
+  {
+    label: 'Vault',
+    items: [
+      { id: 'vault', label: 'Allgemein' },
+      { id: 'vaultSync', label: 'Sync' },
+      { id: 'storage', label: 'Backup & Aufräumen' },
+    ],
+  },
   {
     label: 'Präferenzen',
     items: [
@@ -59,13 +67,7 @@ export const NAV: { label: string; items: { id: SectionId; label: string }[] }[]
     ],
   },
   ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren' }] }] : []),
-  {
-    label: 'Daten',
-    items: [
-      { id: 'storage', label: 'Speicher & Backup' },
-      { id: 'account', label: 'Konto' },
-    ],
-  },
+  { label: 'Konto', items: [{ id: 'account', label: 'Konto' }] },
   {
     label: 'Hilfe',
     items: [

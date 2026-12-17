@@ -31,7 +31,7 @@ export function SettingsSideNav() {
          
         />
       </label>
-      {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
+      {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).filter((g) => g.items.length > 0).map((g) => (
         <div key={g.label} className="st-navgroup">
           {g.label && <span className="st-navlabel">{g.label}</span>}
           {g.items.map((s) => (

@@ -38,12 +38,13 @@ const SECTION_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [
 /** Ein Satz unter der Bereichsüberschrift. */
 const SECTION_INTRO: Record<SectionId, string> = {
   vault: 'Bild, Name und Speicherort des offenen Vaults.',
+  vaultSync: 'Den Vault Ende-zu-Ende-verschlüsselt zwischen deinen Geräten abgleichen.',
   general: 'Zoom, Leisten und der Einstieg.',
   writing: 'Wie Text in Notizen aussieht und sich schreibt.',
   learning: 'Wie oft und wie viel du wiederholst.',
   appearance: 'Design, Farben und der Cursor.',
   connectors: 'KI-Agenten und andere Programme an deine Notizen anschließen.',
-  storage: 'Backups, Sync und Aufräumen.',
+  storage: 'Den Vault sichern und Platz freigeben.',
   account: 'Profil, Abo, Sicherheit und Geräte.',
   shortcuts: 'Alle Tastenkürzel auf einen Blick.',
   about: 'Version, Handbuch und Rechtliches.',
@@ -665,7 +666,7 @@ function useEntries(actions: Actions): Entry[] {
       ),
     },
     {
-      section: 'storage',
+      section: 'vaultSync',
       group: 'Sync',
       title: 'Sync (experimentell)',
       hint: 'Ende-zu-Ende-verschlüsselt zwischen deinen Geräten abgleichen und Notizen teilen. Braucht ein Konto. Ausgeschaltet bleibt alles lokal, Konto und Sync sind dann ausgeblendet.',
@@ -676,7 +677,7 @@ function useEntries(actions: Actions): Entry[] {
       ? []
       : [
           {
-            section: 'vault' as const,
+            section: 'vaultSync' as const,
             group: 'Sync',
             title: 'Sync für diesen Vault',
             hint: 'Den offenen Vault zwischen deinen Geräten abgleichen. Ein- und ausschalten geht je Vault; der Server sieht keine Inhalte und keine Namen.',
@@ -944,7 +945,7 @@ export function SettingsPage() {
         <Icon name="search" />
         <input ref={searchRef} type="search" placeholder="Einstellungen suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Einstellungen durchsuchen" />
       </label>
-      {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
+      {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).filter((g) => g.items.length > 0).map((g) => (
         <div key={g.label} className="st-navgroup">
           {g.label && <span className="st-navlabel">{g.label}</span>}
           {g.items.map((s) => (
