@@ -611,8 +611,8 @@ button.tag-main{cursor:pointer}
 /* Navigation: oben mit Text untereinander (.side-nav), beim Scrollen als Icon-Zeile im Kopf (.side-icons). */
 .side-nav{display:flex;flex-direction:column;gap:1px;flex:none}
 .side-ico{
-  display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:0;border-radius:var(--radius-xs);
-  background:none;color:var(--ink-soft);cursor:pointer;font:inherit;font-size:14px;font-weight:500;transition:background .15s,color .15s;
+  display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:var(--radius-xs);
+  background:none;color:var(--ink-soft);cursor:pointer;font:inherit;font-size:13px;font-weight:500;transition:background .15s,color .15s;
 }
 .side-ico:hover{background:var(--hover);color:var(--ink)}
 .side-ico svg{width:16px;height:16px;flex:none}
