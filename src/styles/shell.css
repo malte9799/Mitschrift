@@ -119,7 +119,7 @@ body{background:var(--paper-2)}
 
 /* Fuß: Symbole in eigener Zeile, darunter „App installieren“, Vault und Fehler melden nebeneinander. */
 .side .side-foot{flex-wrap:wrap}
-.side .side-foot > 
+
 /* Pfeile neben den Leisten-Knöpfen */
 /* Überfährt man den Knopf, hinterlegt sich die ganze Gruppe; beim Pfeil nur der Pfeil. */
 .split-btn{display:inline-flex;flex:none;align-self:center;align-items:center;height:26px;border-radius:6px;transition:background-color .15s}
