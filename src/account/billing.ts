@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from './client';
+import { takeCheckoutReturn } from './checkoutReturn';
 
 /** Antwort von `GET /api/billing`. */
 export interface BillingInfo {
@@ -42,21 +43,69 @@ export async function openBillingPage(kind: 'checkout' | 'portal', plan: Plan = 
   location.assign(url);
 }
 
+/** Rückkehr vom Checkout (`?abo=ok`): wartet, bis der Webhook das Abo freigeschaltet hat. `late` = nach ~30 s noch nicht. */
+export type CheckoutReturn = 'waiting' | 'done' | 'late' | null;
+const POLL_MS = 2000;
+const POLL_MAX_MS = 30_000;
+
+let checkoutReturn: CheckoutReturn = null;
+const listeners = new Set<() => void>();
+const setCheckoutReturn = (v: CheckoutReturn) => {
+  checkoutReturn = v;
+  listeners.forEach((l) => l());
+};
+
+if (typeof location !== 'undefined') {
+  const { found, rest } = takeCheckoutReturn(location.search);
+  if (found) {
+    checkoutReturn = 'waiting';
+    try {
+      history.replaceState(history.state, '', location.pathname + rest + location.hash);
+    } catch {
+      /* Adresse bleibt, wie sie ist */
+    }
+  }
+}
+
+/** Stand der Rückkehr vom Checkout (`null`, wenn man nicht von dort kommt). */
+export const useCheckoutReturn = (): CheckoutReturn =>
+  useSyncExternalStore(
+    (l) => (listeners.add(l), () => void listeners.delete(l)),
+    () => checkoutReturn,
+    () => null,
+  );
+
 /**
  * Abo des angemeldeten Kontos. `null` = noch unbekannt oder nicht erreichbar – dann blockiert die Oberfläche nichts,
- * entscheiden tut ohnehin der Server.
+ * entscheiden tut ohnehin der Server. Nach der Rückkehr vom Checkout wird bis zu 30 s nachgefragt, bis der Webhook angekommen ist.
  */
 export function useBilling(userId: string | undefined): BillingInfo | null {
   const [info, setInfo] = useState<BillingInfo | null>(null);
   useEffect(() => {
     if (!userId) return setInfo(null);
     let live = true;
-    fetchBilling().then(
-      (b) => live && setInfo(b),
-      () => live && setInfo(null),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const started = Date.now();
+    const load = () =>
+      fetchBilling().then(
+        (b) => {
+          if (!live) return;
+          setInfo(b);
+          if (checkoutReturn !== 'waiting') return;
+          if (b.active) setCheckoutReturn('done');
+          else if (Date.now() - started >= POLL_MAX_MS) setCheckoutReturn('late');
+          else timer = setTimeout(load, POLL_MS);
+        },
+        () => {
+          if (!live) return;
+          setInfo(null);
+          if (checkoutReturn === 'waiting') timer = setTimeout(load, POLL_MS);
+        },
+      );
+    void load();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [userId]);
   return info;

@@ -18,3 +18,8 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
+
+# Zahlungsanbieter Polar: aktiv, sobald POLAR_ACCESS_TOKEN gesetzt ist. Sonst nur Beta-Zugang (Checkout 501).
+# POLAR_SERVER, POLAR_PRODUCT_MONTHLY und POLAR_PRODUCT_YEARLY stehen in wrangler.toml und lassen sich hier überschreiben (z. B. POLAR_SERVER=sandbox).
+POLAR_ACCESS_TOKEN=
+POLAR_WEBHOOK_SECRET=

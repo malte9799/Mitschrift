@@ -12,8 +12,15 @@ routes = [
 ]
 
 # Öffentliche Einstellungen der Produktion. Lokal überschreibt server/.dev.vars diese Werte.
-# Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth) nur per `wrangler secret put`.
-vars = { BETTER_AUTH_URL = "https://notes.maltee.dev", MAIL_FROM = "Mitschrift <anmelden@notes.maltee.dev>" }
+# Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth, POLAR_ACCESS_TOKEN, POLAR_WEBHOOK_SECRET) nur per `wrangler secret put`.
+# Polar (Zahlungsanbieter). Token, Webhook-Geheimnis und diese Produkt-IDs müssen alle zur selben Umgebung gehören:
+# "production" (api.polar.sh) oder "sandbox" (sandbox-api.polar.sh). Zum Wechseln alle drei Werte tauschen, siehe server/README.md.
+[vars]
+BETTER_AUTH_URL = "https://notes.maltee.dev"
+MAIL_FROM = "Mitschrift <anmelden@notes.maltee.dev>"
+POLAR_SERVER = "production"
+POLAR_PRODUCT_MONTHLY = "f12ffd50-5c3e-414c-b7be-9659014484b0"
+POLAR_PRODUCT_YEARLY = "ea5fb401-4746-44d9-afcb-b2e7ce0439f8"
 
 # Täglicher Aufräum-Lauf (UTC): Bereiche 90 Tage nach Abo-Ende, abgelaufene Codes, Sitzungen, Kopplungen u. a. Siehe src/retention.ts.
 [triggers]

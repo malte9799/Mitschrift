@@ -159,12 +159,12 @@ describe('Abo beim Löschen kündigen', () => {
     t.raw.exec("UPDATE subscription SET provider = 'fake', provider_customer_id = 'cus_1', provider_subscription_id = 'sub_1' WHERE user_id = 'alice'");
     const calls: unknown[] = [];
     const fake: BillingProvider = { ...betaProvider, name: 'fake', cancelSubscription: async (s) => void calls.push(s) };
-    expect(await cancelUserSubscription(t.db, 'alice', () => fake)).toEqual({ provider: 'fake' });
+    expect(await cancelUserSubscription(t.db, 'alice', {}, () => fake)).toEqual({ provider: 'fake' });
     expect(calls).toEqual([{ customerId: 'cus_1', subscriptionId: 'sub_1' }]);
     const broken: BillingProvider = { ...fake, cancelSubscription: async () => Promise.reject(new Error('down')) };
-    expect(await status(cancelUserSubscription(t.db, 'alice', () => broken))).toBe(502);
+    expect(await status(cancelUserSubscription(t.db, 'alice', {}, () => broken))).toBe(502);
     // Anbieter unbekannt, aber ein Abo läuft dort: abbrechen.
-    expect(await status(cancelUserSubscription(t.db, 'alice', () => undefined))).toBe(502);
+    expect(await status(cancelUserSubscription(t.db, 'alice', {}, () => undefined))).toBe(502);
   });
 });
 

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { ApiError } from './client';
-import { PRICES, describeBilling, openBillingPage, useBilling, type Plan } from './billing';
+import { PRICES, describeBilling, openBillingPage, useBilling, useCheckoutReturn, type Plan } from './billing';
 
 /** Konto → „Abo“: Plan und Stand, Abschließen und Verwalten (solange es nur den Beta-Zugang gibt, ist Abschließen gesperrt). */
 export function BillingSettings({ userId }: { userId: string }) {
   const info = useBilling(userId);
   const [error, setError] = useState('');
+  const back = useCheckoutReturn();
 
   const go = (kind: 'checkout' | 'portal', plan?: Plan) =>
     void openBillingPage(kind, plan).catch((e) => setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.'));
@@ -13,6 +14,9 @@ export function BillingSettings({ userId }: { userId: string }) {
   return (
     <div style={{ display: 'grid', gap: 6 }} aria-label="Abo">
       <span>Abo: {info ? describeBilling(info) : '…'}</span>
+      {back === 'done' && <span role="status">Danke – dein Abo ist aktiv.</span>}
+      {back === 'waiting' && <span role="status">Danke! Wir warten auf die Bestätigung der Zahlung …</span>}
+      {back === 'late' && <span role="status">Zahlung eingegangen, Freischaltung dauert noch einen Moment. Die Seite aktualisiert sich nicht von selbst: Lade sie in einer Minute neu.</span>}
       {info && !info.active && info.status !== 'none' && (
         <span className="mb-settings-value">Deine Bereiche sind pausiert: Alle können weiter lesen, aber niemand kann Änderungen speichern. Mit einem Abo geht es sofort weiter, es wird nichts gelöscht.</span>
       )}
