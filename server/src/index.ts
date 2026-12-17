@@ -1,4 +1,5 @@
 import { accountOverview, deletionPreview } from './account';
+import { sharePage } from './sharePage';
 import { billingCheckout, billingInfo, billingPortal, billingWebhook, cancelUserSubscription } from './billing/routes';
 import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
 import { createAuth, enabledProviders, originAllowed } from './auth';
@@ -497,7 +498,9 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const cors = corsHeaders(req, env);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (!new URL(req.url).pathname.startsWith('/api/')) return withCors(text('Nicht gefunden', 404), cors);
+    const url = new URL(req.url);
+    if (url.pathname.startsWith('/s/') && (req.method === 'GET' || req.method === 'HEAD')) return sharePage(url);
+    if (!url.pathname.startsWith('/api/')) return withCors(text('Nicht gefunden', 404), cors);
     try {
       return withCors(await handle(req, env, ctx, cors), cors);
     } catch (e) {
