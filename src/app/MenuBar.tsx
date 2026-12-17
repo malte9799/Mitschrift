@@ -33,6 +33,7 @@ import { builtinStorageName, isTauri } from '@/platform';
 import { syncNativeMenu, type NativeEntry, type NativeMenu } from '@/platform/nativeMenu';
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
+import { usePrefs } from './prefs';
 import { isSettingsPath, setSettingsActions, settingsPath, settingsReturn } from './settingsNav';
 import { openAiDialog } from '@/connectors/events';
 import { pasteInto } from '@/ui/clipboard';
@@ -75,8 +76,6 @@ interface MenuDef {
   search?: boolean;
 }
 
-/** Die eigene Menüleiste im Web wieder zeigen: `true` setzen und `--menubar-h` in tokens.css auf 28px. */
-const SHOW_MENU_BAR: boolean = false;
 
 interface MenuBarProps {
   sidebarOpen: boolean;
@@ -202,6 +201,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   /** Hervorgehobener Eintrag je Ebene: [Index im Menü, Index im Untermenü …]. */
   const [path, setPath] = useState<number[]>([]);
   const [about, setAbout] = useState(false);
+  const showMenuBar = usePrefs().menuBar;
   const vault = useVaultState();
   const vaults = useVaultList();
   const managerOpen = useVaultManagerOpen();
@@ -702,8 +702,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   );
 
   // In der App übernimmt die Menüleiste von macOS (s. oben). Im Web ist die eigene Leiste ausgeblendet
-  // (SHOW_MENU_BAR); Kürzel, ⌘K-Befehle und Dialoge laufen weiter. Auf dem Handy bleibt der schmale Kopf.
-  if (isTauri || (!SHOW_MENU_BAR && !mobile)) return dialogs;
+  // (Einstellungen → Allgemein → Menüleiste); Kürzel, ⌘K-Befehle und Dialoge laufen weiter. Auf dem Handy bleibt der schmale Kopf.
+  if (isTauri || (!showMenuBar && !mobile)) return dialogs;
 
   // Handy: statt der scrollenden Leiste ein Knopf mit Menü-Blatt.
   if (mobile)

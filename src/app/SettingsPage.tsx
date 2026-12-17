@@ -60,7 +60,7 @@ const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
 const SECTION_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))) as Record<SectionId, string>;
 /** Ein Satz unter der Bereichsüberschrift. */
 const SECTION_INTRO: Record<SectionId, string> = {
-  general: 'Zoom, Seitenleiste und der Einstieg.',
+  general: 'Zoom, Leisten und der Einstieg.',
   writing: 'Wie Text in Notizen aussieht und sich schreibt.',
   learning: 'Wie oft und wie viel du wiederholst.',
   appearance: 'Design, Farben und der Cursor.',
@@ -319,12 +319,24 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'general',
-      group: 'Seitenleiste',
+      group: 'Leisten',
       title: 'Kompakte Notizliste',
-      hint: 'Nur Titel und Tags, ohne Textvorschau.',
+      hint: 'In der Seitenleiste nur Titel und Tags, ohne Textvorschau.',
       keywords: 'seitenleiste vorschau liste',
       control: toggle(prefs.compactList, (v) => setPref('compactList', v)),
     },
+    ...(isTauri
+      ? []
+      : [
+          {
+            section: 'general' as const,
+            group: 'Leisten',
+            title: 'Menüleiste',
+            hint: 'Die Leiste mit Ablage, Bearbeiten, Ansicht … oben im Fenster. Alle Befehle gibt es auch über ⌘K und die Tastenkürzel.',
+            keywords: 'menüleiste menü leiste oben ablage bearbeiten ansicht',
+            control: toggle(prefs.menuBar, (v) => setPref('menuBar', v)),
+          },
+        ]),
     {
       section: 'general',
       group: 'Einstieg',

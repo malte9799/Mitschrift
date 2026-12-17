@@ -45,6 +45,8 @@
   color-scheme:light;
 }
 /* App (Tauri): Menüs stehen in der Menüleiste von macOS, die eigene Leiste entfällt. */
+/* Eigene Menüleiste im Browser (Einstellungen → Allgemein); auf dem Handy gilt der schmale Kopf aus app.css. */
+@media (min-width:761px){:root[data-menubar]:not(.is-app){--menubar-h:28px}}
 :root.is-app{--menubar-h:0px}
 
 

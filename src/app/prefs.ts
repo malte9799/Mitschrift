@@ -28,6 +28,8 @@ export interface Prefs {
   caretWidth: number;
   /** Eigene Akzentfarbe ('' = die der Farbpalette). */
   accent: string;
+  /** Eigene Menüleiste oben im Browser (in der App gibt es die von macOS bzw. des Systems). */
+  menuBar: boolean;
 }
 
 /** Vorgaben für die Akzentfarbe; jede Farbe geht auch über den Farbwähler. */
@@ -65,7 +67,7 @@ export const FONT_SIZES: Record<FontSize, { label: string; css: string }> = {
   large: { label: 'Groß', css: '19px' },
 };
 
-const DEFAULTS: Prefs = { pageWidth: 'normal', font: 'sans', lineHeight: 'normal', fontSize: 'normal', spellcheck: true, reduceMotion: false, compactList: false, caretOn: 530, caretOff: 530, caretStyle: 'blink', caretColor: '', caretWidth: 2, accent: '' };
+const DEFAULTS: Prefs = { pageWidth: 'normal', font: 'sans', lineHeight: 'normal', fontSize: 'normal', spellcheck: true, reduceMotion: false, compactList: false, caretOn: 530, caretOff: 530, caretStyle: 'blink', caretColor: '', caretWidth: 2, accent: '', menuBar: false };
 
 const within = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && v >= min && v <= max ? v : fallback);
 const KEY = 'mitschrift.prefs';
@@ -86,6 +88,7 @@ function load(): Prefs {
       caretStyle: v.caretStyle && v.caretStyle in CARET_STYLES ? v.caretStyle : DEFAULTS.caretStyle,
       caretColor: /^#[0-9a-f]{6}$/i.test(v.caretColor ?? '') ? v.caretColor! : DEFAULTS.caretColor,
       caretWidth: within(v.caretWidth, 1, 6, DEFAULTS.caretWidth),
+      menuBar: v.menuBar ?? DEFAULTS.menuBar,
       accent: /^#[0-9a-f]{6}$/i.test(v.accent ?? '') ? v.accent! : DEFAULTS.accent,
     };
   } catch {
@@ -123,6 +126,7 @@ function apply(p: Prefs) {
     root.style.setProperty('--on-accent', luminance(p.accent) > 0.55 ? '#141416' : '#FFFFFF');
   } else accentVars.forEach((v) => root.style.removeProperty(v));
   root.toggleAttribute('data-reduce-motion', p.reduceMotion);
+  root.toggleAttribute('data-menubar', p.menuBar);
   root.toggleAttribute('data-compact-list', p.compactList);
   document.querySelectorAll('.ProseMirror').forEach((el) => el.setAttribute('spellcheck', String(p.spellcheck)));
 }
