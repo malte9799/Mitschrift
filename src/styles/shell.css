@@ -73,9 +73,10 @@ body{background:var(--paper-2)}
 
 /* Mac-App: die Fensterknöpfe stehen in derselben Zeile, ohne eigene Titelleiste. */
 :root.is-mac-app .side-top{padding-top:0}
-:root.is-mac-app .side-head{height:var(--top-h);padding-left:72px;margin-bottom:4px;justify-content:flex-end}
-/* Neben den Fensterknöpfen ist für den Namen kein Platz mehr; zur Startseite führt das Haus. */
-:root.is-mac-app .side-brand{display:none}
+:root.is-mac-app .side-head{height:var(--top-h);padding-left:80px;margin-bottom:4px}
+/* Neben den Fensterknöpfen nur das Logo, der Name hat dort keinen Platz. */
+:root.is-mac-app .side-brand{margin:0;padding:4px}
+:root.is-mac-app .side-brand-name{display:none}
 :root.is-mac-app .app:not(.has-sidebar) .topbar{padding-left:84px}
 
 .app.is-focus{height:100vh;height:100dvh}

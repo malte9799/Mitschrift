@@ -82,7 +82,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const [manageTags, setManageTags] = useState(false);
   const { left, hidden: hiddenItems } = useShellView();
   const openEditor = useActiveNote()?.editor;
-  const [scrolled, setScrolled] = useState(false);
 
   function setFilter(next: string | null) {
     setTagFilter(next);
@@ -354,19 +353,15 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         {open && <motion.div className="side-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
       </AnimatePresence>
       <aside
-        className={`side${open ? ' is-open' : ''}${scrolled ? ' is-scrolled' : ''}`}
+        className={`side${open ? ' is-open' : ''}`}
         aria-label="Notizen"
         aria-hidden={!open}
-        onScroll={(e) => {
-          const y = e.currentTarget.scrollTop;
-          setScrolled(y > 4);
-        }}
       >
         <div className="side-top">
           <div className="side-head" data-tauri-drag-region>
             <button type="button" className="side-brand" onClick={() => go('/')} title="Alle Dokumente">
               <span className="side-logo" aria-hidden="true" />
-              Mitschrift
+              <span className="side-brand-name">Mitschrift</span>
             </button>
             <span className="side-head-actions">
               <button type="button" className="icon-btn" onClick={next} aria-label={`Farbschema: ${themeLabel}`} title={`Farbschema: ${themeLabel}`}>
