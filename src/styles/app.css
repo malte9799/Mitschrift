@@ -754,6 +754,9 @@ button.tag-main{cursor:pointer}
 /* Dokument-Zoom (⌘+/⌘−): Anzeige in der Notiz-Kopfleiste, Klick setzt zurück. */
 .zoom-badge{height:26px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink-soft);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
 .zoom-badge:hover{color:var(--ink);border-color:var(--ink-faint)}
+.share-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;margin-right:4px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.share-btn svg{width:14px;height:14px}
+.share-btn:hover{border-color:var(--ink-faint);background:var(--hover)}
 .handbuch-page{zoom:var(--doc-zoom,1)}
 .pv-full::after{display:none}
 

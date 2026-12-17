@@ -33,8 +33,12 @@ export function describeBilling(b: BillingInfo): string {
 export const fetchBilling = () => api<BillingInfo>('GET', '/api/billing');
 
 /** Aufruf, der zum Anbieter weiterleitet (Checkout oder Kundenportal). Wirft `ApiError` (501, solange es keinen Anbieter gibt). */
-export async function openBillingPage(kind: 'checkout' | 'portal'): Promise<void> {
-  const { url } = await api<{ url: string }>('POST', `/api/billing/${kind}`, kind === 'checkout' ? { plan: 'monthly' } : {});
+/** Preise (entschieden): 3 € im Monat, im Jahr 30 € – also zehn Monate zahlen, zwölf nutzen. Beim Zahlungsanbieter gleich anlegen. */
+export const PRICES = { monthly: 3, yearly: 30 } as const;
+export type Plan = keyof typeof PRICES;
+
+export async function openBillingPage(kind: 'checkout' | 'portal', plan: Plan = 'monthly'): Promise<void> {
+  const { url } = await api<{ url: string }>('POST', `/api/billing/${kind}`, kind === 'checkout' ? { plan } : {});
   location.assign(url);
 }
 

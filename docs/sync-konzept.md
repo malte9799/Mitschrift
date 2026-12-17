@@ -49,7 +49,7 @@ Grobe Kosten (gegenprüfen):
 | Ab den ersten zahlenden Nutzern | Workers Paid (enthält großzügige Kontingente) | ~5 $/Monat |
 | Danach | wächst fast nur mit R2-Speicher (Bilder/Dateien) | Cent-Beträge je Nutzer |
 
-Ein Abo von 2–3 €/Monat deckt das bei Weitem; der größte Kostenblock sind die Gebühren des Zahlungsanbieters.
+Das Abo (3 €/Monat, 30 €/Jahr) deckt das bei Weitem; der größte Kostenblock sind die Gebühren des Zahlungsanbieters.
 
 ## 1. Accounts & Login
 
@@ -335,7 +335,7 @@ Kundenportal des Anbieters.
 |---|---|
 | Ohne Konto / ohne Abo | alles lokal wie heute |
 | Mit Konto, ohne Abo | in Bereiche, zu denen man eingeladen wurde, **mitarbeiten** (lesen und bearbeiten, je nach Rolle), Link-Freigaben öffnen. Eigene Notizen syncen nicht. |
-| Mit Abo (~2,50 €/Monat oder ~24 €/Jahr, Preis offen) | eigene Notizen zwischen Geräten syncen, Bereiche anlegen und **teilen**, Link-Freigaben erstellen, z. B. 10 GB Dateien |
+| Mit Abo (**3 €/Monat oder 30 €/Jahr** – zehn Monate zahlen, zwölf nutzen; entschieden) | eigene Notizen zwischen Geräten syncen, Bereiche anlegen und **teilen**, Link-Freigaben erstellen, z. B. 10 GB Dateien |
 | Später: Team | pro Person, gemeinsame Verwaltung |
 
 Speicher und Kosten eines geteilten Bereichs zählen beim Besitzer (der zahlt). Mitarbeiter ohne Abo
@@ -485,4 +485,4 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Freigabe neuer Mitglieder | Nur Besitzer-Geräte (Bearbeiter später), automatisch nach Prüfung des Einladungs-Nachweises |
 | WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
 | Abo-Prüfung (Phase 4, gebaut) | `entitlement(db, userId)`: aktiv bei Status `active`/`trialing` oder `canceled` vor `current_period_end`; Beta-Zugang zählt als aktiv. Erzwungen in `canCreateSpace` (403 `subscription_required`), beim Erstellen von Einladungen und im `SpaceDO` beim Schreiben (`update` und `compact` werden abgelehnt, `{t:'error', code:'paused'}` bzw. 402; beim Verbinden `{t:'notice', kind:'paused'}`). Lesen, Aufholen und Beitreten bleiben frei. Besitzer ohne Abo → Bereich pausiert, nichts wird gelöscht. |
-| Preis | offen |
+| Preis | 3 €/Monat oder 30 €/Jahr (Konstante `PRICES` in `src/account/billing.ts`; beim Zahlungsanbieter gleich anlegen). Empfehlung Anbieter: Polar (Merchant of Record) |

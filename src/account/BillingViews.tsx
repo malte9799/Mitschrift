@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { ApiError } from './client';
-import { describeBilling, openBillingPage, useBilling } from './billing';
+import { PRICES, describeBilling, openBillingPage, useBilling, type Plan } from './billing';
 
 /** Konto → „Abo“: Plan und Stand, Abschließen und Verwalten (solange es nur den Beta-Zugang gibt, ist Abschließen gesperrt). */
 export function BillingSettings({ userId }: { userId: string }) {
   const info = useBilling(userId);
   const [error, setError] = useState('');
 
-  const go = (kind: 'checkout' | 'portal') =>
-    void openBillingPage(kind).catch((e) => setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.'));
+  const go = (kind: 'checkout' | 'portal', plan?: Plan) =>
+    void openBillingPage(kind, plan).catch((e) => setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.'));
 
   return (
     <div style={{ display: 'grid', gap: 6 }} aria-label="Abo">
@@ -18,9 +18,14 @@ export function BillingSettings({ userId }: { userId: string }) {
       )}
       <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
         {info && !info.active && (
-          <button type="button" className="b-btn b-btn-primary" disabled={!info.checkoutAvailable} onClick={() => go('checkout')}>
-            Abo abschließen
-          </button>
+          <>
+            <button type="button" className="b-btn b-btn-primary" disabled={!info.checkoutAvailable} onClick={() => go('checkout', 'yearly')}>
+              Jährlich – {PRICES.yearly} €
+            </button>
+            <button type="button" className="b-btn" disabled={!info.checkoutAvailable} onClick={() => go('checkout', 'monthly')}>
+              Monatlich – {PRICES.monthly} €
+            </button>
+          </>
         )}
         {info?.portalAvailable && (
           <button type="button" className="b-btn" onClick={() => go('portal')}>
@@ -28,6 +33,11 @@ export function BillingSettings({ userId }: { userId: string }) {
           </button>
         )}
       </span>
+      {info && !info.active && (
+        <span className="mb-settings-value">
+          {PRICES.monthly} € im Monat oder {PRICES.yearly} € im Jahr (zwei Monate geschenkt). Damit syncst du eigene Notizen und teilst Bereiche und Links; mitarbeiten geht auch ohne Abo.
+        </span>
+      )}
       {info && !info.active && !info.checkoutAvailable && <span className="mb-settings-value">Das Bezahlen ist noch nicht freigeschaltet. Bis dahin gibt es Zugänge auf Einladung (Beta).</span>}
       {error && <span role="alert">{error}</span>}
     </div>
