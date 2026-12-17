@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { figure, b, codeBlock, h2, h3, note, noteLink, ol, p, tip, ul, warning } from '@/app/handbuch/blocks';
+import { b, codeBlock, figure, h2, h3, note, noteLink, ol, p, tip, tryIt, ul, warning } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'speicher',
@@ -26,7 +26,7 @@ const page: HandbuchPage = {
       ),
       h3('Ordner auf deinem Computer'),
       p('In ', b('Chrome'), ' und ', b('Edge'), ' am Computer kannst du stattdessen einen ', b('Ordner'), ' wählen – etwa in deinem Dokumente-Ordner oder in einem Cloud-Ordner wie iCloud Drive, OneDrive oder Dropbox. Jede Notiz liegt dann als Datei in diesem Ordner:'),
-      codeBlock('plaintext', 'Mein Ordner/\n├─ Zellbiologie.md     ← lesbare Kopie als Markdown\n├─ Anhänge/            ← Bilder und Dateien\n└─ .mitschrift/        ← versteckt: die Notizen selbst, Tags, Glossar, Termine'),
+      codeBlock('plaintext', 'Mein Ordner/\n├─ Weimarer Republik.md ← lesbare Kopie als Markdown\n├─ Anhänge/            ← Bilder und Dateien\n└─ .mitschrift/        ← versteckt: die Notizen selbst, Tags, Glossar, Termine'),
       ul(
         [b('Die .md-Datei'), ' ist eine lesbare Kopie, die du in anderen Programmen öffnen und durchsuchen kannst. Mitschrift liest sie nie zurück – Änderungen daran gehen also nicht in die Notiz über.'],
         [b('Der versteckte Ordner .mitschrift'), ' enthält die eigentlichen Notizen (verlustfrei mit allen Blöcken) und alles andere, was nur Mitschrift braucht. Im Finder siehst du ihn mit ⇧⌘. (Punkt).'],
@@ -48,6 +48,8 @@ const page: HandbuchPage = {
       p('Mit ', b('Browser-Speicher'), ' im selben Menü trennst du den Ordner wieder. Die Dateien bleiben dort liegen, und Mitschrift fragt, ob die Notizen zurück in den Browser übernommen werden sollen.'),
       note('Der Browser merkt sich den Ordner. Nach einem Neustart kann es aber sein, dass er dich einmal fragt, ob Mitschrift weiter darauf zugreifen darf – dann einfach ', b('Zugriff erlauben'), '.'),
       tip('Ein Ordner in iCloud Drive, OneDrive oder Dropbox ist eine einfache Möglichkeit, Notizen automatisch zu sichern und auf mehreren Computern zu nutzen.'),
+
+      tryIt('go:/einstellungen/vault', 'Deinen Speicherort ansehen', 'In den Einstellungen unter Vault.'),
 
       h2('Dateien verwalten'),
       p('Unter ', b('Einstellungen → Dateien'), ' (oder ', b('Ablage → Dateien verwalten …'), ') siehst du alles, was du in Notizen hochgeladen hast: Bilder, PDFs, Anhänge.'),

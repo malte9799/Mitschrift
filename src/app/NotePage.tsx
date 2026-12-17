@@ -443,7 +443,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
             transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
             // Ein Block ist eingefügt: Blatt zu, damit man ihn sieht und gleich weiterschreiben kann.
             onClickCapture={(e) => {
-              if (mobile && (e.target as HTMLElement).closest('.c-blocks-aside-grid button')) setTimeout(() => setPanelOpen(false), 150);
+              if (mobile && (e.target as HTMLElement).closest('[data-block-insert]')) setTimeout(() => setPanelOpen(false), 150);
             }}
           >
             {mobile && (

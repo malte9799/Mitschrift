@@ -16,16 +16,16 @@ const page: HandbuchPage = {
 
       h2('Aufzählung und nummerierte Liste'),
       p('Für Stichpunkte und Reihenfolgen. Einfügen über ', b('/liste'), ', mit ', code('-'), ' bzw. ', code('1.'), ' am Zeilenanfang oder mit ', kbd('⇧⌘8'), ' / ', kbd('⇧⌘7'), '.'),
-      ul('Zellkern – enthält die Erbinformation', ['Mitochondrien – „Kraftwerke“ der Zelle']),
-      ol('Probe vorbereiten', 'Unter dem Mikroskop scharf stellen', 'Beobachtung skizzieren'),
+      ul('Klerus – der erste Stand', ['Adel – der zweite Stand'], 'Dritter Stand – alle Übrigen'),
+      ol('Quelle lesen', 'Verfasser und Entstehungszeit bestimmen', 'Aussage einordnen'),
       p('Unterpunkte entstehen mit ', kbd('⇥'), '; ', kbd('⇧⇥'), ' holt sie zurück. Mehrere Punkte auf einmal rückst du ein, indem du sie markierst und dann ', kbd('⇥'), ' drückst.'),
 
       h2('Aufgabenliste'),
       p('Eine Checkliste zum Abhaken – über ', b('/aufgaben'), ', ', code('[ ]'), ' + Leerzeichen oder ', kbd('⇧⌘9'), '. Ein Klick auf das Kästchen hakt die Aufgabe ab.'),
-      tasks([true, 'Arbeitsblatt Zellaufbau ausfüllen'], [false, 'Referat-Folien fertig machen'], [false, 'Vokabeln Unit 4 wiederholen']),
+      tasks([true, 'Arbeitsblatt Industrialisierung ausfüllen'], [false, 'Referat-Folien fertig machen'], [false, 'Vokabeln Unit 4 wiederholen']),
       h3('Aufgaben mit Fälligkeitsdatum'),
       p('Jede Aufgabe kann ein Datum (und optional eine Uhrzeit) bekommen. Klicke dazu auf das kleine Feld ', b('Fällig …'), ' hinter der Aufgabe und wähle Tag und – wenn du magst – Uhrzeit. Sobald ein Datum gesetzt ist, legt Mitschrift automatisch einen passenden Termin im ', noteLink('kalender', 'Kalender'), ' an. Hakst du die Aufgabe ab, wird auch der Termin als erledigt markiert; löschst du das Datum, verschwindet der Termin wieder.'),
-      tip('Eine Aufgabenzeile mit Datum eignet sich auch ohne Häkchen gut als Merker – „Klausur Bio, Freitag“ steht dann gleichzeitig in der Notiz und im Kalender.'),
+      tip('Eine Aufgabenzeile mit Datum eignet sich auch ohne Häkchen gut als Merker – „Klausur Geschichte, Freitag“ steht dann gleichzeitig in der Notiz und im Kalender.'),
 
       h2('Toggle-Liste (Aufklappen)'),
       p('Eine Zeile mit Titel, unter der sich weiterer Inhalt versteckt. Ein Klick auf den Pfeil klappt sie auf und zu. Ideal für Fragen mit Lösung, lange Herleitungen oder Zusatzinfos, die nicht immer sichtbar sein müssen. Einfügen über ', b('/toggle'), ' oder ', b('/aufklappen'), '.'),

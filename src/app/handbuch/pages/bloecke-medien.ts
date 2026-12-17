@@ -115,7 +115,7 @@ const page: HandbuchPage = {
         [b('Video'), 'Videos von YouTube und Vimeo werden direkt in der Notiz abspielbar.'],
         [b('Audio'), 'Spotify-Titel, -Alben und -Playlists als eingebetteter Player.'],
       ),
-      { type: 'smartLink', attrs: { href: 'https://de.wikipedia.org/wiki/Fotosynthese', view: 'row', title: 'Fotosynthese – Wikipedia' } },
+      { type: 'smartLink', attrs: { href: 'https://de.wikipedia.org/wiki/Französische_Revolution', view: 'row', title: 'Französische Revolution – Wikipedia' } },
       p('Die Darstellung wechselst du jederzeit über ', b('Darstellung'), ' in der Optionsleiste; dort kannst du auch den angezeigten Titel ändern. ', b('Öffnen'), ' öffnet die Seite in einem neuen Tab.'),
     ],
   }),

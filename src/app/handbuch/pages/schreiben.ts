@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, caption, code, h2, h3, i, kbd, lead, math, note, noteLink, ol, p, quote, t, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, caption, code, h2, h3, i, kbd, lead, mark, math, note, noteLink, ol, p, quote, t, table, tip, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'schreiben',
@@ -39,8 +39,8 @@ const page: HandbuchPage = {
         [b('Ebene'), ' macht aus einer H2 eine H1 oder umgekehrt.'],
       ),
       p('So sehen die beiden besonderen Absatzarten aus:'),
-      lead('Die Zelle ist die kleinste Einheit des Lebens.'),
-      caption('Abb. 1: Pflanzenzelle unter dem Lichtmikroskop, 400-fach vergrößert.'),
+      lead('1789 endete in Frankreich die absolute Monarchie.'),
+      caption('Abb. 1: Sturm auf die Bastille, 14. Juli 1789 – Gemälde von Jean-Pierre Houël.'),
       p('Den Stil wechselst du über das Menü ', b('Format → Textstil'), ', im Reiter ', b('Format'), ' der Block-Leiste oder per Abkürzung beim Tippen (siehe unten).'),
 
       h2('Text hervorheben'),
@@ -60,9 +60,11 @@ const page: HandbuchPage = {
       p('Außerdem sitzen in der Formatleiste die Knöpfe für ', b('Link'), ', ', b('Kommentieren'), ' (', noteLink('randnotizen', 'Randnotizen & Kommentare'), ') und ', b('Als Begriff ins Glossar'), ' (', noteLink('glossar', 'Glossar'), ').'),
 
       h3('Farbe und Ausrichtung'),
-      p('Im Reiter ', b('Format'), ' der Block-Leiste (rechts, über ', b('Blöcke & Format'), ' in der Kopfleiste) kannst du markierten Text einfärben: Grau, Rot, Orange, Grün, Blau, Lila – oder über das Farbfeld eine ganz eigene Farbe. ', b('Standard'), ' entfernt die Farbe wieder.'),
+      p('Im Reiter ', b('Format'), ' der Block-Leiste (rechts, über ', b('Blöcke & Format'), ' in der Kopfleiste) kannst du markierten Text einfärben – mit denselben Farben wie in der Text-Leiste oder über das bunte Farbfeld mit einer ganz eigenen – und darunter mit dem ', b('Marker'), ' hervorheben. Das erste Feld entfernt jeweils Farbe bzw. Marker wieder, ', b('Formatierung entfernen'), ' räumt alles auf einmal ab.'),
       p('Absätze und Überschriften lassen sich linksbündig, zentriert (', kbd('⇧⌘E'), '), rechtsbündig (', kbd('⇧⌘R'), ') oder im Blocksatz (', kbd('⇧⌘J'), ') ausrichten – im Format-Reiter oder über ', b('Format → Ausrichtung'), '.'),
       p(b('Format → Formatierung entfernen'), ' setzt markierten Text auf schlichten Fließtext zurück.'),
+
+      p('Probier es gleich hier – dieser Text ist echt: ', mark('Markiere ein paar Wörter in diesem Satz'), ' und mach sie fett, kursiv oder bunt. Beim Verlassen der Seite ist alles wieder wie vorher.'),
 
       h2('Listen'),
       p('Mitschrift kennt drei Arten von Listen:'),
@@ -103,6 +105,9 @@ const page: HandbuchPage = {
         [code('`code`'), code('code')],
         [code('~~weg~~'), t('weg', ['strike'])],
       ),
+
+      tip('Probier’s: Tippe in die leere Zeile unten zum Beispiel ', code('## '), ', ', code('- '), ' oder ', code('[ ] '), ' – und sieh zu, wie daraus eine Überschrift, eine Liste oder eine Aufgabe wird.'),
+      p(),
 
       h3('Markdown einfügen und kopieren'),
       p('Kopierst du Markdown-Text aus einem Chat, einem Editor oder einer ', code('.md'), '-Datei und fügst ihn mit ', kbd('⌘V'), ' ein, baut Mitschrift daraus echte Blöcke: Überschriften, Listen, Checklisten, Tabellen, Codeblöcke, Formeln (', code('$…$'), ', ', code('$$…$$'), '), Fußnoten (', code('[^1]'), ') und sogar Hinweis-Kästen im GitHub-Stil (', code('> [!NOTE]'), ', ', code('> [!TIP]'), ' …).'),

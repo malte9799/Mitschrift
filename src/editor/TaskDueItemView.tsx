@@ -28,6 +28,8 @@ export function TaskDueItemView({ node, editor, getPos, updateAttributes }: Node
 
   async function applyDue(nextDate: string | null, nextTime: string) {
     const noteId = editor.storage.noteLink.currentId;
+    // Ohne Notiz (Handbuch-Beispiele) nur anzeigen – kein echter Kalendertermin.
+    if (!noteId) return void updateAttributes({ dueDate: nextDate, dueTime: nextTime });
     const nextEventId = await syncDueDate({
       eventId,
       title: node.textContent,

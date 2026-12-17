@@ -135,11 +135,11 @@ const page: HandbuchPage = {
       {
         type: 'mermaid',
         attrs: {
-          code: 'flowchart LR\n  A[Licht] --> B(Chlorophyll)\n  B --> C{Fotosynthese}\n  C -->|Produkt| D[Glucose]\n  C -->|Nebenprodukt| E[Sauerstoff]',
+          code: 'flowchart LR\n  A[Finanzkrise] --> B(Generalstände)\n  B --> C{Ballhausschwur}\n  C -->|Juli 1789| D[Sturm auf die Bastille]\n  C -->|August 1789| E[Menschenrechte]',
         },
       },
       p('Der Code für dieses Diagramm sieht so aus:'),
-      codeBlock('plaintext', 'flowchart LR\n  A[Licht] --> B(Chlorophyll)\n  B --> C{Fotosynthese}\n  C -->|Produkt| D[Glucose]\n  C -->|Nebenprodukt| E[Sauerstoff]'),
+      codeBlock('plaintext', 'flowchart LR\n  A[Finanzkrise] --> B(Generalstände)\n  B --> C{Ballhausschwur}\n  C -->|Juli 1789| D[Sturm auf die Bastille]\n  C -->|August 1789| E[Menschenrechte]'),
       ul(
         [code('flowchart LR'), ' – Flussdiagramm von links nach rechts (', code('TD'), ' für oben nach unten).'],
         [code('A[Text]'), ' – eckiger Kasten, ', code('B(Text)'), ' – abgerundet, ', code('C{Text}'), ' – Raute für Entscheidungen.'],

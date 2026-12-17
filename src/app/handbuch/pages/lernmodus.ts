@@ -8,6 +8,7 @@ const page: HandbuchPage = {
   order: 40,
   section: 'learn',
   art: 'learn',
+  demo: 'learn',
   blurb: 'Aus Notizen wird Übung – mit Wiederholungsplan.',
   doc: () => ({
     type: 'doc',
@@ -36,9 +37,62 @@ const page: HandbuchPage = {
       p('Alle anderen Blöcke – Diagramme, Plotter, Tabellen, Bilder – bleiben bedienbar: Du kannst im Plotter weiter an Reglern ziehen, Galerien durchblättern und Bilder in der Großansicht öffnen.'),
 
       h2('Probier es hier aus'),
-      p('Schalte oben auf „Lernen“, fülle die Lücken aus und drücke ', kbd('↵'), ':'),
-      p('Das Herz pumpt sauerstoffreiches Blut über die ', cloze('Aorta'), ' in den Körper. Sauerstoffarmes Blut gelangt über die ', cloze('Hohlvene'), ' zurück in den ', cloze('rechten'), ' Vorhof.'),
-      toggle('Welche Herzkammer hat die dickere Wand – und warum?', p('Die linke. Sie muss das Blut durch den ganzen Körperkreislauf pumpen und dabei einen viel höheren Druck aufbauen als die rechte Kammer, die nur den Lungenkreislauf versorgt.')),
+      p('Tippe oben auf ', b('Lernmodus ausprobieren'), ' – dann werden die Blöcke hier zu Übungen. Fang mit den Lücken an und drück ', kbd('↵'), ':'),
+      p('Am 9. November 1989 fiel die ', cloze('Berliner Mauer'), '. Knapp ein Jahr später, am ', cloze('3. Oktober'), ' 1990, trat die DDR der ', cloze('Bundesrepublik'), ' bei.'),
+      toggle('Warum fiel die Mauer ausgerechnet am 9. November 1989?', p('Durch ein Missverständnis: Günter Schabowski verkündete auf einer Pressekonferenz eine neue Reiseregelung und sagte auf Nachfrage, sie gelte „sofort, unverzüglich“. Noch am Abend drängten Tausende an die Grenzübergänge, bis die Wachen öffneten.')),
+
+      p('Karteikarten: umdrehen, dann „Gewusst“ oder „Nochmal“.'),
+      {
+        type: 'flashcards',
+        attrs: {
+          cards: [
+            { front: 'Montagsdemonstrationen', back: 'Friedliche Proteste in Leipzig ab September 1989 – „Wir sind das Volk!“' },
+            { front: 'Schabowski', back: 'SED-Politiker, der am 9. November 1989 versehentlich die sofortige Grenzöffnung verkündete.' },
+            { front: 'Zwei-plus-Vier-Vertrag', back: 'Vertrag von 1990 zwischen beiden deutschen Staaten und den vier Siegermächten – der Weg zur Einheit.' },
+            { front: 'Tag der Deutschen Einheit', back: '3. Oktober 1990: Die DDR tritt der Bundesrepublik bei.' },
+          ],
+        },
+      },
+      p('Quiz: eine Antwort wählen, die Erklärung lesen, weiter.'),
+      {
+        type: 'quiz',
+        attrs: {
+          questions: [
+            {
+              question: 'In welcher Stadt begannen 1989 die Montagsdemonstrationen?',
+              options: ['Berlin', 'Leipzig', 'Dresden'],
+              correct: 1,
+              why: 'In Leipzig, nach den Friedensgebeten in der Nikolaikirche. Am 9. Oktober 1989 zogen dort rund 70 000 Menschen friedlich durch die Stadt.',
+            },
+            {
+              question: 'Wer war Bundeskanzler, als Deutschland 1990 wiedervereinigt wurde?',
+              options: ['Willy Brandt', 'Helmut Schmidt', 'Helmut Kohl', 'Gerhard Schröder'],
+              correct: 2,
+              why: 'Helmut Kohl (CDU) – er legte im November 1989 einen Zehn-Punkte-Plan zur Einheit vor.',
+            },
+          ],
+        },
+      },
+      p('Zuordnen: Antwort anklicken, dann die passende Zeile.'),
+      {
+        type: 'matching',
+        attrs: {
+          pairs: [
+            { left: '1949', right: 'Gründung von BRD und DDR' },
+            { left: '1961', right: 'Bau der Berliner Mauer' },
+            { left: '1989', right: 'Fall der Mauer' },
+            { left: '1990', right: 'Deutsche Einheit' },
+          ],
+        },
+      },
+      p('Reihenfolge: mit den Pfeilen sortieren, dann prüfen.'),
+      {
+        type: 'ordering',
+        attrs: {
+          question: 'Bring die Ereignisse des Herbstes 1989 in die richtige Reihenfolge.',
+          items: ['Massenflucht über Ungarn', 'Große Montagsdemonstration in Leipzig', 'Rücktritt Erich Honeckers', 'Öffnung der Grenzübergänge in Berlin'],
+        },
+      },
 
       h2('So lernst du mit Mitschrift'),
       p('Ein Vorschlag, wie du aus einer Mitschrift eine Lernnotiz machst:'),

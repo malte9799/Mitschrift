@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, code, codeBlock, h2, h3, kbd, note, noteLink, ol, p, tip, ul } from '@/app/handbuch/blocks';
+import { b, code, codeBlock, h2, h3, kbd, note, noteLink, ol, p, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'glossar',
@@ -12,7 +12,7 @@ const page: HandbuchPage = {
   doc: () => ({
     type: 'doc',
     content: [
-      p('In vielen Fächern wimmelt es von Fachbegriffen und Abkürzungen: DNS, ATP, BIP, DNA … Das Glossar ist deine persönliche Liste dieser Begriffe – mit Langform und Erklärung. Das Besondere: Du pflegst jeden Begriff nur einmal, und Mitschrift erkennt ihn danach in ', b('allen'), ' deinen Notizen automatisch.'),
+      p('In vielen Fächern wimmelt es von Fachbegriffen und Abkürzungen: DNS, BIP, NATO, DDR … Das Glossar ist deine persönliche Liste dieser Begriffe – mit Langform und Erklärung. Das Besondere: Du pflegst jeden Begriff nur einmal, und Mitschrift erkennt ihn danach in ', b('allen'), ' deinen Notizen automatisch.'),
 
       h2('Was das Glossar für dich tut'),
       ul(
@@ -25,6 +25,8 @@ const page: HandbuchPage = {
 
       h2('Das Glossar öffnen'),
       p('Seitenleiste → ', b('Glossar'), ', ', kbd('⌃⌘B'), ' oder über ', kbd('⌘K'), '. Oben siehst du, wie viele Begriffe du gesammelt hast, darunter die Liste – alphabetisch, mit einer A–Z-Leiste zum Springen. Das Suchfeld durchsucht Begriffe, Langformen und Erklärungen; mit den Tags filterst du zum Beispiel nach Fach.'),
+
+      tryIt('go:/glossar', 'Dein Glossar öffnen'),
 
       h2('Begriffe hinzufügen'),
       h3('Direkt aus einer Notiz – der schnellste Weg'),

@@ -11,8 +11,8 @@ body{background:var(--paper-2)}
 .mb{border:0;box-shadow:none}
 
 /* Reiter der Block-Leiste: schlichter Text mit Trennlinie darunter */
-.note-panel:not(.is-sheet) .c-editor-sidebar-tabs{gap:6px;padding:0 0 6px;border-radius:0;background:none;border-bottom:1px solid var(--line)}
-.note-panel:not(.is-sheet) .c-editor-sidebar-tabs button{flex:none;padding-left:8px;padding-right:8px}
+.note-panel:not(.is-sheet) .c-editor-sidebar-tabs{gap:2px;padding:0 0 6px;border-radius:0;background:none;border-bottom:1px solid var(--line)}
+.note-panel:not(.is-sheet) .c-editor-sidebar-tabs button{flex:none;padding-left:4px;padding-right:4px;font-size:12.5px}
 .note-panel:not(.is-sheet) .c-tab-pill{display:none}
 .note-panel:not(.is-sheet) .c-editor-sidebar-tabs button.active{font-weight:600}
 

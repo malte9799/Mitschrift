@@ -8,6 +8,7 @@ import { formatShortcut } from '@/ui/shortcut';
 import { HIGHLIGHTS, MORE_HIGHLIGHTS } from '@/editor/highlight';
 import type { FigureName } from './art';
 import type { SectionId } from './sections';
+import type { TryAction } from './tryIt';
 
 export type Inline = string | object;
 /** Ein Listenpunkt bzw. eine Tabellenzelle: ein String, ein Knoten oder mehrere davon. */
@@ -88,6 +89,19 @@ export const columns = (...cols: object[][]) => ({ type: 'columns', content: col
 export const cards = (section: SectionId) => ({ type: 'hbCards', attrs: { section } });
 /** Erklärbild (siehe `art.tsx`). */
 export const figure = (name: FigureName, caption = '') => ({ type: 'hbFigure', attrs: { name, caption } });
+/** „Ausprobieren“-Knopf, der die beschriebene Funktion echt öffnet (siehe tryIt.ts). */
+export const tryIt = (action: TryAction, label: string, hint = '') => ({ type: 'hbTry', attrs: { action, label, hint } });
+/** Datum „YYYY-MM-DD“ in `days` Tagen – Beispiele sollen nicht veralten. */
+export const daysFromNow = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** Aufgabe mit Fälligkeitsdatum („YYYY-MM-DD“) – im Handbuch ohne echten Kalendertermin. */
+export const dueTasks = (...items: [boolean, string, string | null][]) => ({
+  type: 'taskList',
+  content: items.map(([checked, text, dueDate]) => ({ type: 'taskItem', attrs: { checked, dueDate }, content: [{ type: 'paragraph', content: [t(text)] }] })),
+});
 
 // ---------- Verweise zwischen Handbuch-Seiten ----------
 

@@ -1,6 +1,9 @@
-/** Nur im Handbuch: Themenkarten eines Abschnitts und Erklärbilder. Beide sind feste Blöcke ohne eigenen Text. */
+/** Nur im Handbuch: Themenkarten eines Abschnitts, Erklärbilder und „Ausprobieren“-Knöpfe. Alle sind feste Blöcke ohne eigenen Text. */
 import { Node } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
+import { useNavigate } from 'react-router-dom';
+import { Icon, type IconName } from '@/ui/Icon';
+import { runTry, type TryAction } from './tryIt';
 import { Cover, Figure, type FigureName } from './art';
 import { handbuchHref } from './blocks';
 import { handbuchPages } from './registry';
@@ -58,4 +61,37 @@ export const HandbuchFigure = Node.create({
   parseHTML: () => [{ tag: 'div[data-hb-figure]' }],
   renderHTML: () => ['div', { 'data-hb-figure': '' }],
   addNodeView: () => ReactNodeViewRenderer(FigureView, { stopEvent: () => true }),
+});
+
+const TRY_ICONS: Partial<Record<TryAction, IconName>> = { learn: 'play', present: 'present', palette: 'search', capture: 'plus', focus: 'eye', print: 'printer' };
+
+function TryView({ node }: NodeViewProps) {
+  const navigate = useNavigate();
+  const action = node.attrs.action as TryAction;
+  const hint = node.attrs.hint as string;
+  return (
+    <NodeViewWrapper className="hb-try" contentEditable={false}>
+      <button type="button" onClick={() => runTry(action, navigate)}>
+        <span className="hb-try-icon">
+          <Icon name={TRY_ICONS[action] ?? 'arrowRight'} />
+        </span>
+        <span className="hb-try-text">
+          <span className="hb-try-label">{node.attrs.label as string}</span>
+          {hint && <span className="hb-try-hint">{hint}</span>}
+        </span>
+      </button>
+    </NodeViewWrapper>
+  );
+}
+
+/** „Ausprobieren“: öffnet die beschriebene Funktion echt (Palette, Einstellungen, Lernmodus …). */
+export const HandbuchTry = Node.create({
+  name: 'hbTry',
+  group: 'block',
+  atom: true,
+  selectable: false,
+  addAttributes: () => ({ action: { default: 'palette' }, label: { default: '' }, hint: { default: '' } }),
+  parseHTML: () => [{ tag: 'div[data-hb-try]' }],
+  renderHTML: () => ['div', { 'data-hb-try': '' }],
+  addNodeView: () => ReactNodeViewRenderer(TryView, { stopEvent: () => true }),
 });

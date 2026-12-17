@@ -4,6 +4,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Note, Tag } from '@/storage';
 import type { PMNode } from '@/export/model';
+import type { AnyExtension } from '@tiptap/core';
 import { textOf } from '@/export/model';
 import { noteExtensions } from '@/editor/extensions';
 import { NoteLink } from '@/editor/NoteLink';
@@ -77,10 +78,14 @@ interface PresentationProps {
   doc: PMNode;
   startAt: number;
   onClose: () => void;
+  /** Zusätzliche Block-Typen der Quelle (z. B. Erklärbilder im Handbuch). */
+  extensions?: AnyExtension[];
 }
 
+const NO_EXTENSIONS: AnyExtension[] = [];
+
 /** Präsentationsmodus: Notiz als Folien im Vollbild, mit Tastatursteuerung, Übersicht und Laserpointer. */
-export function Presentation({ note, doc, startAt, onClose }: PresentationProps) {
+export function Presentation({ note, doc, startAt, onClose, extensions = NO_EXTENSIONS }: PresentationProps) {
   const slides = useMemo(() => buildSlides(doc), [doc]);
   const tags = useTags();
   const [index, setIndex] = useState(() => Math.min(startAt, slides.length - 1));
@@ -264,7 +269,7 @@ export function Presentation({ note, doc, startAt, onClose }: PresentationProps)
             {slide.content.length === 0 ? (
               <TitleSlide note={note} tags={noteTags} count={slides.length - 1} />
             ) : (
-              <SlideBody content={slide.content} step={stepwise ? step : Infinity} />
+              <SlideBody content={slide.content} step={stepwise ? step : Infinity} extensions={extensions} />
             )}
           </motion.div>
         </AnimatePresence>
@@ -373,11 +378,11 @@ function TitleSlide({ note, tags, count }: { note: Note; tags: Tag[]; count: num
  * Inhalt einer Folie als schreibgeschützter Editor – so funktionieren Karteikarten, Quiz,
  * Plotter & Co. auch in der Präsentation. Zu lange Folien werden verkleinert.
  */
-function SlideBody({ content, step }: { content: PMNode[]; step: number }) {
+function SlideBody({ content, step, extensions }: { content: PMNode[]; step: number; extensions: AnyExtension[] }) {
   const editor = useEditor({
     editable: false,
     immediatelyRender: true,
-    extensions: [...noteExtensions, NoteLink],
+    extensions: [...noteExtensions, NoteLink, ...extensions],
     content: { type: 'doc', content },
   });
   const innerRef = useRef<HTMLDivElement>(null);

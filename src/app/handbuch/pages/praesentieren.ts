@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, h2, h3, kbd, note, noteLink, ol, p, table, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'praesentieren',
@@ -8,6 +8,7 @@ const page: HandbuchPage = {
   order: 44,
   section: 'learn',
   art: 'present',
+  demo: 'present',
   blurb: 'Deine Notiz als Folien im Vollbild.',
   doc: () => ({
     type: 'doc',
@@ -19,6 +20,7 @@ const page: HandbuchPage = {
         ['Oben rechts in der Notiz auf das ', b('Präsentieren'), '-Symbol klicken – oder ', kbd('⌥⌘P'), '.'],
         [b('Ab aktueller Stelle präsentieren'), ' (', kbd('⇧⌥⌘P'), ', im Menü Darstellung) beginnt mit der Folie, auf der dein Cursor gerade steht – praktisch, um nach einer Pause weiterzumachen.'],
       ),
+      tryIt('present', 'Diese Seite präsentieren', 'Jede Überschrift 2 hier wird zur Folie. Mit Esc kommst du zurück.'),
 
       h2('Wie aus einer Notiz Folien werden'),
       p('Mitschrift teilt die Notiz automatisch auf:'),

@@ -8,12 +8,13 @@ const page: HandbuchPage = {
   order: 32,
   section: 'blocks',
   art: 'cards',
+  demo: 'learn',
   blurb: 'Lückentext, Karteikarten und Quiz.',
   doc: () => ({
     type: 'doc',
     content: [
       p('Lückentext, Karteikarten und Quiz verwandeln deine Notizen in Übungen. Im Modus ', b('Bearbeiten'), ' legst du sie an, im Modus ', b('Lernen'), ' benutzt du sie. Wie der Lernmodus insgesamt funktioniert, erklärt das Kapitel ', noteLink('lernmodus', 'Lernmodus'), '.'),
-      note('Die Beispiele unten sind echt: Schalte oben auf „Lernen“, um sie auszuprobieren.'),
+      note('Die Beispiele unten sind echt: Tippe oben auf ', b('Lernmodus ausprobieren'), ', um sie auszuprobieren.'),
 
       h2('Lückentext'),
       p('Ein Lückentext ist kein eigener Block, sondern eine Markierung im normalen Text: Du schreibst ganz normal und machst einzelne Wörter zu Lücken.'),
@@ -24,7 +25,7 @@ const page: HandbuchPage = {
         'Das Wort erscheint jetzt hervorgehoben. Fertig!',
       ),
       p('Im Lernmodus wird jede Lücke zum Eingabefeld. Tippe deine Antwort und drücke ', kbd('↵'), ': Mitschrift zeigt sofort, ob sie stimmt. Groß- und Kleinschreibung sowie überzählige Leerzeichen spielen dabei keine Rolle. Kommst du nicht drauf, deckt ', b('Lösung zeigen'), ' die richtige Antwort auf.'),
-      p('Probier es aus: Die Mitochondrien sind das ', cloze('Kraftwerk'), ' der Zelle. Die Fotosynthese findet in den ', cloze('Chloroplasten'), ' statt, genauer gesagt in der ', cloze('Thylakoidmembran'), '.'),
+      p('Probier es aus: Die Französische Revolution begann ', cloze('1789'), ' mit dem Sturm auf die ', cloze('Bastille'), '. Ihr Leitspruch lautete „Freiheit, Gleichheit, ', cloze('Brüderlichkeit'), '“.'),
       tip('Mach nur die Begriffe zur Lücke, auf die es wirklich ankommt. Ein Satz mit einer gut gewählten Lücke trainiert mehr als ein Satz, in dem jedes zweite Wort fehlt.'),
 
       h2('Karteikarten'),
@@ -45,10 +46,10 @@ const page: HandbuchPage = {
         type: 'flashcards',
         attrs: {
           cards: [
-            { front: 'Fotosynthese', back: 'Umwandlung von Lichtenergie in chemische Energie: Aus CO₂ und Wasser entstehen Glucose und Sauerstoff.' },
-            { front: 'Osmose', back: 'Diffusion von Wasser durch eine halbdurchlässige (semipermeable) Membran.' },
-            { front: 'Enzym', back: 'Protein, das als Biokatalysator eine bestimmte Reaktion beschleunigt.' },
-            { front: 'Mitose', back: 'Kernteilung, bei der zwei erbgleiche Tochterzellen entstehen.' },
+            { front: 'Absolutismus', back: 'Herrschaftsform, in der der König allein und ohne Mitsprache der Stände regiert – „Der Staat bin ich“.' },
+            { front: 'Ständegesellschaft', back: 'Ordnung mit Klerus, Adel und Drittem Stand; Rechte und Pflichten hingen von der Geburt ab.' },
+            { front: 'Ballhausschwur', back: 'Juni 1789: Der Dritte Stand schwört, nicht auseinanderzugehen, bevor Frankreich eine Verfassung hat.' },
+            { front: 'Code civil', back: 'Gesetzbuch Napoleons von 1804 – Gleichheit vor dem Gesetz, Schutz des Eigentums.' },
           ],
         },
       },
@@ -69,16 +70,16 @@ const page: HandbuchPage = {
         attrs: {
           questions: [
             {
-              question: 'Welches Organell enthält den größten Teil der DNA einer Eukaryotenzelle?',
-              options: ['Ribosom', 'Zellkern', 'Golgi-Apparat', 'Lysosom'],
+              question: 'Welcher Stand stellte 1789 den größten Teil der Bevölkerung Frankreichs?',
+              options: ['Klerus', 'Dritter Stand', 'Adel', 'Königshaus'],
               correct: 1,
-              why: 'Die DNA liegt im Zellkern. Ein kleiner Teil steckt außerdem in Mitochondrien und Chloroplasten.',
+              why: 'Rund 98 % der Menschen gehörten zum Dritten Stand – Bauern, Handwerker und Bürger. Sie trugen fast die ganze Steuerlast.',
             },
             {
-              question: 'Was entsteht bei der Fotosynthese neben Glucose?',
-              options: ['Kohlenstoffdioxid', 'Stickstoff', 'Sauerstoff'],
+              question: 'Wo krönte sich Napoleon 1804 zum Kaiser?',
+              options: ['Versailles', 'Rom', 'Notre-Dame in Paris'],
               correct: 2,
-              why: 'Bei der Fotosynthese wird Wasser gespalten – dabei wird Sauerstoff frei.',
+              why: 'In Notre-Dame – und er setzte sich die Krone selbst auf, statt sie vom Papst zu empfangen.',
             },
           ],
         },

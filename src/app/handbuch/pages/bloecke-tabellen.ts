@@ -19,7 +19,7 @@ const page: HandbuchPage = {
       table(
         ['Fach', 'Klausur', 'Note'],
         ['Mathe', '12. Oktober', '2'],
-        ['Biologie', '3. November', '1–2'],
+        ['Geschichte', '3. November', '1–2'],
         ['Englisch', '20. November', '–'],
       ),
       h3('Zeilen, Spalten und Zellen'),
@@ -54,7 +54,7 @@ const page: HandbuchPage = {
                     type: 'select',
                     options: [
                       { id: 'o-mathe', label: 'Mathe', color: 'blue' },
-                      { id: 'o-bio', label: 'Biologie', color: 'green' },
+                      { id: 'o-ges', label: 'Geschichte', color: 'green' },
                       { id: 'o-eng', label: 'Englisch', color: 'purple' },
                     ],
                   },
@@ -72,7 +72,7 @@ const page: HandbuchPage = {
                   { id: 'f-punkte', name: 'Punkte', type: 'number' },
                 ],
                 rows: [
-                  { id: 'r1', cells: { 'f-titel': 'Referat Zellaufbau', 'f-fach': 'o-bio', 'f-status': 'o-arbeit', 'f-datum': '2026-11-20', 'f-punkte': 12 } },
+                  { id: 'r1', cells: { 'f-titel': 'Referat Kalter Krieg', 'f-fach': 'o-ges', 'f-status': 'o-arbeit', 'f-datum': '2026-11-20', 'f-punkte': 12 } },
                   { id: 'r2', cells: { 'f-titel': 'Aufgaben S. 84, Nr. 3–7', 'f-fach': 'o-mathe', 'f-status': 'o-erledigt', 'f-datum': '2026-11-14', 'f-punkte': 9 } },
                   { id: 'r3', cells: { 'f-titel': 'Vokabeln Unit 4', 'f-fach': 'o-eng', 'f-status': 'o-offen', 'f-datum': '2026-11-18' } },
                 ],
