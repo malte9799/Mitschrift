@@ -23,7 +23,7 @@ export function otpMail(code: string) {
 
 export function deletionWarningMail(deleteAt: number) {
   const date = new Date(deleteAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Berlin' });
-  const body = `Dein Mitschrift-Abo ist beendet. Deine Sync-Bereiche sind seitdem pausiert und werden am ${date} samt allen Inhalten auf dem Server gelöscht, sofern du bis dahin nicht wieder ein Abo abschließt. Lokale Kopien auf deinen Geräten bleiben erhalten.`;
+  const body = `Dein Mitschrift-Abo ist beendet. Deine Sync-Bereiche und Freigaben sind seitdem pausiert und werden am ${date} samt allen Inhalten auf dem Server gelöscht, sofern du bis dahin nicht wieder ein Abo abschließt. Lokale Kopien auf deinen Geräten bleiben erhalten.`;
   return {
     subject: 'Mitschrift: Deine Sync-Bereiche werden bald gelöscht',
     text: `${body}\n\nWenn du das nicht möchtest, schließe in Mitschrift unter Einstellungen → Konto ein Abo ab.`,
@@ -31,10 +31,30 @@ export function deletionWarningMail(deleteAt: number) {
   };
 }
 
+/**
+ * Name des Absenders für Betreff und Text: kommt vom Konto (frei wählbar), geht an Fremde. Daher ohne Links, Adressen, Zeilenumbrüche und
+ * Steuerzeichen, auf 40 Zeichen gekürzt; bleibt nichts übrig, heißt es „Jemand“.
+ */
+export function safeSenderName(raw: string): string {
+  const cleaned = String(raw ?? '')
+    .normalize('NFKC')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\b(?:https?|ftp|mailto):\S*/gi, ' ')
+    .replace(/\S*@\S*/g, ' ')
+    .replace(/\b\S*\.(?:[a-z]{2,})\S*/gi, ' ')
+    .replace(/[<>"]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const cut = Array.from(cleaned).slice(0, 40).join('').trim();
+  return cut || 'Jemand';
+}
+
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Einladungsmail: nur Name des Absenders und Art (kein Titel, kein Inhalt, kein Schlüssel). */
-export function shareInviteMail(o: { from: string; kind: 'note' | 'folder'; accountExists: boolean; shareId: string; origin: string }) {
+export function shareInviteMail(input: { from: string; kind: 'note' | 'folder'; accountExists: boolean; shareId: string; origin: string }) {
+  const o = { ...input, from: safeSenderName(input.from) };
   const what = o.kind === 'folder' ? 'einen Ordner' : 'eine Notiz';
   const link = o.accountExists ? `${o.origin}/s/${o.shareId}` : o.origin;
   const body = o.accountExists

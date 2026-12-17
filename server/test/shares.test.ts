@@ -86,7 +86,7 @@ describe('Freigabe anlegen: Abo des Besitzers', () => {
     await createShare(db, 'owner', { id: sid(1) }, NOW);
     setSub('owner', 'ended', { endedAt: NOW });
     expect(await status(createShare(db, 'owner', { id: sid(2) }, NOW))).toBe(403);
-    expect(await status(inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a') }, NOW))).toBe(403);
+    expect(await status(inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a'), keyVersion: 1 }, NOW))).toBe(403);
     expect(await status(lookupInvitee(db, 'owner', mail('anna'), NOW))).toBe(403);
   });
 
@@ -140,8 +140,8 @@ describe('Link-Zugriff', () => {
   });
 
   it('Ticket: Rolle, Freigabe, Ablauf und Fälschung', async () => {
-    const { ticket } = await signShareTicket(SECRET, sid(1), 'viewer', NOW);
-    expect(await verifyShareTicket(SECRET, sid(1), ticket, NOW + 1000)).toBe('viewer');
+    const { ticket } = await signShareTicket(SECRET, sid(1), 'viewer', NOW, { v: 1, a: 'link_read', k: 'l' });
+    expect(await verifyShareTicket(SECRET, sid(1), ticket, NOW + 1000)).toMatchObject({ role: 'viewer', v: 1, a: 'link_read', k: 'l' });
     expect(await verifyShareTicket(SECRET, sid(2), ticket, NOW + 1000)).toBeNull();
     expect(await verifyShareTicket(SECRET, sid(1), ticket, NOW + 61_000)).toBeNull();
     expect(await verifyShareTicket('anderes-geheimnis', sid(1), ticket, NOW + 1000)).toBeNull();
@@ -171,7 +171,7 @@ describe('Einladen', () => {
 
   it('Konto vorhanden: Schlüssel versiegelt, Eingeladene öffnet es in „Mit mir geteilt“, ohne eigenes Abo', async () => {
     setSub('anna', 'ended');
-    const r = await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'editor', sealedKey: SEALED('anna') }, NOW);
+    const r = await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'editor', sealedKey: SEALED('anna'), keyVersion: 1 }, NOW);
     expect(r).toMatchObject({ status: 'active', accountExists: true, notify: true });
     const list = await sharedWithMe(db, 'anna');
     expect(list).toHaveLength(1);
@@ -182,7 +182,7 @@ describe('Einladen', () => {
     expect(await shareRoleFor(db, s, { memberUserId: 'anna' })).toBe('editor');
     expect(await status(shareRoleFor(db, s, { memberUserId: 'ben' }))).toBe(403);
     // erneutes Einladen: keine zweite Mail
-    expect((await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('anna') }, NOW)).notify).toBe(false);
+    expect((await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('anna'), keyVersion: 1 }, NOW)).notify).toBe(false);
     expect(await shareRoleFor(db, s, { memberUserId: 'anna' })).toBe('viewer');
   });
 
@@ -209,13 +209,13 @@ describe('Einladen', () => {
     expect(await status(inviteMember(db, sid(1), 'anna', { email: mail('ben'), role: 'viewer' }, NOW))).toBe(404);
     expect(await status(inviteMember(db, sid(1), 'owner', { email: mail('owner'), role: 'viewer' }, NOW))).toBe(400);
     expect(await status(inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'chef' }, NOW))).toBe(400);
-    expect(await status(inviteMember(db, sid(1), 'owner', { email: 'x@example.com', role: 'viewer', sealedKey: 'abc' }, NOW))).toBe(400);
+    expect(await status(inviteMember(db, sid(1), 'owner', { email: 'x@example.com', role: 'viewer', sealedKey: 'abc', keyVersion: 1 }, NOW))).toBe(400);
     for (let i = 0; i < MAX_MEMBERS_PER_SHARE; i++) await inviteMember(db, sid(1), 'owner', { email: `p${i}@example.com`, role: 'viewer' }, NOW);
     expect(await status(inviteMember(db, sid(1), 'owner', { email: 'zu-viel@example.com', role: 'viewer' }, NOW))).toBe(409);
   });
 
   it('Rolle ändern wirkt sofort', async () => {
-    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a') }, NOW);
+    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a'), keyVersion: 1 }, NOW);
     const s = (await getShare(db, sid(1)))!;
     expect(await shareRoleFor(db, s, { memberUserId: 'anna' })).toBe('viewer');
     expect(await status(setMemberRole(db, sid(1), 'anna', mail('anna'), 'editor'))).toBe(404);
@@ -227,8 +227,8 @@ describe('Einladen', () => {
 describe('Entfernen und Schlüssel erneuern', () => {
   beforeEach(async () => {
     await createShare(db, 'owner', { id: sid(1), access: 'link_edit', writeHash: await hashToken('w'.repeat(43)) }, NOW);
-    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'editor', sealedKey: SEALED('anna1') }, NOW);
-    await inviteMember(db, sid(1), 'owner', { email: mail('ben'), role: 'viewer', sealedKey: SEALED('ben1') }, NOW);
+    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'editor', sealedKey: SEALED('anna1'), keyVersion: 1 }, NOW);
+    await inviteMember(db, sid(1), 'owner', { email: mail('ben'), role: 'viewer', sealedKey: SEALED('ben1'), keyVersion: 1 }, NOW);
   });
 
   it('Entfernen sperrt sofort aus und verlangt die Rotation; Rotation macht den alten Link tot', async () => {
@@ -271,7 +271,7 @@ describe('Entfernen und Schlüssel erneuern', () => {
 describe('Widerruf', () => {
   it('nur der Besitzer; danach 410, wiederholbar; Personen verlieren den Zugriff', async () => {
     await createShare(db, 'owner', { id: sid(1) }, NOW);
-    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a') }, NOW);
+    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a'), keyVersion: 1 }, NOW);
     expect(await status(revokeShare(db, sid(1), 'anna', NOW))).toBe(404);
     expect(await status(revokeShare(db, sid(9), 'owner', NOW))).toBe(404);
     expect(await status(revokeShare(db, sid(1), 'owner', NOW))).toBe(0);
@@ -351,8 +351,8 @@ describe('Aufräumen und Löschen', () => {
     await createShare(db, 'owner', { id: sid(1) }, NOW);
     setSub('fremd', 'active');
     await createShare(db, 'fremd', { id: sid(2) }, NOW);
-    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a') }, NOW);
-    await inviteMember(db, sid(2), 'fremd', { email: mail('owner'), role: 'viewer', sealedKey: SEALED('o') }, NOW);
+    await inviteMember(db, sid(1), 'owner', { email: mail('anna'), role: 'viewer', sealedKey: SEALED('a'), keyVersion: 1 }, NOW);
+    await inviteMember(db, sid(2), 'fremd', { email: mail('owner'), role: 'viewer', sealedKey: SEALED('o'), keyVersion: 1 }, NOW);
     expect(await shareIdsOfAccount(db, 'owner')).toEqual([sid(1)]);
     await deleteAccountData(db, 'owner', mail('owner'));
     expect(await shareIdsOfAccount(db, 'owner')).toEqual([]);

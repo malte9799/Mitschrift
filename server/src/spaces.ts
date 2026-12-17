@@ -360,6 +360,9 @@ export async function deleteSpaceRowsUnchecked(db: Db, spaceId: string, now = Da
   await db.batch([
     // Grabstein zuerst: Geräte, die den Bereich noch kennen, bekommen danach 410 statt 403.
     ['INSERT OR REPLACE INTO space_gone (id, deleted_at) VALUES (?, ?)', spaceId, now],
+    // Link-Freigaben des Bereichs (Altbestand) samt Personen; ihre IDs bleiben als Grabstein gesperrt.
+    ['INSERT OR IGNORE INTO share_gone (id, deleted_at) SELECT id, ? FROM share WHERE space_id = ?', now, spaceId],
+    ['DELETE FROM share_member WHERE share_id IN (SELECT id FROM share WHERE space_id = ?)', spaceId],
     ['DELETE FROM share WHERE space_id = ?', spaceId],
     ['DELETE FROM space_invite WHERE space_id = ?', spaceId],
     ['DELETE FROM space_key WHERE space_id = ?', spaceId],
@@ -435,6 +438,15 @@ export async function consumeTicket(db: Db, spaceId: string, ticket: string, now
   return role ? { userId: t.user_id, role } : null;
 }
 
+/** Teil des Pfads entschlüsseln; kaputte %-Kodierung ist ein Fehler des Aufrufers (400), kein Serverfehler. */
+export function decodePathPart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new HttpError(400, 'Ungültige Adresse.');
+  }
+}
+
 export async function ownedSpaceIds(db: Db, userId: string): Promise<string[]> {
   return (await db.all<{ id: string }>('SELECT id FROM space WHERE owner_id = ?', userId)).map((r) => r.id);
 }
@@ -456,8 +468,12 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     ["UPDATE space SET needs_rotation = 1 WHERE owner_id <> ? AND id IN (SELECT space_id FROM space_member WHERE user_id = ? AND status = 'active')", userId, userId],
     // Einladungen, die das Konto erstellt oder eingelöst hat (auch in fremden Bereichen).
     // Link-Freigaben, die das Konto erstellt hat oder die in seinen Bereichen liegen (die Durable Objects leert der Aufrufer vorher).
+    // Grabstein zuerst: Mitglieder und Besucher bekommen danach 410 statt 404, und die IDs werden nie wieder vergeben.
+    [`INSERT OR IGNORE INTO share_gone (id, deleted_at) SELECT id, ? FROM share WHERE owner_id = ? OR created_by = ? OR space_id IN ${owned}`, Date.now(), userId, userId, userId],
+    // Fremde Freigaben, in denen das Konto den Schlüssel kannte: der Besitzer muss rotieren.
+    ["UPDATE share SET needs_rotation = 1 WHERE owner_id <> ? AND revoked_at IS NULL AND id IN (SELECT share_id FROM share_member WHERE status = 'active' AND (user_id = ? OR email = ?))", userId, userId, mail],
     [`DELETE FROM share_member WHERE share_id IN (SELECT id FROM share WHERE owner_id = ? OR created_by = ? OR space_id IN ${owned})`, userId, userId, userId],
-    ['DELETE FROM share_member WHERE email = ?', mail],
+    ['DELETE FROM share_member WHERE user_id = ? OR email = ?', userId, mail],
     [`DELETE FROM share WHERE owner_id = ? OR created_by = ? OR space_id IN ${owned}`, userId, userId, userId],
     [`DELETE FROM space_invite WHERE created_by = ? OR used_by = ? OR space_id IN ${owned}`, userId, userId, userId],
     [`DELETE FROM space_key WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],

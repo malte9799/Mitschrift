@@ -10,7 +10,7 @@ import { runRetention, summaryLine } from './retention';
 import { isOtpSendRequest, limitOtpRequest, otpTarget } from './otpLimit';
 import { SpaceDO } from './space';
 import { ShareDO } from './shareRoom';
-import { SHARE_ID, createShare, inviteMember, listShareMembers, lookupInvitee, removeShareMember, requireLiveShare, revokeShare, rotateShare, sealMemberKey, setMemberRole as setShareMemberRole, setShareAccess, setShareTitle, shareIdsOfAccount, shareIdsOfSpace, shareRoleFor, sharedWithMe, sharedWithMeOne, signShareTicket, verifyShareTicket } from './shares';
+import { SHARE_ID, allowInviteMail, createShare, inviteMember, issueShareTicket, openShareTicket, shareIdsOfMember, listShareMembers, lookupInvitee, removeShareMember, requireLiveShare, revokeShare, rotateShare, sealMemberKey, setMemberRole as setShareMemberRole, setShareAccess, setShareTitle, shareIdsOfAccount, shareIdsOfSpace, sharedWithMe, sharedWithMeOne, verifyShareTicket } from './shares';
 import { UserDO } from './userChannel';
 import { euNamespace } from './jurisdiction';
 import { addPasskey, deletePasskey, listPasskeys } from './passkeys';
@@ -39,6 +39,7 @@ import {
   createInvite,
   createSpace,
   d1Db,
+  decodePathPart as decode,
   deleteAccountData,
   deleteSpaceRows,
   getMember,
@@ -169,18 +170,23 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
         await rateLimit(db, `share-relay:${u.id}`, 200, 10 * 60 * 1000);
       } else await rateLimit(db, `share:${clientIp(req)}`, 40, 10 * 60 * 1000);
       const share = await requireLiveShare(db, shareId);
-      const role = await shareRoleFor(db, share, { writeSecret: body.writeSecret, ownerUserId, memberUserId, keyVersion: body.keyVersion });
-      return json({ ...(await signShareTicket(env.BETTER_AUTH_SECRET, shareId, role)), role, kind: share.kind });
+      const t = await issueShareTicket(db, env.BETTER_AUTH_SECRET, share, { writeSecret: body.writeSecret, ownerUserId, memberUserId, keyVersion: body.keyVersion });
+      return json({ ticket: t.ticket, expiresAt: t.expiresAt, role: t.role, kind: share.kind });
     }
     if ((sh[2] === 'updates' && req.method === 'GET') || sh[2] === 'ws') {
-      const role = await verifyShareTicket(env.BETTER_AUTH_SECRET, shareId, url.searchParams.get('ticket') ?? '');
-      if (!role) return text('Ticket ungültig oder abgelaufen', 401);
+      const ticket = await verifyShareTicket(env.BETTER_AUTH_SECRET, shareId, url.searchParams.get('ticket') ?? '');
+      if (!ticket) return text('Ticket ungültig oder abgelaufen', 401);
       if (sh[2] === 'ws' && req.headers.get('Upgrade') !== 'websocket') return text('WebSocket erwartet', 426);
       const share = await requireLiveShare(db, shareId);
+      // Das Ticket gilt nur für den Stand, in dem es ausgestellt wurde (Schlüssel-Version, Zugriffsart, Mitgliedschaft, Rotation).
+      const open = await openShareTicket(db, share, ticket);
+      if (!open) return text('Ticket ungültig oder abgelaufen', 401);
       const fwd = new Request(req);
       fwd.headers.delete('Cookie');
       fwd.headers.delete('Authorization');
-      fwd.headers.set('x-share-role', role);
+      fwd.headers.set('x-share-role', open.role);
+      fwd.headers.set('x-share-user', open.userId);
+      fwd.headers.set('x-share-owner', open.owner ? '1' : '0');
       fwd.headers.set('x-owner-id', share.owner_id);
       fwd.headers.set('x-share-kind', share.kind);
       return shareStub(env, shareId).fetch(fwd);
@@ -198,7 +204,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json(await createPairing(db, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) }), 201);
   }
   const pp = /^\/api\/pairing\/([^/]+)$/.exec(path);
-  if (pp && req.method === 'GET') return json(await pollPairing(db, decodeURIComponent(pp[1]), req.headers.get('X-Poll-Secret') ?? ''));
+  if (pp && req.method === 'GET') return json(await pollPairing(db, decode(pp[1]), req.headers.get('X-Poll-Secret') ?? ''));
 
   // Nutzer-Kanal: Anmeldung über Einmal-Ticket, danach hängt das Gerät am Durable Object seines Kontos.
   if (path === '/api/user/ws') {
@@ -215,7 +221,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   // Entsperren per QR-Angebot: das neue Gerät ist nicht angemeldet. Beitreten (je IP begrenzt) und Stand abfragen (mit Geheimnis).
   const ug = /^\/api\/unlock\/([^/]+)\/(join|poll|nonce)$/.exec(path);
   if (ug) {
-    const gid = decodeURIComponent(ug[1]);
+    const gid = decode(ug[1]);
     if (ug[2] === 'join' && req.method === 'POST') {
       await rateLimit(db, `unlock-join:${clientIp(req)}`, 20, 10 * 60 * 1000);
       const joinBody = await readJson(req);
@@ -245,11 +251,13 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     const owned = await ownedSpaceIds(db, user.id);
     const joined = (await userSpaces(db, user.id)).filter((s) => !owned.includes(s.id)).map((s) => s.id);
     await Promise.all((await shareIdsOfAccount(db, user.id)).map((id) => shareStub(env, id).wipe()));
+    const memberShares = await shareIdsOfMember(db, user.id);
     await Promise.all(owned.map((id) => spaceStub(env, id).wipe()));
     await deleteAccountData(db, user.id, user.email);
     ctx.waitUntil(
       Promise.allSettled([
         userStub(env, user.id).closeAll(),
+        ...memberShares.map((id) => shareStub(env, id).kick(user.id)),
         ...joined.map(async (id) => {
           const stub = spaceStub(env, id);
           await stub.kick(user.id);
@@ -295,7 +303,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   }
   const pkc = /^\/api\/passkeys\/([^/]+)$/.exec(path);
   if (pkc && req.method === 'DELETE') {
-    await deletePasskey(db, user.id, decodeURIComponent(pkc[1]));
+    await deletePasskey(db, user.id, decode(pkc[1]));
     return json({ ok: true });
   }
 
@@ -314,7 +322,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   }
   const ua = /^\/api\/unlock\/([^/]+)(?:\/(respond|reveal|release|approve|reject|claim))?$/.exec(path);
   if (ua) {
-    const gid = decodeURIComponent(ua[1]);
+    const gid = decode(ua[1]);
     const act = ua[2];
     if (!act && req.method === 'GET') return json(await getGrant(db, gid, user.id));
     if (act && req.method === 'POST') {
@@ -367,7 +375,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json({ ok: true });
   }
   const pk = /^\/api\/users\/([^/]+)\/public-key$/.exec(path);
-  if (pk && req.method === 'GET') return json({ publicKey: await sharedPublicKey(db, user.id, decodeURIComponent(pk[1])) });
+  if (pk && req.method === 'GET') return json({ publicKey: await sharedPublicKey(db, user.id, decode(pk[1])) });
 
   if (path === '/api/spaces' && req.method === 'GET') return json({ spaces: await userSpaces(db, user.id) });
   if (path === '/api/spaces' && req.method === 'POST') {
@@ -386,7 +394,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   // Kopplung (angemeldet): Anfrage ansehen, scannen, bestätigen.
   const pa = /^\/api\/pairing\/([^/]+)\/(info|scan|approve)$/.exec(path);
   if (pa) {
-    const pid = decodeURIComponent(pa[1]);
+    const pid = decode(pa[1]);
     if (pa[2] === 'info' && req.method === 'GET') return json(await pairingInfo(db, pid));
     if (pa[2] === 'scan' && req.method === 'POST') return json(await scanPairing(db, pid, user.id, (await readJson(req)).approverKey));
     if (pa[2] === 'approve' && req.method === 'POST') {
@@ -401,7 +409,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json(await createShare(db, user.id, { id: b.id, kind: b.kind, access: b.access, writeHash: b.writeHash, titleEnc: b.titleEnc }), 201);
   }
   if (path === '/api/shares/lookup' && req.method === 'POST') {
-    await rateLimit(db, `share-lookup:${user.id}`, 30, 10 * 60 * 1000);
+    await rateLimit(db, `share-lookup:${user.id}`, 10, 10 * 60 * 1000);
     return json(await lookupInvitee(db, user.id, (await readJson(req)).email));
   }
   if (path === '/api/shares/shared-with-me' && req.method === 'GET') return json({ shares: await sharedWithMe(db, user.id) });
@@ -411,7 +419,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     if (shm[2] === 'mine' && req.method === 'GET') return json(await sharedWithMeOne(db, user.id, sid));
     if (shm[2] === 'access' && req.method === 'PUT') {
       const b = await readJson(req);
-      return json(await setShareAccess(db, sid, user.id, { access: b.access, writeHash: b.writeHash }));
+      const r = await setShareAccess(db, sid, user.id, { access: b.access, writeHash: b.writeHash });
+      // Die offenen Verbindungen von Link-Besuchern gelten nur für den alten Zugriff; Mitglieder und der Besitzer bleiben (Rotation: `needs_rotation`).
+      ctx.waitUntil(Promise.resolve(shareStub(env, sid).kickGuests()).catch(() => undefined));
+      return json(r);
     }
     if (shm[2] === 'title' && req.method === 'PUT') {
       await setShareTitle(db, sid, user.id, (await readJson(req)).titleEnc);
@@ -421,13 +432,15 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     if (shm[2] === 'members' && req.method === 'POST') {
       await rateLimit(db, `share-invite:${user.id}`, 30, 60 * 60 * 1000);
       const b = await readJson(req);
-      const r = await inviteMember(db, sid, user.id, { email: b.email, role: b.role, sealedKey: b.sealedKey });
-      if (r.notify) {
+      const r = await inviteMember(db, sid, user.id, { email: b.email, role: b.role, sealedKey: b.sealedKey, keyVersion: b.keyVersion });
+      // Mail nur mit Mengenbegrenzung je Empfänger und Freigabe (auch nach Entfernen und erneutem Einladen); die Einladung gilt auch ohne Mail.
+      if (r.notify && (await allowInviteMail(db, sid, r.email))) {
         const share = await requireLiveShare(db, sid);
-        const mail = createMailer(env).sendShareInvite(r.email, { from: user.name || user.email, kind: share.kind, accountExists: r.accountExists, shareId: sid, origin: url.origin });
+        const mail = createMailer(env).sendShareInvite(r.email, { from: user.name || user.email.split('@')[0], kind: share.kind, accountExists: r.accountExists, shareId: sid, origin: url.origin });
         ctx.waitUntil(Promise.resolve(mail).catch(() => undefined));
       }
-      return json({ email: r.email, status: r.status, accountExists: r.accountExists }, 201);
+      // Ob es ein Konto gibt, weiß der Client aus dem Nachschlagen (mit eigener Begrenzung); hier kommt es nicht noch einmal.
+      return json({ email: r.email, status: r.status }, 201);
     }
     if (shm[2] === 'rotate' && req.method === 'POST') {
       const b = await readJson(req);
@@ -439,14 +452,26 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   }
   const shk = /^\/api\/shares\/([^/]+)\/members\/([^/]+)(\/key|\/role)?$/.exec(path);
   if (shk && SHARE_ID.test(shk[1])) {
-    const email = decodeURIComponent(shk[2]);
+    const email = decode(shk[2]);
     if (shk[3] === '/key' && req.method === 'PUT') {
       const b = await readJson(req);
       await sealMemberKey(db, shk[1], user.id, email, b.sealedKey, b.keyVersion);
       return json({ ok: true });
     }
-    if (shk[3] === '/role' && req.method === 'PUT') return json(await setShareMemberRole(db, shk[1], user.id, email, (await readJson(req)).role));
-    if (!shk[3] && req.method === 'DELETE') return json(await removeShareMember(db, shk[1], user.id, email));
+    if (shk[3] === '/role' && req.method === 'PUT') {
+      const r = await setShareMemberRole(db, shk[1], user.id, email, (await readJson(req)).role);
+      // Offene Verbindungen der Person bekommen die neue Rolle sofort (ein Betrachter schreibt nicht weiter).
+      if (r.userId) await shareStub(env, shk[1]).setRole(r.userId, r.role);
+      return json({ role: r.role });
+    }
+    if (!shk[3] && req.method === 'DELETE') {
+      const r = await removeShareMember(db, shk[1], user.id, email);
+      // Die Person fliegt raus; kannte sie den Schlüssel, bleibt auch sonst niemand außer dem Besitzer verbunden, bis rotiert wurde.
+      const stub = shareStub(env, shk[1]);
+      if (r.hadKey) await stub.kickOthers();
+      else if (r.userId) await stub.kick(r.userId);
+      return json({ hadKey: r.hadKey });
+    }
   }
   // Freigabe beenden (nur Besitzer): erst in D1 (der Link ist sofort tot), dann Durable Object leeren und Verbindungen schließen.
   const shr = /^\/api\/shares\/([^/]+)$/.exec(path);
@@ -459,7 +484,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   const mk = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/keys$/.exec(path);
   const rm = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)$/.exec(path);
   if (rm && SPACE_ID.test(rm[1]) && req.method === 'DELETE') {
-    const target = decodeURIComponent(rm[2]);
+    const target = decode(rm[2]);
     const r = await removeMember(db, rm[1], user.id, target);
     // Offene Verbindungen des Entfernten sofort schließen; die übrigen Geräte erfahren von der Änderung.
     const stub = spaceStub(env, rm[1]);
@@ -471,7 +496,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   // Rolle ändern (Besitzer): die offenen Verbindungen des Mitglieds bekommen die neue Rolle sofort.
   const mr = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/role$/.exec(path);
   if (mr && SPACE_ID.test(mr[1]) && req.method === 'PUT') {
-    const target = decodeURIComponent(mr[2]);
+    const target = decode(mr[2]);
     const r = await setMemberRole(db, mr[1], user.id, target, (await readJson(req)).role);
     const stub = spaceStub(env, mr[1]);
     await stub.setRole(target, r.role);
@@ -499,7 +524,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   }
 
   if (mk && SPACE_ID.test(mk[1]) && req.method === 'POST') {
-    await grantMemberKeys(db, mk[1], user.id, decodeURIComponent(mk[2]), (await readJson(req)).keys);
+    await grantMemberKeys(db, mk[1], user.id, decode(mk[2]), (await readJson(req)).keys);
     return json({ ok: true });
   }
 

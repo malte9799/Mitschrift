@@ -34,7 +34,7 @@ import {
   type ShareEntry,
   type ShareKind,
 } from './share';
-import { decryptShareTitle, encryptShareTitle, openShareKey, sealShareKey } from './shareKeys';
+import { KeyChangedError, decryptShareTitle, encryptShareTitle, openShareKey, openShareKeyFrom, pinKey, sealShareKey, trustKey } from './shareKeys';
 import { ShareRelay } from './shareRelay';
 import { appVaultRegistryStorage, copyEntries, indexRegistry, localRegistry, moveEntries, type RegistryStorage, type ShareItem, type ShareRegistry } from './shareRegistry';
 import { apiBase, linkOrigin } from './transport';
@@ -322,9 +322,8 @@ export async function rotateShareKey(shareId: string): Promise<void> {
   const key = generateSecret();
   const keys: { email: string; sealedKey: string }[] = [];
   for (const m of members.members.filter((x) => x.status === 'active')) {
-    const r = await api<{ exists: boolean; publicKey?: string }>('POST', '/api/shares/lookup', { email: m.email });
-    if (!r.exists || !r.publicKey) throw new Error(`Für ${m.email} gibt es kein Konto mehr. Entferne die Person und versuche es erneut.`);
-    keys.push({ email: m.email, sealedKey: await sealShareKey(fromBase64Url(r.publicKey), key, shareId, next) });
+    if (!m.publicKey) throw new Error(`Für ${m.email} gibt es kein Konto mehr. Entferne die Person und versuche es erneut.`);
+    keys.push({ email: m.email, sealedKey: await sealForPerson(m.email, m.publicKey, key, shareId, next) });
   }
   const writeSecret = entryAccess(entry) === 'link_edit' ? generateSecret() : undefined;
   const title = c.source?.getMeta(entry.noteId)?.title ?? '';
@@ -362,6 +361,20 @@ async function pushTitle(shareId: string, entry: ShareEntry, title: string) {
 
 // ---- Personen ---------------------------------------------------------------------------------------------------------------
 
+export { KeyChangedError };
+
+/**
+ * Schlüssel für eine Person versiegeln: erst den öffentlichen Schlüssel der Adresse mit dem beim ersten Mal gemerkten vergleichen (Trust on first use;
+ * bei Abweichung `KeyChangedError`, es wird nichts versiegelt), dann mit Herkunfts-MAC des eigenen Konto-Schlüssels.
+ */
+async function sealForPerson(email: string, publicKey: string, key: string, shareId: string, version: number): Promise<string> {
+  pinKey('invitee', email, publicKey);
+  return sealShareKey(fromBase64Url(publicKey), key, shareId, version, (await accountKeyPair()).privateKey);
+}
+
+/** Der Besitzer hat nach Rückfrage bei der Person den neuen Schlüssel bestätigt; danach geht Einladen, Erneuern und Versiegeln wieder. */
+export const trustInviteeKey = (email: string, publicKey: string) => trustKey('invitee', email, publicKey);
+
 export interface MemberView {
   email: string;
   name: string | null;
@@ -386,9 +399,10 @@ export const loadMembers = (shareId: string) => api<MembersResponse>('GET', `/ap
 export async function inviteByEmail(shareId: string, email: string, role: MemberRole): Promise<{ status: 'pending' | 'active'; accountExists: boolean }> {
   const entry = entryOf(shareId);
   const look = await api<{ exists: boolean; publicKey?: string }>('POST', '/api/shares/lookup', { email });
-  const sealedKey = look.exists && look.publicKey ? await sealShareKey(fromBase64Url(look.publicKey), entry.key, shareId, entryVersion(entry)) : undefined;
-  const r = await api<{ status: 'pending' | 'active'; accountExists: boolean }>('POST', `/api/shares/${encodeURIComponent(shareId)}/members`, { email, role, ...(sealedKey ? { sealedKey } : {}) });
-  return r;
+  const version = entryVersion(entry);
+  const sealedKey = look.exists && look.publicKey ? await sealForPerson(email, look.publicKey, entry.key, shareId, version) : undefined;
+  const r = await api<{ status: 'pending' | 'active' }>('POST', `/api/shares/${encodeURIComponent(shareId)}/members`, { email, role, ...(sealedKey ? { sealedKey, keyVersion: version } : {}) });
+  return { status: r.status, accountExists: look.exists };
 }
 
 export const setMemberRole = (shareId: string, email: string, role: MemberRole) =>
@@ -416,7 +430,7 @@ export async function ownerDuties(shareIds?: string[]): Promise<{ sealed: number
       const entry = entryOf(shareId);
       for (const m of list.members) {
         if (m.status !== 'pending' || !m.publicKey) continue;
-        const sealedKey = await sealShareKey(fromBase64Url(m.publicKey), entry.key, shareId, entryVersion(entry));
+        const sealedKey = await sealForPerson(m.email, m.publicKey, entry.key, shareId, entryVersion(entry));
         await api('PUT', `/api/shares/${encodeURIComponent(shareId)}/members/${encodeURIComponent(m.email)}/key`, { sealedKey, keyVersion: entryVersion(entry) });
         out.sealed++;
       }
@@ -451,6 +465,10 @@ export interface SharedItem {
   ownerName: string;
   ownerEmail: string;
   invitedAt: number;
+  /** `false`: der Schlüssel kam ohne Herkunfts-Nachweis (ältere Einladung) – er lässt sich nicht dem Besitzer zuordnen. */
+  keyAuthenticated: boolean;
+  /** Der öffentliche Schlüssel des Besitzers hat sich geändert: der Schlüssel wird nicht geöffnet. */
+  ownerKeyChanged: boolean;
 }
 
 interface SharedRow {
@@ -463,20 +481,33 @@ interface SharedRow {
   titleEnc: string | null;
   ownerName: string;
   ownerEmail: string;
+  ownerPublicKey?: string | null;
   invitedAt: number;
 }
 
 export async function openSharedRow(r: SharedRow): Promise<SharedItem> {
   let key: string | null = null;
+  let keyAuthenticated = false;
+  let ownerKeyChanged = false;
   if (r.status === 'active' && r.sealedKey) {
     try {
-      key = await openShareKey((await accountKeyPair()).privateKey, r.sealedKey, r.shareId, r.keyVersion);
-    } catch {
+      // Der Schlüssel des Besitzers wird beim ersten Sehen gemerkt; ändert er sich, öffnen wir nichts (jemand könnte einen Schlüssel unterschieben).
+      if (r.ownerPublicKey) pinKey('owner', r.ownerEmail, r.ownerPublicKey);
+      const own = await accountKeyPair();
+      if (r.ownerPublicKey) {
+        const opened = await openShareKeyFrom(own.privateKey, r.sealedKey, r.shareId, r.keyVersion, fromBase64Url(r.ownerPublicKey));
+        key = opened.key;
+        keyAuthenticated = opened.authenticated;
+      } else {
+        key = await openShareKey(own.privateKey, r.sealedKey, r.shareId, r.keyVersion);
+      }
+    } catch (e) {
       key = null;
+      ownerKeyChanged = e instanceof KeyChangedError;
     }
   }
   const title = key && r.titleEnc ? await decryptShareTitle(key, r.titleEnc) : null;
-  return { shareId: r.shareId, kind: r.kind, role: r.role, status: r.status, key, keyVersion: r.keyVersion, title, ownerName: r.ownerName, ownerEmail: r.ownerEmail, invitedAt: r.invitedAt };
+  return { shareId: r.shareId, kind: r.kind, role: r.role, status: r.status, key, keyVersion: r.keyVersion, title, ownerName: r.ownerName, ownerEmail: r.ownerEmail, invitedAt: r.invitedAt, keyAuthenticated, ownerKeyChanged };
 }
 
 export async function fetchSharedWithMe(): Promise<SharedItem[]> {
