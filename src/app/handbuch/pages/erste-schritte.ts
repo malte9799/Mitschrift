@@ -26,7 +26,7 @@ const page: HandbuchPage = {
       h3('Die Seitenleiste'),
       p('Von oben nach unten findest du in der Seitenleiste:'),
       ul(
-        [b('Mitschrift'), ' – ein Klick auf das Logo zeigt alle Dokumente, dort sucht die Lupe oben rechts (', kbd('⌘F'), '). Der farbige Punkt neben dem Logo wechselt das Farbschema.'],
+        [b('Mitschrift'), ' – ein Klick auf das Logo zeigt alle Dokumente, dort sucht die Lupe oben rechts (', kbd('⌘F'), ').'],
         [b('Neues Dokument'), ' – legt eine leere Notiz an. Fährst du mit der Maus darüber, öffnet der Pfeil die Vorlagen.'],
         [b('Alle Dokumente'), ' – die Startseite mit allen Notizen. Beim Überfahren erscheint der Knopf für den ', noteLink('verknuepfen', 'Graphen'), '.'],
         [b('Aufgaben'), ' – alle Aufgabenlisten aus deinen Notizen an einem Ort, direkt zum Abhaken.'],

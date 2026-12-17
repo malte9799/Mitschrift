@@ -10,7 +10,6 @@ import type { Note, NotePatch } from '@/storage';
 import { createNote, deleteNote, moveNote, trashMessage } from './actions';
 import { NOTE_DRAG_TYPE } from '@/editor/NoteLink';
 import { ancestorsOf, canMoveUnder, childrenMap, noteHref } from './noteLinks';
-import { themeMeta, useTheme } from './theme';
 import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
@@ -125,8 +124,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
 
   // Unberührte „Neue Notiz“-Entwürfe der letzten Sitzung wegräumen.
   useEffect(cleanupDrafts, []);
-  const { theme, next } = useTheme();
-  const themeLabel = themeMeta.find((m) => m.value === theme)?.label ?? theme;
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -364,9 +361,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               <span className="side-brand-name">Mitschrift</span>
             </button>
             <span className="side-head-actions">
-              <button type="button" className="icon-btn" onClick={next} aria-label={`Farbschema: ${themeLabel}`} title={`Farbschema: ${themeLabel}`}>
-                <span className={`theme-dot theme-${theme}`} />
-              </button>
               <span className="split-btn">
                 <button type="button" className="icon-btn" onClick={onToggle} aria-label="Seitenleiste ausblenden" title="Seitenleiste ausblenden">
                   <Icon name="sidebar" />

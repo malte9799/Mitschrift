@@ -18,7 +18,7 @@ const page: HandbuchPage = {
       p('In den Einstellungen (', b('⌘,'), ') unter ', b('Schreiben'), ' stellst du Seitenbreite, Schriftart (Sans, Serif, Mono), Schriftgröße und Zeilenabstand ein, schaltest die Rechtschreibprüfung ein oder aus und legst die Optionen des Fokus-Modus fest. Unter ', b('Lernen'), ' bestimmst du Behaltensquote und neue Karten pro Tag, unter ', b('Erscheinungsbild'), ' wählst du Design, Farbpalette und Akzentfarbe, stellst den Cursor ein und reduzierst Animationen. Unter ', b('Allgemein'), ' hältst du die Notizliste kompakt, und mit ', b('Darstellung zurücksetzen'), ' kehrst du zu den Standardwerten zurück.'),
 
       h2('Farbschema'),
-      p('Unter ', b('Mitschrift → Erscheinungsbild'), ' wählst du eines von neun Farbschemata. Schneller geht es mit dem kleinen farbigen Punkt oben in der Seitenleiste neben dem Logo: Jeder Klick schaltet zum nächsten Schema weiter.'),
+      p('Unter ', b('Mitschrift → Erscheinungsbild'), ' oder in den ', b('Einstellungen → Erscheinungsbild'), ' wählst du eines von neun Farbschemata.'),
       table(
         ['Schema', 'Charakter'],
         [b('Hell'), 'Klar und neutral – der Standard.'],

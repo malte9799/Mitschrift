@@ -73,10 +73,10 @@ body{background:var(--paper-2)}
 
 /* Mac-App: die Fensterknöpfe stehen in derselben Zeile, ohne eigene Titelleiste. */
 :root.is-mac-app .side-top{padding-top:0}
-:root.is-mac-app .side-head{height:var(--top-h);padding-left:80px;margin-bottom:4px}
-/* Neben den Fensterknöpfen nur das Logo, der Name hat dort keinen Platz. */
-:root.is-mac-app .side-brand{margin:0;padding:4px}
-:root.is-mac-app .side-brand-name{display:none}
+/* Oben die Zeile der Fensterknöpfe (rechts Farbschema und Leiste), darunter Logo und Name. */
+:root.is-mac-app .side-head{display:grid;grid-template-columns:1fr auto;grid-template-rows:var(--top-h) auto;row-gap:6px;margin-bottom:4px}
+:root.is-mac-app .side-head-actions{grid-area:1/2}
+:root.is-mac-app .side-brand{grid-area:2/1/3/3;justify-self:start}
 :root.is-mac-app .app:not(.has-sidebar) .topbar{padding-left:84px}
 
 .app.is-focus{height:100vh;height:100dvh}
