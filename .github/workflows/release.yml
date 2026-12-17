@@ -11,6 +11,12 @@ on:
     branches: [main]
     paths: [package.json]
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: 'macOS-Runner (Intel nehmen, wenn Apple-Silicon-Runner überlastet sind – baut trotzdem für beide)'
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: write
@@ -73,13 +79,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - platform: macos
+            runner: ${{ inputs.mac_runner || 'macos-latest' }}
             args: --target universal-apple-darwin
           - platform: windows-latest
+            runner: windows-latest
             args: ''
           - platform: ubuntu-22.04
+            runner: ubuntu-22.04
             args: ''
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    # Ohne Runner bricht GitHub nach rund 15 Minuten Warten selbst ab; laufende Builds brauchen ~6 Minuten.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -97,7 +108,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
