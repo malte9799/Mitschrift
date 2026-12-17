@@ -53,7 +53,7 @@ Das Abo (3 €/Monat, 30 €/Jahr) deckt das bei Weitem; der größte Kostenbloc
 
 ## Sync je Vault (Stand 0.9, ohne Teams)
 
-Sync ist eine **Option eines Vaults**, kein globaler Schalter: ein Vault wird als Ganzes mit einem eigenen Bereich (Space) abgeglichen, nur zwischen den Geräten desselben Kontos. Teilen mit anderen Personen (Mitglieder, Einladungen) ist vorerst aus der Oberfläche genommen; der Servercode bleibt, ein Teams-Feature kommt später. Link-Freigaben (je Notiz/Ordner) hängen an einem Bereich und laufen für synchronisierte Vaults weiter. Tags und Bilder bleiben ungesynct.
+Sync ist eine **Option eines Vaults**, kein globaler Schalter: ein Vault wird als Ganzes mit einem eigenen Bereich (Space) abgeglichen, nur zwischen den Geräten desselben Kontos. **Teilen ist davon getrennt:** Es gilt je Notiz oder Ordner (Notiz samt Unterseiten) und geht in **jedem** Vault, auch ohne Sync (App-Speicher oder Ordner). Eine Freigabe gehört dem Konto, nicht einem Bereich (siehe „Teilen je Notiz oder Ordner“ unten). Bereichs-Mitglieder und -Einladungen bleiben im Servercode, die App zeigt sie nicht; Teams kommen später. Tags und Bilder bleiben ungesynct.
 
 - **Zuordnung Vault ↔ Bereich (je Gerät):** Ordner-Vaults tragen die Verknüpfung als Markierungsdatei `.mitschrift/sync.json` im Ordner (wandert mit dem Ordner, wird von der Notizsuche ignoriert); App-Speicher-Vaults stehen nach Vault-ID in `localStorage` (`mitschrift:sync-spaces`). Die alte Einzelkonfiguration `mitschrift:sync` wandert verlustfrei auf den eingebauten App-Speicher (`default`) und wird erst nach erfolgreichem Zurücklesen entfernt; der lokale Sync-Zustand (`mitschrift-sync:<Bereich>`) bleibt.
 - **Mehrere App-Speicher:** je Vault eine eigene IndexedDB (`mitschrift` bleibt für den eingebauten, weitere `mitschrift-v-<id>`). Verwaltung in der Vault-Verwaltung (anlegen, umbenennen, entfernen mit Rückfrage).
@@ -257,6 +257,20 @@ Neue Geräte im Normalfall: Freigabe auf einem vorhandenen Gerät oder QR-Kopplu
 Bereich ist einer davon. Teilen = Bereichs-Schlüssel mit dem Public Key des Eingeladenen verpacken.
 Entfernen eines Mitglieds = Schlüssel rotieren (neue Daten nur noch mit neuem Schlüssel).
 
+**Teilen je Notiz oder Ordner** (Neufassung, löst die Link-Freigabe an Bereichen ab; Migration `0011_share_owner.sql`):
+
+- **Was geteilt wird:** eine Notiz (Art `note`) oder ein **Ordner** (Art `folder`). Das Datenmodell kennt keine Ordner-Entität, nur Unterseiten (`parentId`); ein Ordner ist deshalb eine Notiz **mit allen Unterseiten, auch später angelegten**. Der Raum hat dann ein Verzeichnis-Dokument `s` (`tree`: Notiz-ID → Titel, Eltern-ID) und je Notiz ein Dokument `n:<id>`. Teilen geht in jedem Vault, mit oder ohne Sync; Sync (nur eigene Geräte) und Teilen (andere Personen) sind unabhängig.
+- **Besitz und Abo:** `share.owner_id` ist das Konto; `space_id` ist nur noch Altbestand (nullable). Anlegen und Einladen braucht das Abo des Besitzers, Eingeladene brauchen nur ein kostenloses Konto. Endet das Abo, ist der Raum pausiert (lesen ja, schreiben nein).
+- **Zugriff** (`share.access`): `invited` (Standard, nur eingeladene Personen; Zugang per Link allein wird mit 403 `invite_only` abgelehnt), `link_read`, `link_edit` (Link mit Schlüssel im Fragment, ohne Konto). Der Schlüssel ändert sich nie durch einen Wechsel des Zugriffs; reine Link-Zugriffe bleiben wie bei der alten Link-Freigabe (`#k=…&w=…`, dazu `&v=<Schlüssel-Version>` ab Version 2).
+- **Personen** (`share_member`: Freigabe, E-Mail, Konto, Rolle `viewer|editor`, Status `pending|active`, versiegelter Schlüssel, Schlüssel-Version): Die Einladung sucht die E-Mail-Adresse (`POST /api/shares/lookup`, nur Besitzer mit Abo, je Konto 30 je 10 Minuten). Gibt es das Konto, versiegelt das Besitzer-Gerät den Freigabe-Schlüssel für dessen öffentlichen Konto-Schlüssel (X25519, Bindung `share:<id>:v<n>`). Gibt es kein Konto, bleibt die Einladung `pending`. Bei der ersten Einladung schickt der Server in beiden Fällen eine Mail ohne Inhalt und ohne Schlüssel („… hat etwas mit dir geteilt“, ggf. mit dem Hinweis, ein kostenloses Konto anzulegen); ein Besitzer-Gerät versiegelt später (`ownerDuties`, alle 2 Minuten und beim Start). Vertrauen in den öffentlichen Schlüssel einer E-Mail-Adresse ist „beim ersten Mal dem Server“ (TOFU); eine Prüfung per Sicherheitscode ist noch offen.
+- **Entfernen = Rotation:** Person entfernen setzt `needs_rotation`; ein Besitzer-Gerät erzeugt einen neuen Schlüssel (Version n+1) und ein neues Schreib-Geheimnis, versiegelt ihn für alle übrigen aktiven Personen und leert den Raum (`POST /api/shares/:id/rotate`). Alte Links tragen die alte Version und bekommen 410; die entfernte Person kann neue Daten nicht entschlüsseln. Die Oberfläche sagt dem Besitzer, dass der alte Link nicht mehr funktioniert.
+- **Vermittlung durch das Besitzer-Gerät:** Das Gerät mit offenem Vault spiegelt Yjs-Updates zwischen Notiz und Raum, **auch ohne Sync**. Quelle ist bei synchronisierten Vaults die Sync-Engine (Liste der Freigaben im Index, `shares`), sonst `LocalNotes` (`src/sync/localNotes.ts`): ein Yjs-Dokument je geteilter Notiz, gesichert in einer eigenen IndexedDB (`mitschrift-share:<Vault>`), Änderungen aus dem Raum gehen zurück in den Vault (`putSynced`), Änderungen im Vault werden in das Dokument eingerechnet. Die Liste der Freigaben liegt dort lokal (App-Speicher: localStorage; Ordner-Vault: `.mitschrift/shares.json`) und wandert beim Einschalten des Syncs in den Index (beim Ausschalten zurück). Ist das Gerät offline, sehen andere den letzten Stand; ihre Änderungen warten im Raum.
+- **Mit mir geteilt:** `GET /api/shares/shared-with-me` listet Freigaben, zu denen mein Konto eingeladen ist (mit verschlüsseltem Titel `title_enc`, das Gerät entschlüsselt ihn). `GET /api/shares/:id/mine` liefert meinen versiegelten Schlüssel. Die App öffnet sie unter `/geteilt/<id>` im Gast-Editor (lesen oder bearbeiten je nach Rolle); ein Link `/s/<id>` ohne `#` führt dorthin.
+- **Datenschutz:** Der Server verarbeitet nun auch die **E-Mail-Adressen der Eingeladenen** (Tabelle `share_member`, bis die Freigabe endet oder die Person entfernt wird; mit dem Konto der Besitzerin bzw. des Besitzers gelöscht). Die Einladungs-Mail enthält weder Inhalt noch Schlüssel.
+- **Aufgeschoben:** Teams, Veröffentlichen im Web, Bilder und Dateien in Freigaben, Sicherheitscode zur Prüfung der Schlüssel, Push statt Abfrage für ausstehende Einladungen.
+
+Die folgenden Punkte beschreiben die erste Fassung (Link-Freigabe je Bereich); Zugang, Ticket, Relay und Widerruf gelten sinngemäß weiter.
+
 **Link-Freigabe** (lesen/bearbeiten ohne Account; Phase 5, gebaut): Eine Notiz wird per Link geteilt,
 `https://notes.maltee.dev/s/<Freigabe-ID>#k=<K_s>` (lesen) bzw. `…#k=<K_s>&w=<Schreib-Geheimnis>` (bearbeiten). Alles Geheime steht nach dem `#` und
 kommt nie zum Server (die Seite `/s/:id` setzt `Referrer-Policy: no-referrer` und ruft die API nur mit der ID auf).
@@ -346,8 +360,8 @@ Kundenportal des Anbieters.
 | Wer | Darf |
 |---|---|
 | Ohne Konto / ohne Abo | alles lokal wie heute |
-| Mit Konto, ohne Abo | in Bereiche, zu denen man eingeladen wurde, **mitarbeiten** (lesen und bearbeiten, je nach Rolle), Link-Freigaben öffnen. Eigene Notizen syncen nicht. |
-| Mit Abo (**3 €/Monat oder 30 €/Jahr** – zehn Monate zahlen, zwölf nutzen; entschieden) | eigene Notizen zwischen Geräten syncen, Bereiche anlegen und **teilen**, Link-Freigaben erstellen, z. B. 10 GB Dateien |
+| Mit Konto, ohne Abo | in Notizen und Ordnern, zu denen man eingeladen wurde, **mitarbeiten** (lesen und bearbeiten, je nach Rolle), Link-Freigaben öffnen. Eigene Notizen syncen nicht, eigene teilen geht nicht. |
+| Mit Abo (**3 €/Monat oder 30 €/Jahr** – zehn Monate zahlen, zwölf nutzen; entschieden) | eigene Vaults zwischen Geräten syncen, Notizen und Ordner **teilen** (Personen einladen, Links), z. B. 10 GB Dateien |
 | Später: Team | pro Person, gemeinsame Verwaltung |
 
 Speicher und Kosten eines geteilten Bereichs zählen beim Besitzer (der zahlt). Mitarbeiter ohne Abo
@@ -390,7 +404,7 @@ Ein Cron Trigger (`server/wrangler.toml`, `0 3 * * *` = täglich 03:00 UTC) ruft
 | `ws_ticket` | nach `expires_at` (60 Sekunden) |
 | `rate_limit` | 24 Stunden nach `window_start` (vorher beim jeweils nächsten Aufruf, jetzt hier) |
 | `billing_event` | 90 Tage nach `received_at` |
-| `share` (widerrufen) | 30 Tage nach `revoked_at`; aktive Freigaben und ihre Durable Objects werden mit ihrem Bereich gelöscht |
+| `share` (widerrufen) | 30 Tage nach `revoked_at`; aktive Freigaben gehören dem Konto und bleiben bis zum Widerruf oder Löschen des Kontos (dann samt `share_member`) |
 
 Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`,
 `subscription` (Zeile des Besitzers; wird mit dem Konto gelöscht). Mitgliedschaften und Schlüssel in fremden Bereichen

@@ -50,3 +50,58 @@
 .share-item-actions{display:flex;gap:8px;justify-content:flex-end}
 .share-warn{margin:0;padding:9px 12px;border-radius:10px;background:var(--paper-2);font-size:12.5px;line-height:1.5;color:var(--ink-soft)}
 .share-warn.is-error{background:color-mix(in srgb,var(--danger,#E5484D) 12%,transparent);color:var(--ink)}
+
+/* Popover „Teilen / Exportieren / Transferieren“ (SharePopover.tsx) */
+.b-pop.sp-pop{width:min(380px,calc(100vw - 16px));max-width:none;padding:8px}
+.sp-tabs{display:flex;gap:2px;padding:3px;margin-bottom:8px;border-radius:10px;background:var(--paper-2)}
+.sp-tabs button{flex:1;min-width:0;padding:6px 8px;border:0;border-radius:8px;background:none;color:var(--ink-soft);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.sp-tabs button:hover{color:var(--ink)}
+.sp-tabs button.active{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 14%,transparent)}
+.sp-card{display:flex;flex-direction:column;gap:10px;padding:12px;margin-bottom:8px;border-radius:12px;background:var(--paper-2)}
+.sp-h{display:flex;align-items:center;gap:8px;margin:0;font-size:14.5px;font-weight:600}
+.sp-h svg{width:17px;height:17px;flex:none}
+.sp-sub{margin:0;font-size:12.5px;line-height:1.5;color:var(--ink-soft)}
+.sp-invite{display:flex;gap:6px;flex-wrap:wrap}
+.sp-input,.sp-select{
+  height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:13.5px;min-width:0
+}
+.sp-input{flex:1 1 100%}
+.sp-input:focus,.sp-select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.sp-grow{flex:1}
+.sp-full{width:100%}
+.sp-invite .sp-select{flex:1}
+.sp-people{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sp-people li{display:flex;align-items:center;gap:8px}
+.sp-avatar{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:13px;font-weight:600}
+.sp-who{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px}
+.sp-who strong,.sp-who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-who small{color:var(--ink-faint);font-size:11.5px}
+.sp-people .sp-select{flex:none;width:124px;font-size:12.5px;padding:0 6px}
+.sp-x{display:grid;place-items:center;width:26px;height:26px;flex:none;border:0;border-radius:7px;background:none;color:var(--ink-faint);cursor:pointer}
+.sp-x:hover{background:var(--red-bg);color:var(--red)}
+.sp-x svg{width:14px;height:14px}
+.sp-linkrow{display:flex;gap:6px}
+.sp-how{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:0;border:0;background:none;color:var(--ink-soft);font:inherit;font-size:12.5px;cursor:pointer}
+.sp-how:hover{color:var(--ink);text-decoration:underline}
+.sp-how svg{width:13px;height:13px}
+.sp-note{margin:0 0 8px;padding:9px 12px;border-radius:10px;background:var(--accent-bg);color:var(--ink);font-size:12.5px;line-height:1.5}
+.sp-note.is-error{background:color-mix(in srgb,var(--danger,#E5484D) 12%,transparent)}
+.sp-seg{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--paper)}
+.sp-seg button{flex:1;padding:6px 8px;border:0;border-radius:7px;background:none;color:var(--ink-soft);font:inherit;font-size:12.5px;cursor:pointer}
+.sp-seg button.on{background:var(--card);color:var(--ink);font-weight:600}
+.sp-btns{display:flex;gap:6px}
+.sp-btns .b-btn{flex:1;justify-content:center}
+.sp-stop{display:block;width:100%;padding:8px;border:0;border-radius:8px;background:none;color:var(--ink-faint);font:inherit;font-size:12.5px;cursor:pointer}
+.sp-stop:hover:not(:disabled){background:var(--red-bg);color:var(--red)}
+
+/* „Mit mir geteilt“ (Seitenleiste, SharedWithMe.tsx) */
+.sp-badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:var(--accent);color:#fff;font-size:11px;font-weight:600}
+
+/* Ordner-Freigabe: Baumliste und Notiz */
+.share-folder{display:grid;grid-template-columns:minmax(160px,220px) 1fr;gap:24px;align-items:start}
+.share-tree ul{list-style:none;margin:0;padding:0}
+.share-tree-item{display:block;width:100%;padding:6px 10px;border:0;border-radius:8px;background:none;color:var(--ink-soft);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-tree-item:hover{background:var(--paper-2);color:var(--ink)}
+.share-tree-item.is-on{background:var(--accent-bg);color:var(--accent);font-weight:600}
+.share-subtitle{margin:0 0 12px;font-size:22px;font-weight:650}
+@media (max-width:700px){.share-folder{grid-template-columns:1fr}}

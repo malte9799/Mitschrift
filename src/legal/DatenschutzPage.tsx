@@ -123,11 +123,14 @@ export function DatenschutzPage() {
       </p>
       <p>Rechtsgrundlage: Vertrag bzw. vorvertragliche Maßnahmen (Art. 6 Abs. 1 lit. b DSGVO) für Konto und Sync; Sicherheit und Missbrauchsabwehr (Art. 6 Abs. 1 lit. f DSGVO) für Sitzungen und Zähler.</p>
 
-      <h3>Link-Freigabe (Notiz per Link teilen)</h3>
+      <h3>Teilen (Notizen und Ordner, Einladungen und Links)</h3>
       <p>
-        Mit einem Abo kannst du eine einzelne Notiz per Link zum Lesen oder Bearbeiten teilen; wer den Link öffnet, braucht <strong>kein Konto</strong>. Auch das ist Ende-zu-Ende-verschlüsselt: Der Schlüssel steht nur im Link hinter dem „#“, dieser Teil wird vom Browser nie an einen Server geschickt. Wir
-        können die geteilte Notiz nicht lesen. Der Server sieht, <strong>dass</strong> eine Freigabe zu einem Bereich existiert (mit Zufalls-Kennung), wann sie erstellt oder widerrufen wurde, wie groß die verschlüsselten Daten sind und wann sich etwas geändert hat. Bei Bearbeiten-Links prüft der Server ein
+        Mit einem Abo kannst du eine Notiz oder einen Ordner (eine Notiz mit allen Unterseiten) teilen, in jedem Vault, auch ohne Sync: Du lädst Personen per E-Mail-Adresse ein (zum Lesen oder Bearbeiten) und/oder gibst einen Link frei. Wer über einen Link öffnet, braucht <strong>kein Konto</strong>. Auch das ist Ende-zu-Ende-verschlüsselt: Der Schlüssel steht nur im Link hinter dem „#“, dieser Teil wird vom Browser nie an einen Server geschickt. Wir
+        können die geteilte Notiz nicht lesen. Der Server sieht, <strong>dass</strong> eine Freigabe deines Kontos existiert (mit Zufalls-Kennung, ob Notiz oder Ordner und wie sie zugänglich ist), wann sie erstellt oder widerrufen wurde, wie groß die verschlüsselten Daten sind und wann sich etwas geändert hat. Bei Bearbeiten-Links prüft der Server ein
         Schreib-Geheimnis, das beim Verbinden kurz bei ihm ankommt; gespeichert wird nur dessen Prüfwert (Hash), nie das Geheimnis selbst. Das Geheimnis erlaubt kein Entschlüsseln.
+      </p>
+      <p>
+        <strong>Eingeladene Personen:</strong> Wenn du jemanden einlädst, verarbeiten wir <strong>deren E-Mail-Adresse</strong> (und, falls sie ein Konto hat, den Namen und den öffentlichen Schlüssel), um die Einladung zuzuordnen und den Freigabe-Schlüssel für deren Konto zu verpacken. Die Adresse liegt, solange die Freigabe besteht, bei uns (Rolle, Status, Zeitpunkt); sie ist für die Person unter „Mit mir geteilt“ sichtbar, die Besitzerin oder der Besitzer sieht sie in der Personenliste. Beim ersten Einladen schicken wir der Person über <strong>Resend</strong> eine einzelne E-Mail mit dem Hinweis, dass dein Name etwas geteilt hat (hat sie noch kein Konto, mit dem Hinweis, dass sie ein kostenloses anlegen kann); die E-Mail enthält <strong>weder Inhalt noch Schlüssel</strong>. Rechtsgrundlage: dein Vertrag mit uns und die berechtigten Interessen der Zusammenarbeit (Art. 6 Abs. 1 lit. b, f DSGVO). Entfernst du eine Person oder beendest die Freigabe, löschen wir die Zeile sofort; dein Konto zu löschen entfernt alle deine Freigaben samt Einladungen.
       </p>
       <p>
         <strong>Besucher ohne Konto:</strong> Beim Öffnen eines Links verarbeitet der Server die IP-Adresse des Besuchers, um Anfragen je Adresse zu begrenzen (Missbrauchsabwehr, Art. 6 Abs. 1 lit. f DSGVO). Dieser Zähler wird spätestens nach 24 Stunden gelöscht. Wir setzen keine Cookies und speichern die geteilte Notiz nicht im Browser des Besuchers. Der Gast-Name bei Bearbeiten-Links (frei wählbar) liegt nur in dessen
@@ -143,7 +146,7 @@ export function DatenschutzPage() {
           <strong>Cloudflare</strong> (Proxy, Workers, D1-Datenbank in Westeuropa, Durable Objects mit EU-Jurisdiktion): Die gespeicherten Daten liegen in der EU. Die Anfragen laufen über das weltweite Netz von Cloudflare und werden dort kurz verarbeitet.
         </li>
         <li>
-          <strong>Resend</strong>: Versand der Anmelde-E-Mails (deine Adresse und der Code).
+          <strong>Resend</strong>: Versand der Anmelde-E-Mails (deine Adresse und der Code) und der Einladungs-E-Mails beim Teilen (Adresse der eingeladenen Person, Name der einladenden Person; kein Inhalt).
         </li>
         <li>
           <strong>GitHub</strong>: Hosting der Web-App, Downloads und Updates der Desktop-App.

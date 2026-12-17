@@ -39,7 +39,7 @@ export function BillingSettings({ userId }: { userId: string }) {
       </span>
       {info && !info.active && (
         <span className="mb-settings-value">
-          {PRICES.monthly} € im Monat oder {PRICES.yearly} € im Jahr (zwei Monate geschenkt). Damit syncst du eigene Notizen und teilst Bereiche und Links; mitarbeiten geht auch ohne Abo.
+          {PRICES.monthly} € im Monat oder {PRICES.yearly} € im Jahr (zwei Monate geschenkt). Damit syncst du deine eigenen Vaults und teilst Notizen und Ordner; mitarbeiten, wenn andere dich einladen, geht auch ohne Abo.
         </span>
       )}
       {info && !info.active && !info.checkoutAvailable && <span className="mb-settings-value">Das Bezahlen ist noch nicht freigeschaltet. Bis dahin gibt es Zugänge auf Einladung (Beta).</span>}

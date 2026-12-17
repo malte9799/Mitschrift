@@ -29,6 +29,7 @@ import { ImpressumPage } from './legal/ImpressumPage';
 import { DatenschutzPage } from './legal/DatenschutzPage';
 import { FilesPage } from './app/FilesPage';
 import { SharePage } from './app/SharePage';
+import { SharedListPage, SharedViewPage } from './app/SharedPages';
 import { parseSharePath } from './sync/share';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
 import '@fontsource/instrument-sans/latin-400.css';
@@ -51,7 +52,12 @@ import './styles/connectors.css';
 // Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
 initBeta();
 // Link-Freigabe (/s/<id>): eigene Seite für Besucher ohne Konto, ohne lokalen Speicher und ohne Referrer.
-const shareId = parseSharePath(location.pathname);
+let shareId = parseSharePath(location.pathname);
+// Ohne Schlüssel im Link (Einladung per Konto): in die App, dort kommt der Schlüssel aus dem Konto.
+if (shareId && !location.hash) {
+  location.replace(`${import.meta.env.BASE_URL}geteilt/${shareId}?beta=sync`);
+  shareId = null;
+}
 if (shareId) {
   const meta = document.createElement('meta');
   meta.name = 'referrer';
@@ -86,6 +92,9 @@ const router = createBrowserRouter(
             { path: '/lernen', element: <LearnPage /> },
             { path: '/dateien', element: <FilesPage /> },
             { path: '/papierkorb', element: <TrashPage /> },
+            // Mit meinem Konto geteilt (eingeladen): Liste und Ansicht in der App.
+            { path: '/geteilt', element: <SharedListPage /> },
+            { path: '/geteilt/:id', element: <SharedViewPage /> },
             // Rechtstexte: öffentlich, ohne Beta-Schalter.
             { path: '/impressum', element: <ImpressumPage /> },
             { path: '/datenschutz', element: <DatenschutzPage /> },
