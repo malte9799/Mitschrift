@@ -71,10 +71,18 @@ export async function checkForUpdates({ manual = false } = {}) {
     if (dismissed === update.version) return;
     set({ kind: 'available', version: update.version, notes: update.body ?? undefined });
   } catch (e) {
-    if (manual) await alertDialog(`Konnte nicht nach Updates suchen. Bist du online?\n\n${String(e)}`);
+    if (!manual) return;
+    // Neue Version ist veröffentlicht, aber für dieses System noch nicht fertig gebaut (oder der Build fehlt) – kein Fehler.
+    if (isMissingPlatform(e)) await alertDialog('Eine neue Version wird gerade noch für dein System gebaut. Versuche es in ein paar Minuten noch einmal.');
+    else await alertDialog(`Konnte nicht nach Updates suchen. Bist du online?\n\n${String(e)}`);
   } finally {
     checking = false;
   }
+}
+
+/** Fehler des Updaters, wenn latest.json kein Paket für dieses System enthält. */
+export function isMissingPlatform(e: unknown): boolean {
+  return /fallback platforms|platforms` object|platform .* not found/i.test(String(e));
 }
 
 /** Lädt die neue Version herunter und installiert sie (wirksam nach dem Neustart). */

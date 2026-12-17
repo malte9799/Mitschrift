@@ -27,6 +27,7 @@ jobs:
     outputs:
       tag: ${{ steps.v.outputs.tag }}
       new: ${{ steps.v.outputs.new }}
+      id: ${{ steps.r.outputs.id }}
     steps:
       - uses: actions/checkout@v7
 
@@ -47,13 +48,21 @@ jobs:
             echo "Neue Version: $tag"
           fi
 
-      - name: Release anlegen
-        if: steps.v.outputs.new == 'true'
+      # Neues Release erst als Entwurf: Installierte Apps fragen „latest“ ab und fänden sonst ein latest.json,
+      # in dem ihr System noch fehlt (Fehler „None of the fallback platforms … were found“). Veröffentlicht wird im Job „notes“.
+      - id: r
+        name: Release anlegen oder finden
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.v.outputs.tag }}
-        # Text kommt im Job „notes“ nach den Builds: tauri-action überschreibt ihn beim Hochladen sonst mit leerem Text.
-        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "Mitschrift $TAG" --notes "Wird gebaut …"
+        run: |
+          # Entwürfe tauchen nur in der Liste auf (nicht unter releases/tags/…); ein Neustart nutzt den vorhandenen Entwurf.
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)"
+          if [ -z "$id" ] && [ "${{ steps.v.outputs.new }}" = "true" ]; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Mitschrift $TAG" --notes "Wird gebaut …"
+            id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)"
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -106,26 +115,27 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
-          # Das Release hat der Job „version“ angelegt; hier kommen nur die Dateien dazu.
-          tagName: ${{ needs.version.outputs.tag }}
+          # Das Release (Entwurf) hat der Job „version“ angelegt; hier kommen nur die Dateien dazu.
+          releaseId: ${{ needs.version.outputs.id }}
           args: ${{ matrix.args }}
           # latest.json fürs Auto-Update der installierten Apps (Standard, hier ausdrücklich).
           includeUpdaterJson: true
 
-  # Release-Text erst nach den Builds setzen (siehe oben). Läuft auch, wenn ein System fehlgeschlagen ist,
-  # und beim Neubau von Hand – „Neuigkeiten dieser Version“ in der App zeigt diesen Text.
+  # Nach den Builds: Text setzen und – wenn alle Systeme da sind – veröffentlichen. Erst dann sehen installierte Apps
+  # die neue Version. Fehlt ein System (z. B. kein macOS-Runner frei), bleibt es Entwurf: Workflow von Hand neu starten.
   notes:
     needs: [version, build]
     if: always() && github.ref == 'refs/heads/main' && (needs.version.outputs.new == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.version.outputs.tag }}
+      ID: ${{ needs.version.outputs.id }}
     steps:
       - name: Release-Text setzen
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.version.outputs.tag }}
         run: |
           # Liste der seit dem letzten Release gemergten PRs (wie „Generate release notes“ auf GitHub).
-          changes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" -q .body)"
+          changes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -q .body)"
           cat > notes.md <<NOTES
           Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
 
@@ -137,4 +147,21 @@ jobs:
 
           $changes
           NOTES
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F body=@notes.md > /dev/null
+
+      - name: Veröffentlichen, wenn alle Systeme gebaut sind
+        run: |
+          draft="$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID" -q .draft)"
+          if [ "$draft" != "true" ]; then echo "Schon veröffentlicht."; exit 0; fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir . --clobber
+          missing="$(node -e '
+            const p = Object.keys(require("./latest.json").platforms);
+            const need = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"];
+            console.log(need.filter((n) => !p.includes(n)).join(" "));
+          ')"
+          if [ -n "$missing" ]; then
+            echo "::error::Noch nicht veröffentlicht – es fehlen: $missing. Workflow „Release“ von Hand neu starten, wenn die Builds durch sind."
+            exit 1
+          fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true > /dev/null
+          echo "$TAG veröffentlicht."
