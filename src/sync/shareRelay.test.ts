@@ -9,7 +9,13 @@ import { KeyRing, generateSecret } from './crypto';
 import { SyncDb } from './db';
 import { FIELD, SyncEngine } from './engine';
 import { ShareSession, newShareCredentials, shareKeyRing, type ShareEntry } from './share';
-import { ShareRelay, addShareEntry, listShares, removeShareEntry } from './shareRelay';
+import { ShareRelay } from './shareRelay';
+import { engineSource } from './noteSource';
+import { indexRegistry } from './shareRegistry';
+
+const addShareEntry = (index: Y.Doc, id: string, e: ShareEntry) => indexRegistry(index).set(id, e);
+const listShares = (index: Y.Doc) => indexRegistry(index).list();
+const removeShareEntry = (index: Y.Doc, id: string) => indexRegistry(index).remove(id);
 
 const schema = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*', toDOM: () => ['p', 0] }, text: {} } });
 const note = (id: string, title = id): Note => ({ id, title, content: '', folder: null, parentId: null, tags: [], starred: false, createdAt: 1, updatedAt: 2 });
@@ -39,7 +45,8 @@ async function device(space: FakeServer, ring: KeyRing, shares: Map<string, Fake
   });
   await engine.start();
   const relay = new ShareRelay({
-    engine,
+    source: engineSource(engine),
+    registry: indexRegistry(engine.index),
     canRelay: () => true,
     backoff: [10],
     transport: (id) => shares.get(id)!.client({ relay: true }),
@@ -173,7 +180,7 @@ describe('Vermittlung Bereich ↔ Freigabe', () => {
 
     // Gerät kommt zurück (neues Gerät mit demselben Bereichszustand).
     space.setOnline(a.net, true);
-    const relay2 = new ShareRelay({ engine: a.engine, canRelay: () => true, backoff: [10], transport: (id) => shares.get(id)!.client({ relay: true }) });
+    const relay2 = new ShareRelay({ source: engineSource(a.engine), registry: indexRegistry(a.engine.index), canRelay: () => true, backoff: [10], transport: (id) => shares.get(id)!.client({ relay: true }) });
     closers.push(() => relay2.stop());
     relay2.start();
     await until(async () => (await noteText(a, 'n1')).includes('Während du weg warst'), 5000);
@@ -222,7 +229,7 @@ describe('Vermittlung Bereich ↔ Freigabe', () => {
     await engine.start();
     await engine.seedNotes([note('n1')], false);
     addShareEntry(engine.index, c.shareId, entry);
-    const relay = new ShareRelay({ engine, canRelay: () => false, backoff: [10], transport: (id) => shares.get(id)!.client({ relay: true }) });
+    const relay = new ShareRelay({ source: engineSource(engine), registry: indexRegistry(engine.index), canRelay: () => false, backoff: [10], transport: (id) => shares.get(id)!.client({ relay: true }) });
     closers.push(() => (relay.stop(), engine.stop()));
     relay.start();
     await new Promise((r) => setTimeout(r, 200));

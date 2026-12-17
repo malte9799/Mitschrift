@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { getActiveAdapter, setSyncHooks } from '@/storage';
 import { activeAppVaultId, createAppVault, getAppVault, removeAppVault, renameAppVault, setActiveAppVault } from '@/storage/appVaults';
 import { getFolderAdapter, getVaultState, openAppVault } from '@/storage/vault';
@@ -12,8 +12,7 @@ import { SyncDb } from './db';
 import type { SyncEngine, SyncStatus } from './engine';
 import { buildCloudList, type CloudVault, type ServerSpace } from './cloudVaults';
 import { acceptInviteWithProof, approvePending, createSpaceWithKey, fetchMembers, loadKeyRing, migrateLegacySecret, putSpaceName, rotateKey } from './spaceKeys';
-import { ShareRelay, addShareEntry, listShares, observeShares, removeShareEntry } from './shareRelay';
-import { buildShareUrl, hashWriteSecret, httpShareTransport, newShareCredentials, type ShareEntry, type ShareRole } from './share';
+import { keepSharesLocally, setSharingEngine } from './sharing';
 import { apiBase, httpTransport, linkOrigin } from './transport';
 import { disableFor, enableFor, type CloudCopy, type SwitchDeps } from './switch';
 import { createVaultSync, type VaultSync } from './vaultSync';
@@ -143,8 +142,6 @@ function setGate(g: SyncGate) {
 }
 let myRole: 'owner' | 'editor' | 'viewer' | null = null;
 let keyRing: KeyRing | null = null;
-/** Vermittelt zwischen den Notizen des Bereichs und ihren Link-Freigaben (nur Geräte mit Schreibrecht). */
-let relay: ShareRelay | null = null;
 
 export const getRing = () => keyRing;
 export const getMyRole = () => myRole;
@@ -245,12 +242,8 @@ async function doStart() {
   });
   setSyncHooks(vs.hooks);
   await vs.start();
-  relay = new ShareRelay({
-    engine: e,
-    canRelay: () => myRole === 'owner' || myRole === 'editor',
-    transport: (id) => httpShareTransport(id, apiBase(isTauri), { relay: true, headers: authHeaders }),
-  });
-  relay.start();
+  // Teilen läuft unabhängig vom Sync; mit Sync liegen Liste und Notizen der Freigaben im Bereich (alle Geräte vermitteln).
+  setSharingEngine(e);
   listeners.forEach((l) => l());
   void ownerDuties(config.spaceId);
   void pushCloudName(config.spaceId, ring);
@@ -267,7 +260,6 @@ export async function ownerDuties(spaceId: string): Promise<{ approved: number; 
     const me = await api<{ role: 'owner' | 'editor' | 'viewer' }>('GET', `/api/spaces/${encodeURIComponent(spaceId)}/me`);
     myRole = me.role;
     listeners.forEach((l) => l());
-    void relay?.reconcile();
     if (me.role !== 'owner' || !keyRing) return null;
     const list = await fetchMembers(spaceId);
     // Ein Mitglied wurde entfernt, aber die Rotation fehlt noch (Gerät ging dazwischen offline): jetzt nachholen.
@@ -369,6 +361,8 @@ export type { CloudCopy } from './switch';
  */
 export async function disableSyncFor(target: LinkTarget, cloud: CloudCopy): Promise<void> {
   const isCurrent = sameTarget(target, currentLinkTarget());
+  // Freigaben, die im Bereich lagen, bleiben auf diesem Gerät erhalten.
+  if (isCurrent) await keepSharesLocally().catch(() => undefined);
   const was = await disableFor(switchDeps, target, cloud, () => isCurrent && stopSync());
   if (was === null) return;
   if (isCurrent) setCurrentLink(null);
@@ -428,6 +422,7 @@ async function handleGone(spaceId: string) {
     const name = currentVaultName();
     const t = currentLinkTarget();
     // Wie „Sync ausschalten, Cloud-Kopie behalten“: nur lokal trennen, kein Aufruf an den Server.
+    await keepSharesLocally().catch(() => undefined);
     if (t) await disableFor(switchDeps, t, 'keep', stopSync);
     setCurrentLink(null);
     writeGone([...goneCache, { name, at: Date.now() }]);
@@ -540,8 +535,6 @@ export async function completePendingJoin(): Promise<JoinResult> {
 
 /** Engine und Link-Relay anhalten (z. B. wenn der Sync-Schalter ausgeht oder der Vault getrennt wird). Notizen, Konto und Schlüssel bleiben; `startSync()` setzt wieder auf. */
 export function stopSync() {
-  relay?.stop();
-  relay = null;
   vaultSync?.stop();
   vaultSync = null;
   engine = null;
@@ -550,6 +543,8 @@ export function stopSync() {
   clearTimeout(waitTimer);
   setSyncHooks(null);
   listeners.forEach((l) => l());
+  // Ohne Engine liegen die Freigaben wieder auf diesem Gerät.
+  setSharingEngine(null);
 }
 
 export function useSyncStatus(): SyncStatus {
@@ -580,56 +575,4 @@ export function useMyRole() {
     },
     () => myRole,
   );
-}
-
-// ---- Link-Freigaben ----------------------------------------------------------------------------------------------------
-
-/** Adresse, die man weitergibt: in der App immer die Web-Adresse (nicht die lokale), sonst die der Seite. */
-export const shareOrigin = () => linkOrigin(isTauri);
-
-export const shareLinkFor = (shareId: string, e: ShareEntry) => buildShareUrl({ shareId, key: e.key, writeSecret: e.writeSecret }, shareOrigin());
-
-/**
- * Link-Freigabe für eine Notiz erstellen (lesen oder bearbeiten). Der Server legt nur die Zeile an (Abo des Bereichs-Besitzers nötig);
- * Schlüssel und Schreib-Geheimnis landen verschlüsselt im Index des Bereichs, damit alle Geräte vermitteln und widerrufen können.
- */
-export async function createShareLink(noteId: string, role: ShareRole): Promise<{ shareId: string; url: string }> {
-  const config = getSyncConfig();
-  if (!engine || !config) throw new Error('Der Sync läuft noch nicht.');
-  await engine.ready;
-  if (!engine.hasNote(noteId)) throw new Error('Diese Notiz ist noch nicht synchronisiert. Versuche es gleich noch einmal.');
-  const c = newShareCredentials(role);
-  await api('POST', `/api/spaces/${encodeURIComponent(config.spaceId)}/shares`, { id: c.shareId, ...(c.writeSecret ? { writeHash: await hashWriteSecret(c.writeSecret) } : {}) });
-  const entry: ShareEntry = { noteId, key: c.key, role, createdAt: Date.now(), ...(c.writeSecret ? { writeSecret: c.writeSecret } : {}) };
-  addShareEntry(engine.index, c.shareId, entry);
-  void relay?.reconcile();
-  return { shareId: c.shareId, url: shareLinkFor(c.shareId, entry) };
-}
-
-/** Link widerrufen: Der Server sperrt ihn sofort und leert den Raum, danach verschwindet der Eintrag aus dem Index. */
-export async function revokeShareLink(shareId: string): Promise<void> {
-  if (!engine) throw new Error('Der Sync läuft noch nicht.');
-  try {
-    await api('DELETE', `/api/shares/${encodeURIComponent(shareId)}`);
-  } catch (e) {
-    // Gibt es sie auf dem Server nicht (mehr), soll der Eintrag trotzdem weg.
-    if (!(e instanceof ApiError) || e.status !== 404) throw e;
-  }
-  removeShareEntry(engine.index, shareId);
-  void relay?.reconcile();
-}
-
-/** Aktive Link-Freigaben einer Notiz (aktualisiert sich, wenn andere Geräte Links erstellen oder widerrufen). */
-export function useNoteShares(noteId: string): { shareId: string; entry: ShareEntry }[] {
-  const status = useSyncStatus();
-  const [list, setList] = useState<{ shareId: string; entry: ShareEntry }[]>([]);
-  const running = status.conn !== 'off';
-  useEffect(() => {
-    const e = engine;
-    if (!e || !running) return setList([]);
-    const read = () => setList(listShares(e.index).filter((s) => s.entry.noteId === noteId).sort((a, b) => a.entry.createdAt - b.entry.createdAt));
-    read();
-    return observeShares(e.index, read);
-  }, [noteId, running]);
-  return list;
 }

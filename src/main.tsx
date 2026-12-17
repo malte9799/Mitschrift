@@ -17,6 +17,7 @@ import { initAppUpdates } from './app/appUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
 import { currentUser, openLogin } from './account';
+import { startSharing } from './sync/sharing';
 import { startSync, getSyncConfig, loadVaultLink, parseLink, setPendingJoin } from './sync';
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
@@ -136,6 +137,7 @@ if (shareId) {
     await loadVaultLink();
     offerJoinFromHash(state.kind);
     void startSync();
+    await startSharing().catch(() => undefined);
     // App: kein Vault gewählt oder nicht erreichbar → Vault-Verwaltung als Startbildschirm (wie Obsidian).
     if (state.kind === 'picker' || (isTauri && state.kind === 'error')) root.render(<VaultManager mode="startup" />);
     else if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={() => void loadVaultLink().then(() => (void startSync(), renderApp()))} />);

@@ -50,6 +50,16 @@ let syncHooks: SyncHooks | null = null;
 export function setSyncHooks(hooks: SyncHooks | null) {
   syncHooks = hooks;
 }
+/** Weitere Beobachter lokaler Änderungen (z. B. das Teilen in Vaults ohne Sync), neben den Sync-Hooks. */
+const extraHooks = new Set<SyncHooks>();
+export function addNoteListener(hooks: SyncHooks): () => void {
+  extraHooks.add(hooks);
+  return () => extraHooks.delete(hooks);
+}
+const notify = (fn: (h: SyncHooks) => void) => {
+  if (syncHooks) safely(() => fn(syncHooks!));
+  for (const h of extraHooks) safely(() => fn(h));
+};
 /** Fehler des Sync dürfen lokales Speichern nie stören. */
 const safely = (fn: () => void) => {
   try {
@@ -63,22 +73,22 @@ const safely = (fn: () => void) => {
 const wrapped: Partial<StorageAdapter> = {
   async createNote(init) {
     const note = await active.createNote(init);
-    if (syncHooks) safely(() => syncHooks!.afterCreate(note));
+    notify((h) => h.afterCreate(note));
     return note;
   },
   async updateNote(id: string, patch: NotePatch) {
     await captureBeforeUpdate(active, id, patch);
     const note = await active.updateNote(id, patch);
-    if (note && syncHooks) safely(() => syncHooks!.afterUpdate(note, patch));
+    if (note) notify((h) => h.afterUpdate(note, patch));
     return note;
   },
   async deleteNote(id: string) {
     await active.deleteNote(id);
-    if (syncHooks) safely(() => syncHooks!.afterDelete(id));
+    notify((h) => h.afterDelete(id));
   },
   async restoreNote(id: string) {
     const note = await active.restoreNote(id);
-    if (note && syncHooks) safely(() => syncHooks!.afterRestore(note));
+    if (note) notify((h) => h.afterRestore(note));
     return note;
   },
   async purgeNote(id: string) {

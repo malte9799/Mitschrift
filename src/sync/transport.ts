@@ -17,7 +17,7 @@ export interface ConnectionHandlers {
   onMessage(text: string): void;
   onClose(): void;
   /** Server verweigert den Zugang (401 nicht angemeldet, 403 kein Mitglied, 410 Bereich gelöscht) – nicht endlos wiederholen. */
-  onDenied(status: number): void;
+  onDenied(status: number, code?: string): void;
 }
 
 export interface Transport {
@@ -28,7 +28,11 @@ export interface Transport {
 
 /** HTTP-Fehler des Servers (Status bleibt für 401/403-Behandlung erhalten). */
 export class HttpStatusError extends Error {
-  constructor(public status: number) {
+  constructor(
+    public status: number,
+    /** Maschinenlesbarer Grund des Servers (z. B. `invite_only`). */
+    public code?: string,
+  ) {
     super(`Server: ${status}`);
   }
 }

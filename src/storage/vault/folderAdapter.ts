@@ -31,6 +31,7 @@ const VERSIONS_DIR = `${META_DIR}/verlauf`;
 const versionsPath = (noteId: string) => `${VERSIONS_DIR}/${noteId.replace(/[^\w-]/g, '_')}.json`;
 /** Verknüpfung dieses Ordners mit einem Sync-Bereich: `{ "spaceId": "…" }`. Liegt im Ordner, überlebt also Umbenennen und Verschieben. */
 export const SYNC_LINK_PATH = `${META_DIR}/sync.json`;
+const SHARES_PATH = `${META_DIR}/shares.json`;
 const notePath = (stem: string) => `${NOTES_DIR}/${stem}${NOTE_EXT}`;
 
 const META = {
@@ -86,6 +87,9 @@ export interface FolderAdapter extends StorageAdapter {
   readSyncLink(): Promise<{ spaceId: string } | null>;
   /** Setzt oder (mit `null`) entfernt die Verknüpfung. */
   writeSyncLink(link: { spaceId: string } | null): Promise<void>;
+  /** Welche Notizen dieses Ordners geteilt werden (`.mitschrift/shares.json`, Text; Inhalt gehört `sync/shareRegistry.ts`). */
+  readSharesFile(): Promise<string | null>;
+  writeSharesFile(text: string | null): Promise<void>;
   /** Hält den Abgleich mit dem Ordner an (`true`) oder lässt ihn wieder zu – während eines Imports. */
   holdScan(on: boolean): void;
 }
@@ -713,6 +717,18 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
 
     readSyncLink: () => readSyncLinkFile(fs),
     writeSyncLink: (link) => writeSyncLinkFile(fs, link),
+    async readSharesFile() {
+      try {
+        const f = await fs.read(SHARES_PATH);
+        return f ? await f.blob.text() : null;
+      } catch {
+        return null;
+      }
+    },
+    async writeSharesFile(text) {
+      if (text === null) await fs.remove(SHARES_PATH).catch(() => undefined);
+      else await fs.write(SHARES_PATH, text);
+    },
 
     async updateNote(id, patch: NotePatch) {
       const prev = notes.get(id);

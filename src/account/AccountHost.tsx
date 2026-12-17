@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { alertDialog } from '@/ui/Dialog';
 import { betaEnabled } from '@/sync/beta';
 import { completePendingJoin, getEngine, getPendingJoin, startSync } from '@/sync';
+import { startSharing } from '@/sync/sharing';
 import { KeyDialog } from './KeyDialog';
 import { LoginDialog } from './LoginDialog';
 import { UnlockInbox } from './UnlockViews';
@@ -33,6 +34,7 @@ function AccountHostInner() {
     if (keyState === 'ready') {
       getEngine()?.retry();
       void startSync();
+      void startSharing();
       void completePendingJoin().then(async (r) => {
         if (r.kind === 'error') await alertDialog(r.message);
         if (r.kind === 'joined') window.setTimeout(() => location.reload(), 150);
