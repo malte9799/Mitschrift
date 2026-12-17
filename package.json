@@ -15,7 +15,8 @@
     "legal:check": "node scripts/legal-check.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "release:mac": "node scripts/release-mac.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

@@ -13,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       mac_runner:
-        description: 'macOS-Runner (Intel nehmen, wenn Apple-Silicon-Runner überlastet sind – baut trotzdem für beide)'
+        description: 'macOS-Build: Runner (Intel, wenn Apple-Silicon-Runner überlastet sind – baut trotzdem für beide) oder „local“ (pnpm release:mac auf dem eigenen Mac)'
         type: choice
-        options: [macos-latest, macos-15-intel]
-        default: macos-latest
+        options: [default, macos-latest, macos-15-intel, local]
+        default: default
 
 permissions:
   contents: write
@@ -34,6 +34,7 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       new: ${{ steps.v.outputs.new }}
       id: ${{ steps.r.outputs.id }}
+      matrix: ${{ steps.m.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
 
@@ -53,6 +54,25 @@ jobs:
             echo "new=true" >> "$GITHUB_OUTPUT"
             echo "Neue Version: $tag"
           fi
+
+      # Welche Systeme GitHub baut. macOS kommt aus der Eingabe beim Start von Hand, sonst aus der Repository-Variable
+      # MAC_BUILD (Settings → Secrets and variables → Actions → Variables): „local“ = macOS baut `pnpm release:mac`
+      # auf dem eigenen Mac und veröffentlicht dann; sonst der Name des Runners. Ohne Angabe macos-latest.
+      - id: m
+        name: Build-Matrix
+        env:
+          INPUT_MAC: ${{ inputs.mac_runner }}
+          VAR_MAC: ${{ vars.MAC_BUILD }}
+        run: |
+          mac="$INPUT_MAC"
+          if [ -z "$mac" ] || [ "$mac" = "default" ]; then mac="${VAR_MAC:-macos-latest}"; fi
+          matrix='[{"platform":"windows-latest","runner":"windows-latest","args":""},{"platform":"ubuntu-22.04","runner":"ubuntu-22.04","args":""}]'
+          if [ "$mac" = "local" ]; then
+            echo "::notice::macOS wird lokal gebaut: nach den Builds auf dem Mac \`pnpm release:mac\` ausführen."
+          else
+            matrix="$(echo "$matrix" | jq -c --arg r "$mac" '[{"platform":"macos","runner":$r,"args":"--target universal-apple-darwin"}] + .')"
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
       # Neues Release erst als Entwurf: Installierte Apps fragen „latest“ ab und fänden sonst ein latest.json,
       # in dem ihr System noch fehlt (Fehler „None of the fallback platforms … were found“). Veröffentlicht wird im Job „notes“.
@@ -78,16 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos
-            runner: ${{ inputs.mac_runner || 'macos-latest' }}
-            args: --target universal-apple-darwin
-          - platform: windows-latest
-            runner: windows-latest
-            args: ''
-          - platform: ubuntu-22.04
-            runner: ubuntu-22.04
-            args: ''
+        include: ${{ fromJSON(needs.version.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     # Ohne Runner bricht GitHub nach rund 15 Minuten Warten selbst ab; laufende Builds brauchen ~6 Minuten.
     timeout-minutes: 30
@@ -171,7 +182,7 @@ jobs:
             console.log(need.filter((n) => !p.includes(n)).join(" "));
           ')"
           if [ -n "$missing" ]; then
-            echo "::error::Noch nicht veröffentlicht – es fehlen: $missing. Workflow „Release“ von Hand neu starten, wenn die Builds durch sind."
+            echo "::error::Noch nicht veröffentlicht – es fehlen: $missing. Bei lokalem macOS-Build jetzt \`pnpm release:mac\` ausführen, sonst den Workflow „Release“ von Hand neu starten."
             exit 1
           fi
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true > /dev/null
