@@ -25,6 +25,9 @@ interface Row {
   sealed_amk: string | null;
 }
 
+/** So lange bleibt eine Zähler-Zeile höchstens liegen (Aufräumen: täglicher Lauf in src/retention.ts; die Fenster sind höchstens eine Stunde lang). */
+export const RATE_LIMIT_KEEP_MS = 24 * 60 * 60 * 1000;
+
 /** Mengenbegrenzung: höchstens `limit` Aufrufe je Schlüssel (z. B. IP) und Zeitfenster. Wirft 429. */
 export async function rateLimit(db: Db, key: string, limit: number, windowMs: number, now = Date.now()): Promise<void> {
   const rows = await db.all<{ count: number }>(

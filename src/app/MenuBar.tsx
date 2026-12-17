@@ -40,6 +40,7 @@ import { ContextMenuHost } from '@/ui/contextMenu';
 import { checkForUpdates } from './appUpdate';
 import { UpdateNotice } from './UpdateNotice';
 import { openReportDialog, ReportDialogHost } from './ReportDialog';
+import { ShareDialogHost, canShareLinks, openShareDialog } from './ShareDialog';
 import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
@@ -402,6 +403,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         },
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
         { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
+        ...(canShareLinks() ? [{ label: 'Link teilen …', disabled: !note, action: () => note && openShareDialog(note) }] : []),
         ...(isTauri ? [{ label: 'KI-Assistent & Konnektoren …', shortcut: '⌥⌘A', bind: true, action: openAiDialog }, { label: 'Frage an der Schreibmarke beantworten', shortcut: '⌥⌘↩', disabled: !ed, action: () => ed && void import('@/connectors/answer').then((m) => m.answerAtCursor(ed)) }] : []),
         { label: 'Notiz löschen …', disabled: !note, action: () => active?.remove() },
       ],
@@ -690,6 +692,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       {isTauri && managerOpen && <VaultManager mode="overlay" />}
       <ContextMenuHost />
       <ReportDialogHost />
+      <ShareDialogHost />
       {(isTauri || import.meta.env.DEV) && <UpdateNotice />}
       <SettingsDialog
         open={settings}

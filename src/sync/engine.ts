@@ -31,6 +31,8 @@ export interface SyncStatus {
   seeding: { done: number; total: number } | null;
   /** HTTP-Status der Ablehnung, solange `conn === 'denied'`. */
   denied?: 401 | 403;
+  /** Der Server nimmt keine Änderungen an (Abo des Besitzers abgelaufen). Lesen geht, Änderungen bleiben lokal in der Warteschlange. */
+  paused?: boolean;
 }
 
 /** Wie der Sync Änderungen von anderen Geräten in den lokalen Speicher bringt (siehe bridge.ts). */
@@ -68,6 +70,8 @@ const INDEX = 'index';
 export const FIELD = 'default';
 const PAGE = 500;
 const SEED_BATCH = 100;
+/** Pausierter Bereich: so lange warten, bevor neu verbunden wird, um zu sehen, ob das Abo wieder gilt. */
+const PAUSE_RETRY_MS = 60_000;
 const BACKOFF = [1000, 2000, 5000, 10000, 30000];
 
 const noteKey = (id: string) => `n:${id}`;
@@ -105,6 +109,40 @@ function fillFragment(schema: Schema, json: object, frag: Y.XmlFragment, id: str
   }
 }
 
+/** JSON mit sortierten Schlüsseln, damit gleicher Inhalt immer denselben Text ergibt. */
+function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+/** Yjs-clientID aus (Notiz, Inhalt): erste 4 Byte von SHA-256 als vorzeichenlose 32-Bit-Zahl (nie 0). */
+export async function seedClientId(noteId: string, json: object): Promise<number> {
+  const bytes = new TextEncoder().encode(`${noteId}\0${canonicalJson(json)}`);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return (new DataView(hash.buffer).getUint32(0) || 1) >>> 0;
+}
+
+/**
+ * Anfangsinhalt einer Notiz als Y-Update. Der Zustand entsteht in einem Hilfsdokument, dessen clientID aus Notiz und
+ * Inhalt abgeleitet ist: Zwei Geräte, die dieselbe Notiz unabhängig voneinander übernehmen, erzeugen bytegleiche
+ * Einträge, die Yjs beim Zusammenführen als einen Satz behandelt (statt den Inhalt doppelt einzufügen). Diese
+ * clientID wird nie zum Bearbeiten benutzt.
+ */
+export async function buildSeedUpdate(schema: Schema, id: string, json: object | null): Promise<Uint8Array> {
+  const doc = new Y.Doc();
+  if (json) {
+    doc.clientID = await seedClientId(id, json);
+    fillFragment(schema, json, doc.getXmlFragment(FIELD), id);
+  }
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return update;
+}
+
 export class SyncEngine {
   readonly index = new Y.Doc();
   private notes = this.index.getMap<Y.Map<unknown>>('notes');
@@ -122,6 +160,7 @@ export class SyncEngine {
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private chain: Promise<unknown> = Promise.resolve();
   private flushing = false;
+  private pauseTimer: ReturnType<typeof setTimeout> | undefined;
   private idCache = new Map<string, string>();
   private idToKey = new Map<string, string>();
   private pendingMeta = new Set<string>();
@@ -186,6 +225,7 @@ export class SyncEngine {
   stop() {
     this.stopped = true;
     clearTimeout(this.reconnectTimer);
+    clearTimeout(this.pauseTimer);
     for (const t of this.persistTimers.values()) clearTimeout(t);
     this.persistTimers.clear();
     this.conn?.close();
@@ -330,7 +370,8 @@ export class SyncEngine {
     const e = await this.loadDoc(noteKey(id));
     const frag = e.doc.getXmlFragment(FIELD);
     const json = contentToDocJson(content);
-    if (!frag.length && json) fillFragment(await this.o.schema(), json, frag, id);
+    // Nicht selbst ins Dokument schreiben (eigene zufällige clientID), sondern das deterministische Seed-Update einspielen.
+    if (!frag.length && json) Y.applyUpdate(e.doc, await buildSeedUpdate(await this.o.schema(), id, json));
     this.dropIfUnused(noteKey(id));
   }
 
@@ -364,11 +405,7 @@ export class SyncEngine {
       const batch = todo.slice(i, i + SEED_BATCH).filter((n) => !this.notes.has(n.id));
       const items: { docKey: string; state: Uint8Array }[] = [];
       for (const n of batch) {
-        const doc = new Y.Doc();
-        const json = contentToDocJson(n.content);
-        if (json) fillFragment(schema, json, doc.getXmlFragment(FIELD), n.id);
-        items.push({ docKey: noteKey(n.id), state: Y.encodeStateAsUpdate(doc) });
-        doc.destroy();
+        items.push({ docKey: noteKey(n.id), state: await buildSeedUpdate(schema, n.id, contentToDocJson(n.content)) });
       }
       await this.o.db.putMany(items);
       this.set({ pending: this.status.pending + items.length });
@@ -417,7 +454,7 @@ export class SyncEngine {
 
   /** Schickt alles aus der Warteschlange, sobald verbunden. Bestätigungen lösen die nächste Runde aus. */
   async flush() {
-    if (!this.conn || this.status.conn !== 'online' || this.flushing) return;
+    if (!this.conn || this.status.conn !== 'online' || this.flushing || this.status.paused) return;
     this.flushing = true;
     try {
       const rows = await this.o.db.outboxBatch(100);
@@ -442,14 +479,15 @@ export class SyncEngine {
   private async sendAwareness(docKey: string, bytes: Uint8Array) {
     if (!this.conn || this.status.conn !== 'online') return;
     const data = toBase64(await encrypt(this.o.keys, pack(docKey, bytes)));
-    this.conn.send(JSON.stringify({ t: 'aware', data }));
+    this.conn?.send(JSON.stringify({ t: 'aware', data })); // die Verbindung kann während des Verschlüsselns weggefallen sein
   }
 
   // ---- Verbinden --------------------------------------------------------------------------------------------------
 
   private connect() {
     if (this.stopped) return;
-    this.set({ conn: 'connecting' });
+    // Pausiert der Server noch, meldet er es gleich nach dem Verbinden wieder (`notice`).
+    this.set({ conn: 'connecting', paused: false });
     this.buffer = [];
     this.catchingUp = true;
     let conn: Connection;
@@ -523,7 +561,7 @@ export class SyncEngine {
   }
 
   private async onMessage(text: string) {
-    let msg: { t: string; id?: number; seq?: number; docId?: string; data?: string; kind?: string };
+    let msg: { t: string; id?: number; seq?: number; docId?: string; data?: string; kind?: string; code?: string };
     try {
       msg = JSON.parse(text);
     } catch {
@@ -532,7 +570,20 @@ export class SyncEngine {
     if (msg.t === 'ack' && typeof msg.id === 'number') await this.onAck(msg.id);
     else if (msg.t === 'update' && msg.seq != null && msg.docId && msg.data) await this.applyRemote([{ seq: msg.seq, docId: msg.docId, data: msg.data }]);
     else if (msg.t === 'aware' && msg.data) await this.applyAwareness(msg.data);
-    else if (msg.t === 'notice' && typeof msg.kind === 'string') this.o.onNotice?.(msg.kind);
+    else if (msg.t === 'notice' && msg.kind === 'paused') this.pause();
+    else if (msg.t === 'error' && msg.code === 'paused') {
+      // Die Änderung bleibt in der Warteschlange und geht später raus.
+      if (typeof msg.id === 'number') this.inFlight.delete(msg.id);
+      this.pause();
+    } else if (msg.t === 'notice' && typeof msg.kind === 'string') this.o.onNotice?.(msg.kind);
+  }
+
+  /** Server nimmt nichts an (Abo abgelaufen): nicht weiter senden, nach einer Minute neu verbinden und nachsehen, ob es wieder geht. */
+  private pause() {
+    if (this.status.paused) return;
+    this.set({ paused: true });
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = setTimeout(() => this.conn?.close(), PAUSE_RETRY_MS);
   }
 
   private async applyAwareness(data: string) {

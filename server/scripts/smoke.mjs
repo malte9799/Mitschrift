@@ -16,7 +16,7 @@ const root = new URL('..', import.meta.url).pathname;
 // Echten Client-Code (Schlüssel, Verpacken, Nachrichten) in einem Stück bündeln, damit der Rauchtest ihn gegen den Server benutzt.
 const repo = new URL('../..', import.meta.url).pathname;
 await build({
-  stdin: { contents: "export * from './src/sync/keys.ts'; export * from './src/sync/crypto.ts';", resolveDir: repo, loader: 'ts' },
+  stdin: { contents: "export * from './src/sync/keys.ts'; export * from './src/sync/crypto.ts'; export * from './src/sync/share.ts'; export * as Y from 'yjs';", resolveDir: repo, loader: 'ts' },
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -36,7 +36,7 @@ if (mig.status !== 0) {
 let log = '';
 const wr = spawn(
   'pnpm',
-  ['exec', 'wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--var', 'BETTER_AUTH_SECRET:smoke-test-secret-smoke-test-secret-123', '--var', 'ALLOW_LOCAL_ORIGINS:1'],
+  ['exec', 'wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--test-scheduled', '--var', 'BETTER_AUTH_SECRET:smoke-test-secret-smoke-test-secret-123', '--var', 'ALLOW_LOCAL_ORIGINS:1', '--var', 'BILLING_CACHE_MS:200'],
   { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
 );
 wr.stdout.on('data', (d) => (log += d));
@@ -102,6 +102,8 @@ function connectWs(spaceId, ticket) {
   });
 }
 
+const anon0 = (method, path, body) => fetch(BASE + path, { method, headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+
 try {
   for (let i = 0; i < 150 && !log.includes('Ready on'); i++) await sleep(200);
   if (!log.includes('Ready on')) throw new Error('wrangler dev startet nicht:\n' + log);
@@ -145,6 +147,20 @@ try {
   const got = await (await anna.cl.req('GET', '/api/account/keys')).json();
   check('Konto-Schlüssel abrufen: privater Schlüssel nur mit Konto-Schlüssel lesbar, AMK nur mit Wiederherstellungsschlüssel', K.toBase64Url(await K.unwrapPrivateKey(anna.amk, K.fromBase64Url(got.encPrivateKey), anna.id)) === K.toBase64Url(anna.kp.privateKey) && K.toBase64Url(await K.unwrapAmk(K.fromBase64Url(got.wrappedAmkRecovery), anna.recovery, anna.id)) === K.toBase64Url(anna.amk));
   check('Server speichert den Konto-Schlüssel nie im Klartext', !JSON.stringify(got).includes(K.toBase64Url(anna.amk)));
+
+  // ---- Phase 4: Abo. Ohne Abo kein eigener Bereich; Beta-Zugang vergibt das Skript `grant.mjs` ----
+  const grantCli = (...a) => spawnSync('node', ['scripts/grant.mjs', ...a, '--persist-to', state], { cwd: root, encoding: 'utf8' });
+  const billing0 = await (await a.req('GET', '/api/billing')).json();
+  check('Abo: ohne Zugang „kein Abo“, Checkout nicht verfügbar', billing0.active === false && billing0.status === 'none' && billing0.checkoutAvailable === false, JSON.stringify(billing0));
+  const noSub = await a.req('POST', '/api/spaces', { id: K.generateSpaceId() });
+  const noSubBody = await noSub.json();
+  check('Abo: ohne Abo kann niemand einen Bereich anlegen (403, subscription_required)', noSub.status === 403 && noSubBody.code === 'subscription_required', JSON.stringify(noSubBody));
+  check('Abo: Checkout und Portal 501, Webhook für Beta 404', (await a.req('POST', '/api/billing/checkout', { plan: 'monthly' })).status === 501 && (await a.req('POST', '/api/billing/portal', {})).status === 501 && (await anon0('POST', '/api/billing/webhook/beta')).status === 404);
+  const g = grantCli('anna@example.com');
+  check('Abo: grant.mjs vergibt Beta-Zugang', g.status === 0, g.stdout + g.stderr);
+  check('Abo: Zugang für unbekannte E-Mail wird gemeldet', grantCli('niemand@example.com').status !== 0);
+  const billing1 = await (await a.req('GET', '/api/billing')).json();
+  check('Abo: danach „Beta-Zugang“ aktiv', billing1.active === true && billing1.provider === 'beta' && billing1.status === 'active', JSON.stringify(billing1));
 
   // Bereich anlegen: Gerät wählt die ID und verpackt Version 1 für den Besitzer.
   const secret = K.generateSecret();
@@ -265,6 +281,35 @@ try {
   check('Betrachter darf lesen (2 Updates im Log)', ups.updates?.length === 2, JSON.stringify(ups));
   check('Betrachter: Verdichten 403', (await d.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 403);
   check('Bearbeiter: Verdichten ok', (await b.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 200);
+
+  // ---- Abo des Besitzers endet: pausiert (nichts wird gelöscht), Mitglied ohne Abo liest weiter; mit neuem Abo geht es weiter ----
+  check('Abo: Bearbeiter Ben hat selbst kein Abo und darf trotzdem mitarbeiten', (await (await b.req('GET', '/api/billing')).json()).active === false);
+  check('Abo: Ben kann keinen eigenen Bereich anlegen (403)', (await b.req('POST', '/api/spaces', { id: K.generateSpaceId() })).status === 403);
+  check('Abo: Besitzer-Zugang entziehen', grantCli('anna@example.com', '--revoke').status === 0);
+  await sleep(500); // Zwischenspeicher im Bereich (200 ms im Rauchtest)
+  const nb = wb.msgs.length;
+  wb.ws.send(JSON.stringify({ t: 'update', id: 20, docId, data: b64(await K.encrypt(users.ben.ring, K.pack('n:abc', enc('Pause')))) }));
+  await sleep(500);
+  const pausedErr = wb.msgs.slice(nb).find((m) => m.t === 'error' && m.id === 20);
+  check('Abo abgelaufen: Schreiben des Mitglieds abgelehnt (code paused, klare Meldung), kein Ack', pausedErr?.code === 'paused' && /Abo des Besitzers abgelaufen/.test(pausedErr.message) && !wb.msgs.slice(nb).some((m) => m.t === 'ack'), JSON.stringify(wb.msgs.slice(nb)));
+  const na = wa.msgs.length;
+  wa.ws.send(JSON.stringify({ t: 'update', id: 21, docId, data: b64(await K.encrypt(anna.ring, K.pack('n:abc', enc('Pause')))) }));
+  await sleep(300);
+  check('Abo abgelaufen: auch der Besitzer schreibt nicht', wa.msgs.slice(na).some((m) => m.t === 'error' && m.id === 21 && m.code === 'paused'));
+  check('Abo abgelaufen: Lesen und Aufholen gehen weiter, nichts wurde gelöscht', (await (await b.req('GET', `/api/spaces/${id}/updates?since=0`)).json()).updates?.length >= 1);
+  const wb2 = await openWs(b, id);
+  await sleep(300);
+  check('Abo abgelaufen: neue Verbindung bekommt gleich den Hinweis „paused“', wb2.status === 101 && wb2.msgs.some((m) => m.t === 'notice' && m.kind === 'paused'));
+  wb2.ws?.close();
+  check('Abo abgelaufen: Verdichten abgelehnt (402), Einladen gesperrt (403)', (await b.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 402 && (await a.req('POST', `/api/spaces/${id}/invites`, { role: 'viewer', encSecret: 'AAAA', keyVersion: 1 })).status === 403);
+  check('Abo abgelaufen: GET /api/billing meldet „beendet“', (await (await a.req('GET', '/api/billing')).json()).status === 'ended');
+  check('Abo: erneut vergeben, danach geht es weiter', grantCli('anna@example.com').status === 0);
+  await sleep(500);
+  const wb3 = await openWs(b, id);
+  await sleep(300);
+  check('Wieder aktiv: kein Hinweis „paused“, Verdichten (Schreibweg) geht', !wb3.msgs.some((m) => m.t === 'notice' && m.kind === 'paused') && (await b.req('POST', `/api/spaces/${id}/compact`, { docId, upToSeq: 2, data: 'AA==' })).status === 200);
+  wb3.ws?.close();
+
 
   const spaces = await (await b.req('GET', '/api/spaces')).json();
   check('Bereichsliste für weitere Geräte', spaces.spaces.length === 1 && spaces.spaces[0].id === id);
@@ -527,11 +572,201 @@ try {
   chA.ws?.close();
   chO.ws?.close();
 
+  // ---- Link-Freigabe (Phase 5): Besitzer erstellt Links, anonyme Besucher lesen/schreiben, Widerruf, Pause ----
+  const shareWs = (sid, ticket) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(`ws://localhost:${PORT}/api/shares/${sid}/ws?ticket=${encodeURIComponent(ticket)}`);
+      const msgs = [];
+      const state = { closeCode: null };
+      ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
+      ws.onclose = (e) => (state.closeCode = e.code);
+      ws.onopen = () => resolve({ ws, msgs, state, status: 101 });
+      ws.onerror = () => resolve({ status: 0 });
+    });
+  const shareTicket = (sid, body = {}, cl = null) => (cl ? cl.req('POST', `/api/shares/${sid}/ticket`, body) : anon0('POST', `/api/shares/${sid}/ticket`, body));
+  const readCreds = K.newShareCredentials('read');
+  const editCreds = K.newShareCredentials('edit');
+  check('Freigabe: ohne Anmeldung erstellen: 401', (await anon0('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 401);
+  check('Freigabe: Fremde und Betrachter dürfen nicht erstellen (403)', (await users.ben.cl.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 403 && (await o.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 403);
+  check('Freigabe: Besitzer erstellt Lese-Link', (await a.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 201);
+  check('Freigabe: Besitzer erstellt Bearbeiten-Link (nur der Hash des Schreib-Geheimnisses geht an den Server)', (await a.req('POST', `/api/spaces/${id}/shares`, { id: editCreds.shareId, writeHash: await K.hashWriteSecret(editCreds.writeSecret) })).status === 201);
+  check('Freigabe: ID ein zweites Mal / kaputter Nachweis abgelehnt (409/400)', (await a.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 409 && (await a.req('POST', `/api/spaces/${id}/shares`, { id: K.generateSpaceId(), writeHash: 'x' })).status === 400);
+
+  const tRead = await (await shareTicket(readCreds.shareId)).json();
+  const tEditViewer = await (await shareTicket(editCreds.shareId)).json();
+  const tEdit = await (await shareTicket(editCreds.shareId, { writeSecret: editCreds.writeSecret })).json();
+  check('Freigabe: anonymes Ticket: Lese-Link und Bearbeiten-Link ohne Geheimnis = Betrachter, mit Geheimnis = Bearbeiter', tRead.role === 'viewer' && tEditViewer.role === 'viewer' && tEdit.role === 'editor', JSON.stringify([tRead, tEditViewer, tEdit]).slice(0, 200));
+  check('Freigabe: falsches Schreib-Geheimnis 403, Geheimnis auf Lese-Link 403, unbekannte ID 404', (await shareTicket(editCreds.shareId, { writeSecret: K.generateSecret() })).status === 403 && (await shareTicket(readCreds.shareId, { writeSecret: editCreds.writeSecret })).status === 403 && (await shareTicket(K.generateSpaceId())).status === 404);
+  check('Freigabe: Vermittler-Ticket nur mit Anmeldung und Schreibrecht', (await shareTicket(readCreds.shareId, { relay: true })).status === 401 && (await shareTicket(readCreds.shareId, { relay: true }, users.otto.cl)).status === 403 && (await (await shareTicket(readCreds.shareId, { relay: true }, a)).json()).role === 'editor');
+  check('Freigabe: Updates ohne Ticket 401, gefälschtes Ticket 401', (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0`)).status === 401 && (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEdit.ticket.slice(0, -3)}abc`)).status === 401 && (await anon0('GET', `/api/shares/${readCreds.shareId}/updates?since=0&ticket=${tEdit.ticket}`)).status === 401);
+
+  // Verschlüsselte Notiz im Bereich → das Mitglieder-Gerät (Anna) spiegelt sie in die Freigabe (wie ShareRelay), Besucher lesen sie mit dem Schlüssel aus dem Link.
+  const shareRing = await K.shareKeyRing(editCreds.key);
+  const yDoc = new K.Y.Doc();
+  yDoc.getText('t').insert(0, 'Hallo Gast');
+  const sharePayload = K.Y.encodeStateAsUpdate(yDoc);
+  const shareDocId = await K.docIdFor(shareRing, K.SHARE_DOC_KEY);
+  const wRelay = await shareWs(editCreds.shareId, (await (await shareTicket(editCreds.shareId, { relay: true }, a)).json()).ticket);
+  wRelay.ws.send(JSON.stringify({ t: 'update', id: 1, docId: shareDocId, data: b64(await K.encrypt(shareRing, K.pack(K.SHARE_DOC_KEY, sharePayload))) }));
+  await sleep(400);
+  check('Freigabe: vermittelndes Mitglieder-Gerät schreibt in die Freigabe (ack)', wRelay.msgs.some((m) => m.t === 'ack' && m.id === 1));
+
+  const wReader = await shareWs(editCreds.shareId, tEditViewer.ticket); // Betrachter über den Bearbeiten-Link ohne Geheimnis
+  const wEditor = await shareWs(editCreds.shareId, tEdit.ticket);
+  check('Freigabe: anonyme WebSockets (Betrachter, Bearbeiter) verbinden', wReader.status === 101 && wEditor.status === 101);
+  const catchup = await (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEditViewer.ticket}`)).json();
+  const catchBytes = new Uint8Array(Buffer.from(catchup.updates[0].data, 'base64'));
+  const readBack = new K.Y.Doc();
+  K.Y.applyUpdate(readBack, K.unpack(await K.decrypt(shareRing, catchBytes)).payload);
+  check('Freigabe: Besucher holt den Stand und entschlüsselt ihn mit dem Schlüssel aus dem Link', readBack.getText('t').toString() === 'Hallo Gast');
+  const wrongRing = await K.shareKeyRing(K.generateSecret());
+  let wrongOk = true;
+  try {
+    await K.decrypt(wrongRing, catchBytes);
+  } catch {
+    wrongOk = false;
+  }
+  check('Freigabe: mit falschem Schlüssel keine Entschlüsselung', !wrongOk);
+  check('Freigabe: der Server speichert nur Chiffretext (kein Klartext, kein Schlüssel im Log)', !JSON.stringify(catchup).includes('Hallo') && !JSON.stringify(catchup).includes(editCreds.key));
+
+  const rowsBefore = (await (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEditViewer.ticket}`)).json()).updates.length;
+  const evilDoc = new K.Y.Doc();
+  evilDoc.getText('t').insert(0, 'Böse');
+  const evilData = b64(await K.encrypt(shareRing, K.pack(K.SHARE_DOC_KEY, K.Y.encodeStateAsUpdate(evilDoc))));
+  wReader.ws.send(JSON.stringify({ t: 'update', id: 5, docId: shareDocId, data: evilData }));
+  wReader.ws.send(JSON.stringify({ t: 'aware', data: 'AAAA' }));
+  await sleep(400);
+  check('Freigabe: Update eines Lese-Besuchers wird vom Server abgelehnt (Nur Lesezugriff, kein ack)', wReader.msgs.some((m) => m.t === 'error' && m.id === 5 && /Lesezugriff/.test(m.message)) && !wReader.msgs.some((m) => m.t === 'ack'));
+  check('Freigabe: nichts wurde gespeichert, und die Präsenz des Betrachters erreicht niemanden', (await (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEditViewer.ticket}`)).json()).updates.length === rowsBefore && !wEditor.msgs.some((m) => m.t === 'aware') && !wRelay.msgs.some((m) => m.t === 'aware'));
+
+  // Bearbeiter (anonym, Bearbeiten-Link) schreibt; das Mitglieder-Gerät empfängt es und gibt es an den Bereich weiter, wo ein anderes Mitglied (Dora) es sieht.
+  const editorDoc = new K.Y.Doc();
+  K.Y.applyUpdate(editorDoc, sharePayload);
+  const editorBefore = K.Y.encodeStateVector(editorDoc);
+  editorDoc.getText('t').insert(10, ' und Anna');
+  const delta = K.Y.encodeStateAsUpdate(editorDoc, editorBefore);
+  wEditor.ws.send(JSON.stringify({ t: 'update', id: 6, docId: shareDocId, data: b64(await K.encrypt(shareRing, K.pack(K.SHARE_DOC_KEY, delta))) }));
+  await sleep(500);
+  check('Freigabe: Bearbeiter (anonym, mit Geheimnis) schreibt: ack', wEditor.msgs.some((m) => m.t === 'ack' && m.id === 6));
+  const gotRelay = wRelay.msgs.find((m) => m.t === 'update' && m.seq > 1);
+  check('Freigabe: das vermittelnde Gerät erhält die Änderung live und das Lese-Gerät auch', !!gotRelay && wReader.msgs.some((m) => m.t === 'update'));
+  const spaceDocId = await K.docIdFor(anna.ring, 'n:geteilt');
+  const unpacked = K.unpack(await K.decrypt(shareRing, new Uint8Array(Buffer.from(gotRelay.data, 'base64'))));
+  wa.ws.send(JSON.stringify({ t: 'update', id: 30, docId: spaceDocId, data: b64(await K.encrypt(anna.ring, K.pack('n:geteilt', unpacked.payload))) }));
+  await sleep(500);
+  const atDora = wd.msgs.find((m) => m.t === 'update' && m.docId === spaceDocId);
+  const doraDoc = new K.Y.Doc();
+  K.Y.applyUpdate(doraDoc, sharePayload);
+  if (atDora) K.Y.applyUpdate(doraDoc, K.unpack(await K.decrypt(users.dora.ring, new Uint8Array(Buffer.from(atDora.data, 'base64')))).payload);
+  check('Freigabe: die Änderung des Gastes kommt im Bereich an (anderes Mitglied sieht sie)', !!atDora && doraDoc.getText('t').toString() === 'Hallo Gast und Anna', doraDoc.getText('t').toString());
+  check('Freigabe: ein zweites Dokument im Raum wird abgelehnt (nur ein Dokument)', await (async () => {
+    wEditor.ws.send(JSON.stringify({ t: 'update', id: 7, docId: 'anderesDokument', data: evilData }));
+    await sleep(300);
+    return wEditor.msgs.some((m) => m.t === 'error' && m.id === 7 && /nur ein Dokument/.test(m.message));
+  })());
+
+  // Widerruf.
+  check('Freigabe: Widerruf durch Fremde 403, unbekannte ID 404', (await o.req('DELETE', `/api/shares/${readCreds.shareId}`)).status === 403 && (await a.req('DELETE', `/api/shares/${K.generateSpaceId()}`)).status === 404 && (await anon0('DELETE', `/api/shares/${readCreds.shareId}`)).status === 401);
+  check('Freigabe: Besitzer widerruft den Bearbeiten-Link (200)', (await a.req('DELETE', `/api/shares/${editCreds.shareId}`)).status === 200);
+  await sleep(1200);
+  check('Freigabe: offene Verbindungen werden vom Server geschlossen', wEditor.ws.readyState >= 2 && wReader.ws.readyState >= 2 && wRelay.ws.readyState >= 2, `${wEditor.ws.readyState}/${wReader.ws.readyState}/${wRelay.ws.readyState}`);
+  const afterRevoke = await shareTicket(editCreds.shareId, { writeSecret: editCreds.writeSecret });
+  check('Freigabe: nach dem Widerruf scheitert das Verbinden (410), auch mit altem Ticket', afterRevoke.status === 410 && (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEdit.ticket}`)).status === 410 && (await shareWs(editCreds.shareId, tEdit.ticket)).status !== 101 && (await shareTicket(editCreds.shareId, { relay: true }, a)).status === 410);
+  check('Freigabe: Widerruf ein zweites Mal ist harmlos (200); der Raum ist leer', (await a.req('DELETE', `/api/shares/${editCreds.shareId}`)).status === 200);
+  check('Freigabe: der andere Link (Lesen) bleibt unberührt', (await shareTicket(readCreds.shareId)).status === 200);
+
+  // Abo des Besitzers endet: keine neuen Freigaben, bestehende pausiert (lesen ja, schreiben nein).
+  const pausedCreds = K.newShareCredentials('edit');
+  check('Freigabe: Bearbeiten-Link für den Pausen-Test', (await a.req('POST', `/api/spaces/${id}/shares`, { id: pausedCreds.shareId, writeHash: await K.hashWriteSecret(pausedCreds.writeSecret) })).status === 201);
+  const pRing = await K.shareKeyRing(pausedCreds.key);
+  const pDocId = await K.docIdFor(pRing, K.SHARE_DOC_KEY);
+  const pTicket = await (await shareTicket(pausedCreds.shareId, { writeSecret: pausedCreds.writeSecret })).json();
+  const pEditor = await shareWs(pausedCreds.shareId, pTicket.ticket);
+  pEditor.ws.send(JSON.stringify({ t: 'update', id: 1, docId: pDocId, data: b64(await K.encrypt(pRing, K.pack(K.SHARE_DOC_KEY, sharePayload))) }));
+  await sleep(300);
+  check('Freigabe: aktives Abo: Bearbeiter schreibt (ack)', pEditor.msgs.some((m) => m.t === 'ack' && m.id === 1));
+  check('Freigabe: Abo des Besitzers entziehen', grantCli('anna@example.com', '--revoke').status === 0);
+  await sleep(500);
+  pEditor.ws.send(JSON.stringify({ t: 'update', id: 2, docId: pDocId, data: b64(await K.encrypt(pRing, K.pack(K.SHARE_DOC_KEY, sharePayload))) }));
+  await sleep(400);
+  check('Freigabe: Abo abgelaufen: Schreiben abgelehnt (code paused), Lesen geht weiter', pEditor.msgs.some((m) => m.t === 'error' && m.id === 2 && m.code === 'paused') && (await (await anon0('GET', `/api/shares/${pausedCreds.shareId}/updates?since=0&ticket=${pTicket.ticket}`)).json()).updates.length === 1);
+  const pLate = await shareWs(pausedCreds.shareId, (await (await shareTicket(pausedCreds.shareId, { writeSecret: pausedCreds.writeSecret })).json()).ticket);
+  await sleep(300);
+  check('Freigabe: neue Verbindung bekommt gleich den Hinweis „paused“', pLate.msgs.some((m) => m.t === 'notice' && m.kind === 'paused'));
+  const noSubShare = await a.req('POST', `/api/spaces/${id}/shares`, { id: K.generateSpaceId() });
+  check('Freigabe: Abo abgelaufen: neue Freigabe erstellen 403 (subscription_required)', noSubShare.status === 403 && (await noSubShare.json()).code === 'subscription_required');
+  check('Freigabe: Abo wieder vergeben', grantCli('anna@example.com').status === 0);
+  await sleep(500);
+  for (const w of [wRelay, wReader, wEditor, pEditor, pLate]) w.ws?.close();
+
+  // ---- Konto-Verwaltung: Name, Wiederherstellungsschlüssel, Überblick, Rolle, Verlassen, Bereich löschen ----
+  check('Name ändern', (await a.req('POST', '/api/auth/update-user', { name: 'Anna Neu' })).status === 200 && (await (await a.req('GET', '/api/auth/get-session')).json())?.user?.name === 'Anna Neu');
+  const newWrap = K.toBase64Url(await K.wrapAmk(anna.amk, K.generateRecoveryKey(), anna.id));
+  const keysBefore = await (await a.req('GET', '/api/account/keys')).json();
+  check('Wiederherstellungsschlüssel erneuern: Zeile ersetzt, Rest unverändert', (await a.req('PUT', '/api/account/keys/recovery', { wrappedAmkRecovery: newWrap })).status === 200 && (await (await a.req('GET', '/api/account/keys')).json()).wrappedAmkRecovery === newWrap && (await (await a.req('GET', '/api/account/keys')).json()).publicKey === keysBefore.publicKey);
+  const ov = await (await a.req('GET', '/api/account/overview')).json();
+  const mySp = ov.spaces.find((x) => x.id === id);
+  check('Überblick: Bereich mit Mitgliedern, Speicher aus dem Durable Object', !!mySp && mySp.role === 'owner' && mySp.members.length >= 3 && typeof mySp.usage?.bytes === 'number' && mySp.usage.bytes > 0 && ov.totalBytes >= mySp.usage.bytes, JSON.stringify(ov).slice(0, 300));
+  const ovB = await (await d.req('GET', '/api/account/overview')).json();
+  check('Überblick (Mitglied): geteilter Bereich ohne Speicherangabe', ovB.spaces.find((x) => x.id === id)?.usage === null);
+  check('Rolle ändern: Mitglied darf nicht (403), Besitzer ja', (await d.req('PUT', `/api/spaces/${id}/members/${users.dora.id}/role`, { role: 'editor' })).status === 403 && (await a.req('PUT', `/api/spaces/${id}/members/${users.dora.id}/role`, { role: 'editor' })).status === 200 && (await (await d.req('GET', `/api/spaces/${id}/me`)).json()).role === 'editor');
+  check('Besitzer: Rolle „owner“ und eigene Rolle abgelehnt (400)', (await a.req('PUT', `/api/spaces/${id}/members/${users.dora.id}/role`, { role: 'owner' })).status === 400 && (await a.req('PUT', `/api/spaces/${id}/members/${anna.id}/role`, { role: 'viewer' })).status === 400);
+  const prev = await (await a.req('GET', '/api/account/deletion-preview')).json();
+  check('Vorschau fürs Löschen nennt die Mitglieder', prev.ownedSpaces.find((x) => x.id === id)?.others.length >= 2, JSON.stringify(prev).slice(0, 200));
+  check('Besitzer kann nicht verlassen (400); Mitglied verlässt (200) und ist raus (403)', (await a.req('POST', `/api/spaces/${id}/leave`)).status === 400 && (await d.req('POST', `/api/spaces/${id}/leave`)).status === 200 && (await d.req('POST', `/api/spaces/${id}/ticket`)).status === 403);
+  check('Bereich löschen: Mitglied darf nicht (403)', (await b.req('DELETE', `/api/spaces/${id}`)).status === 403);
+  const wsBefore = await openWs(a, id);
+  check('Bereich löschen: Besitzer (200), Verbindungen zu, Bereich weg, Speicher weg', (await a.req('DELETE', `/api/spaces/${id}`)).status === 200 && (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403 && !(await (await a.req('GET', '/api/account/overview')).json()).spaces.some((x) => x.id === id));
+  await sleep(1500);
+  // Lokal (workerd) bleibt die Verbindung nach `deleteAll` im Zustand „schließt“ (2): der Server hat sie geschlossen, das Beenden des TCP-Kanals fehlt.
+  check('Offene Verbindung wurde vom Server geschlossen', wsBefore.ws?.readyState >= 2, `${wsBefore.state?.closeCode} state=${wsBefore.ws?.readyState}`);
+  wsBefore.ws?.close();
+
+  // ---- Aufbewahrung: Der tägliche Lauf (`/__scheduled`) löscht Bereiche, deren Besitzer seit über 90 Tagen kein Abo mehr hat ----
+  const d1 = (sql) => {
+    const r = spawnSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', sql], { cwd: root, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stdout + r.stderr);
+    return JSON.parse(r.stdout.slice(r.stdout.indexOf('[')))[0].results;
+  };
+  const runJob = async () => {
+    const before = log.length;
+    const r = await fetch(`${BASE}/__scheduled?cron=0+3+*+*+*`);
+    for (let i = 0; i < 50 && !/Aufräumen: Bereiche/.test(log.slice(before)); i++) await sleep(100);
+    return { ok: r.ok, line: /Aufräumen: Bereiche[^\n]*/.exec(log.slice(before))?.[0] ?? '' };
+  };
+  const mkSpace = async (cl, who) => {
+    const sid = K.generateSpaceId();
+    const r = await cl.req('POST', '/api/spaces', { id: sid, wrappedKey: await K.wrapSpaceSecret(who.kp.publicKey, secret, sid, 1) });
+    await cl.req('POST', `/api/spaces/${sid}/compact`, { docId: 'smoke', upToSeq: 0, data: 'Bwg=' });
+    return { sid, status: r.status };
+  };
+  check('Aufbewahrung: Otto bekommt Beta-Zugang', grantCli('otto@example.com').status === 0);
+  const old = await mkSpace(a, anna);
+  const fresh = await mkSpace(o, users.otto);
+  check('Aufbewahrung: zwei Bereiche mit Inhalt angelegt', old.status === 201 && fresh.status === 201 && (await (await a.req('GET', `/api/spaces/${old.sid}/updates?since=0`)).json()).updates.length === 1);
+  const day = 24 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  d1(`UPDATE subscription SET status = 'ended', ended_at = ${nowMs - 91 * day}, updated_at = ${nowMs} WHERE user_id = '${anna.id}'`);
+  const job1 = await runJob();
+  check('Aufbewahrung: Lauf meldet Zahlen im Log (ohne Kennungen)', job1.ok && /Bereiche gelöscht=1 /.test(job1.line) && !/@|\d{4}-\d\d-/.test(job1.line), job1.line);
+  const left = d1(`SELECT id FROM space WHERE id IN ('${old.sid}', '${fresh.sid}')`).map((r) => r.id);
+  check('Aufbewahrung: abgelaufener Bereich weg (D1), frischer bleibt', left.length === 1 && left[0] === fresh.sid && !d1(`SELECT 1 FROM space_member WHERE space_id = '${old.sid}'`).length && !d1(`SELECT 1 FROM space_key WHERE space_id = '${old.sid}'`).length, JSON.stringify(left));
+  check('Aufbewahrung: frischer Bereich behält seine Daten', (await (await o.req('GET', `/api/spaces/${fresh.sid}/updates?since=0`)).json()).updates.length === 1);
+  // Speicher im Durable Object: Zeilen in D1 probehalber wieder einsetzen; ist das Objekt geleert, kommt nichts mehr zurück.
+  d1(`INSERT INTO space (id, owner_id, created_at) VALUES ('${old.sid}', '${anna.id}', 0); INSERT INTO space_member (space_id, user_id, role, created_at) VALUES ('${old.sid}', '${anna.id}', 'owner', 0)`);
+  const probe = await a.req('GET', `/api/spaces/${old.sid}/updates?since=0`);
+  const probeBody = await probe.json();
+  // `deleteAll` entfernt auch die Tabellen; das noch laufende Objekt meldet dann 500 („no such table“), ein frisches 200 ohne Zeilen.
+  check('Aufbewahrung: Durable-Object-Speicher des alten Bereichs ist geleert', probe.status === 500 || (probe.status === 200 && probeBody.updates.length === 0), `${probe.status} ${JSON.stringify(probeBody).slice(0, 120)}`);
+  d1(`DELETE FROM space_member WHERE space_id = '${old.sid}'; DELETE FROM space WHERE id = '${old.sid}'`);
+  const job2 = await runJob();
+  check('Aufbewahrung: zweiter Lauf löscht nichts mehr', job2.ok && /Bereiche gelöscht=0 /.test(job2.line), job2.line);
+
   // Konto löschen: Außenstehende, dann die Besitzerin samt Bereich.
   check('Konto löschen (Außenstehende)', (await o.req('DELETE', '/api/account')).status === 200);
   check('danach: Sitzung ungültig (401)', (await o.req('POST', '/api/spaces')).status === 401);
   check('Konto löschen (Besitzerin)', (await a.req('DELETE', '/api/account')).status === 200);
-  check('Bereich der Besitzerin ist weg (Ticket 403)', (await b.req('POST', `/api/spaces/${id}/ticket`)).status === 403);
+  check("Bereich der Besitzerin ist weg (Ticket 403)", (await b.req("POST", `/api/spaces/${id}/ticket`)).status === 403);
   for (const w of [wa, wb, wd]) w.ws?.close();
 } catch (e) {
   console.error(e);

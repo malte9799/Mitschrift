@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
-import { compactDoc, handleClientMessage, kickUser, listUpdates, MAX_MESSAGE_CHARS, roleCanWrite, type SpaceRole } from './protocol';
+import { EntitlementCache, spaceEntitled } from './billing/entitlement';
+import { compactDoc, handleClientMessage, kickUser, setSocketRole, listUpdates, MAX_MESSAGE_CHARS, PAUSED_MESSAGE, roleCanWrite, type SpaceRole } from './protocol';
+import { d1Db } from './spaces';
 import { SpaceStore } from './store';
 
 /** Ein Durable Object je Bereich: Änderungs-Log (SQLite) + WebSocket-Relay. Sieht nur verschlüsselte Bytes. */
@@ -9,6 +11,8 @@ const ROLES = new Set(['owner', 'editor', 'viewer']);
 
 export class SpaceDO extends DurableObject<Env> {
   private store: SpaceStore;
+  /** Abo des Besitzers, höchstens einmal je Minute aus D1 (geht beim Ruhen des Objekts verloren, dann wird neu gefragt). */
+  private entitled: EntitlementCache;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -16,6 +20,7 @@ export class SpaceDO extends DurableObject<Env> {
       exec: (q, ...p) => ctx.storage.sql.exec(q, ...p).toArray() as Record<string, unknown>[],
       transaction: (fn) => ctx.storage.transactionSync(fn),
     });
+    this.entitled = new EntitlementCache((spaceId) => spaceEntitled(d1Db(env.DB), spaceId), Number(env.BILLING_CACHE_MS) || 60_000);
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -24,11 +29,14 @@ export class SpaceDO extends DurableObject<Env> {
     // (eingehende Header des Clients überschreibt er). Ohne gültige Rolle gibt es hier nichts.
     const role = req.headers.get('x-space-role') ?? '';
     if (!ROLES.has(role)) return new Response('Kein Zugriff', { status: 403 });
+    const spaceId = req.headers.get('x-space-id') ?? '';
     if (url.pathname.endsWith('/ws')) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket erwartet', { status: 426 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ role, userId: req.headers.get('x-space-user') ?? '' });
+      pair[1].serializeAttachment({ role, userId: req.headers.get('x-space-user') ?? '', spaceId });
+      // Pausiert? Das Gerät erfährt es gleich beim Verbinden (die Änderungen bleiben dort in der Warteschlange).
+      if (spaceId && !(await this.entitled.get(spaceId))) pair[1].send(JSON.stringify({ t: 'notice', kind: 'paused' }));
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (url.pathname.endsWith('/updates') && req.method === 'GET') {
@@ -36,6 +44,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (url.pathname.endsWith('/compact') && req.method === 'POST') {
       if (!roleCanWrite(role as SpaceRole)) return new Response('Nur Lesezugriff', { status: 403 });
+      if (spaceId && !(await this.entitled.get(spaceId))) return Response.json({ error: PAUSED_MESSAGE, code: 'paused' }, { status: 402 });
       try {
         const text = await req.text();
         if (text.length > MAX_MESSAGE_CHARS) return new Response('Zu groß', { status: 413 });
@@ -47,10 +56,12 @@ export class SpaceDO extends DurableObject<Env> {
     return new Response('Nicht gefunden', { status: 404 });
   }
 
-  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     if (typeof message !== 'string') return;
-    const role = (ws.deserializeAttachment() as { role?: SpaceRole } | null)?.role ?? 'viewer';
-    const res = handleClientMessage(this.store, message, role);
+    const att = ws.deserializeAttachment() as { role?: SpaceRole; spaceId?: string } | null;
+    const role = att?.role ?? 'viewer';
+    const paused = att?.spaceId ? !(await this.entitled.get(att.spaceId)) : false;
+    const res = handleClientMessage(this.store, message, role, paused);
     if (res.reply) ws.send(res.reply);
     if (res.broadcast) {
       for (const other of this.ctx.getWebSockets()) if (other !== ws) other.send(res.broadcast);
@@ -60,6 +71,16 @@ export class SpaceDO extends DurableObject<Env> {
   /** Schließt alle Verbindungen eines entfernten Mitglieds. Nur der Worker ruft das auf. */
   kick(userId: string): number {
     return kickUser(this.ctx.getWebSockets(), userId);
+  }
+
+  /** Neue Rolle eines Mitglieds für dessen offene Verbindungen. Nur der Worker ruft das auf. */
+  setRole(userId: string, role: SpaceRole): number {
+    return setSocketRole(this.ctx.getWebSockets(), userId, role);
+  }
+
+  /** Belegter Platz dieses Bereichs (Bytes der verschlüsselten Zeilen). Nur der Worker ruft das auf. */
+  usage(): { bytes: number; rows: number } {
+    return this.store.usage();
   }
 
   /** Eine Benachrichtigung an alle verbundenen Geräte (z. B. „Mitglieder geändert“). Nur der Worker ruft das auf. */

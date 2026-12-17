@@ -29,6 +29,7 @@ let t: ReturnType<typeof testDb>;
 beforeEach(() => {
   t = testDb();
   for (const u of ['alice', 'bob', 'carol']) t.raw.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, 0, 0)').run(u, u, `${u}@example.com`);
+  for (const u of ['alice', 'bob', 'carol']) t.raw.prepare("INSERT INTO subscription (user_id, provider, plan, status, cancel_at_period_end, updated_at) VALUES (?, 'beta', 'beta', 'active', 0, 0)").run(u);
 });
 
 describe('Konto-Schlüssel', () => {

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { setSyncHooks } from '@/storage';
 import { idbAdapter } from '@/storage/idbAdapter';
 import { getVaultState } from '@/storage/vault';
@@ -12,6 +12,8 @@ import { KeyRing } from './crypto';
 import { SyncDb } from './db';
 import { SyncEngine, type SyncStatus } from './engine';
 import { acceptInviteWithProof, approvePending, createInvite, createSpaceWithKey, fetchMembers, loadKeyRing, migrateLegacySecret, removeMemberAndRotate, rotateKey } from './spaceKeys';
+import { ShareRelay, addShareEntry, listShares, observeShares, removeShareEntry } from './shareRelay';
+import { buildShareUrl, hashWriteSecret, httpShareTransport, newShareCredentials, type ShareEntry, type ShareRole } from './share';
 import { apiBase, httpTransport } from './transport';
 
 const CONFIG_KEY = 'mitschrift:sync';
@@ -81,6 +83,8 @@ function setGate(g: SyncGate) {
 }
 let myRole: 'owner' | 'editor' | 'viewer' | null = null;
 let keyRing: KeyRing | null = null;
+/** Vermittelt zwischen den Notizen des Bereichs und ihren Link-Freigaben (nur Geräte mit Schreibrecht). */
+let relay: ShareRelay | null = null;
 
 export const getRing = () => keyRing;
 export const getMyRole = () => myRole;
@@ -161,6 +165,12 @@ async function doStart() {
   e.subscribe(() => listeners.forEach((l) => l()));
   setSyncHooks(createHooks(() => e));
   await e.start();
+  relay = new ShareRelay({
+    engine: e,
+    canRelay: () => myRole === 'owner' || myRole === 'editor',
+    transport: (id) => httpShareTransport(id, apiBase(isTauri), { relay: true, headers: authHeaders }),
+  });
+  relay.start();
   listeners.forEach((l) => l());
   void ownerDuties(config.spaceId);
 }
@@ -176,6 +186,7 @@ export async function ownerDuties(spaceId: string): Promise<{ approved: number; 
     const me = await api<{ role: 'owner' | 'editor' | 'viewer' }>('GET', `/api/spaces/${encodeURIComponent(spaceId)}/me`);
     myRole = me.role;
     listeners.forEach((l) => l());
+    void relay?.reconcile();
     if (me.role !== 'owner' || !keyRing) return null;
     const list = await fetchMembers(spaceId);
     // Ein Mitglied wurde entfernt, aber die Rotation fehlt noch (Gerät ging dazwischen offline): jetzt nachholen.
@@ -266,6 +277,8 @@ export async function listMySpaces() {
 /** Sync auf diesem Gerät beenden; lokale Notizen bleiben, der lokale Sync-Zustand wird gelöscht. */
 export async function leaveSpace() {
   const c = getSyncConfig();
+  relay?.stop();
+  relay = null;
   engine?.stop();
   engine = null;
   keyRing = null;
@@ -304,4 +317,56 @@ export function useMyRole() {
     },
     () => myRole,
   );
+}
+
+// ---- Link-Freigaben ----------------------------------------------------------------------------------------------------
+
+/** Adresse, die man weitergibt: in der App immer die Web-Adresse (nicht die lokale), sonst die der Seite. */
+export const shareOrigin = () => (isTauri ? 'https://notes.maltee.dev' : location.origin);
+
+export const shareLinkFor = (shareId: string, e: ShareEntry) => buildShareUrl({ shareId, key: e.key, writeSecret: e.writeSecret }, shareOrigin());
+
+/**
+ * Link-Freigabe für eine Notiz erstellen (lesen oder bearbeiten). Der Server legt nur die Zeile an (Abo des Bereichs-Besitzers nötig);
+ * Schlüssel und Schreib-Geheimnis landen verschlüsselt im Index des Bereichs, damit alle Geräte vermitteln und widerrufen können.
+ */
+export async function createShareLink(noteId: string, role: ShareRole): Promise<{ shareId: string; url: string }> {
+  const config = getSyncConfig();
+  if (!engine || !config) throw new Error('Der Sync läuft noch nicht.');
+  await engine.ready;
+  if (!engine.hasNote(noteId)) throw new Error('Diese Notiz ist noch nicht synchronisiert. Versuche es gleich noch einmal.');
+  const c = newShareCredentials(role);
+  await api('POST', `/api/spaces/${encodeURIComponent(config.spaceId)}/shares`, { id: c.shareId, ...(c.writeSecret ? { writeHash: await hashWriteSecret(c.writeSecret) } : {}) });
+  const entry: ShareEntry = { noteId, key: c.key, role, createdAt: Date.now(), ...(c.writeSecret ? { writeSecret: c.writeSecret } : {}) };
+  addShareEntry(engine.index, c.shareId, entry);
+  void relay?.reconcile();
+  return { shareId: c.shareId, url: shareLinkFor(c.shareId, entry) };
+}
+
+/** Link widerrufen: Der Server sperrt ihn sofort und leert den Raum, danach verschwindet der Eintrag aus dem Index. */
+export async function revokeShareLink(shareId: string): Promise<void> {
+  if (!engine) throw new Error('Der Sync läuft noch nicht.');
+  try {
+    await api('DELETE', `/api/shares/${encodeURIComponent(shareId)}`);
+  } catch (e) {
+    // Gibt es sie auf dem Server nicht (mehr), soll der Eintrag trotzdem weg.
+    if (!(e instanceof ApiError) || e.status !== 404) throw e;
+  }
+  removeShareEntry(engine.index, shareId);
+  void relay?.reconcile();
+}
+
+/** Aktive Link-Freigaben einer Notiz (aktualisiert sich, wenn andere Geräte Links erstellen oder widerrufen). */
+export function useNoteShares(noteId: string): { shareId: string; entry: ShareEntry }[] {
+  const status = useSyncStatus();
+  const [list, setList] = useState<{ shareId: string; entry: ShareEntry }[]>([]);
+  const running = status.conn !== 'off';
+  useEffect(() => {
+    const e = engine;
+    if (!e || !running) return setList([]);
+    const read = () => setList(listShares(e.index).filter((s) => s.entry.noteId === noteId).sort((a, b) => a.entry.createdAt - b.entry.createdAt));
+    read();
+    return observeShares(e.index, read);
+  }, [noteId, running]);
+  return list;
 }

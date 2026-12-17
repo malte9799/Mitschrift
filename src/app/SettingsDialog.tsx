@@ -12,7 +12,9 @@ import { TRASH_DAYS } from './actions';
 import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
-import { AccountSettings } from '@/account';
+import { AccountSettings, DataSettings, ProfileSettings, SecuritySettings, useSession } from '@/account';
+import { SpacesSettings } from './SpacesSettings';
+import { LegalLinks } from '@/legal/LegalLinks';
 import { betaEnabled } from '@/sync/beta';
 import { SyncSettings } from './SyncSettings';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
@@ -174,6 +176,7 @@ function useEntries(actions: SettingsActions): Entry[] {
   const { theme, setTheme } = useTheme();
   const { theme: codeTheme, setCodeTheme } = useCodeTheme();
   const vault = useVaultState();
+  const account = useSession();
   const [status, setStatus] = useState<StorageStatus | null>(null);
   const [denied, setDenied] = useState(false);
   const [connectors, setConnectors] = useState<ConnectorEntry[]>([]);
@@ -518,6 +521,12 @@ function useEntries(actions: SettingsActions): Entry[] {
       keywords: 'konto anmelden login abmelden geräte sitzungen löschen account verschlüsselung wiederherstellungsschlüssel entsperren koppeln',
       control: <AccountSettings />,
     },
+    ...(!account.user ? [] : [
+      { section: 'account' as const, group: 'Profil', title: 'Profil', hint: 'Anzeigename und E-Mail-Adresse.', keywords: 'name e-mail adresse ändern profil', control: <ProfileSettings /> },
+      { section: 'account' as const, group: 'Entsperr-Wege', title: 'Entsperr-Wege', hint: 'Wiederherstellungsschlüssel, Passkeys und Freigabe auf einem anderen Gerät.', keywords: 'wiederherstellungsschlüssel passkey sicherheit neu erzeugen gerät hinzufügen', control: <SecuritySettings /> },
+      { section: 'account' as const, group: 'Bereiche & Speicher', title: 'Bereiche & Speicher', hint: 'Eigene und geteilte Bereiche, Mitglieder, Rollen und belegter Platz.', keywords: 'bereiche mitglieder rollen verlassen löschen speicher platz', control: <SpacesSettings /> },
+      { section: 'account' as const, group: 'Daten', title: 'Daten & Konto löschen', hint: 'Alles exportieren oder das Konto samt Serverdaten löschen.', keywords: 'export löschen dsgvo konto', control: <DataSettings onBackup={actions.backup} /> },
+    ]),
     {
       section: 'storage' as const,
       group: 'Sync (Prototyp)',
@@ -620,6 +629,14 @@ function useEntries(actions: SettingsActions): Entry[] {
           Öffnen
         </button>
       ),
+    },
+    {
+      section: 'about',
+      group: 'Mitschrift',
+      title: 'Impressum & Datenschutz',
+      hint: 'Wer hinter Mitschrift steht und wie wir mit Daten umgehen.',
+      keywords: 'impressum datenschutz datenschutzerklärung dsgvo rechtliches',
+      control: <LegalLinks onNavigate={actions.openRoute} />,
     },
     {
       section: 'about',

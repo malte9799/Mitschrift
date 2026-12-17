@@ -11,6 +11,10 @@ routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]
 # Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth) nur per `wrangler secret put`.
 vars = { BETTER_AUTH_URL = "https://notes.maltee.dev", MAIL_FROM = "Mitschrift <anmelden@notes.maltee.dev>" }
 
+# Täglicher Aufräum-Lauf (UTC): Bereiche 90 Tage nach Abo-Ende, abgelaufene Codes, Sitzungen, Kopplungen u. a. Siehe src/retention.ts.
+[triggers]
+crons = ["0 3 * * *"]
+
 [[durable_objects.bindings]]
 name = "SPACE"
 class_name = "SpaceDO"
@@ -18,6 +22,10 @@ class_name = "SpaceDO"
 [[durable_objects.bindings]]
 name = "USER_CHANNEL"
 class_name = "UserDO"
+
+[[durable_objects.bindings]]
+name = "SHARE"
+class_name = "ShareDO"
 
 [[migrations]]
 tag = "v1"
@@ -27,6 +35,11 @@ new_sqlite_classes = ["SpaceDO"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["UserDO"]
+
+# Link-Freigaben: ein Durable Object je Freigabe (genau eine verschlüsselte Notiz).
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ShareDO"]
 
 # Konten, Bereiche, Mitglieder (D1). Datenbank einmal anlegen und die ausgegebene ID unten eintragen:
 #   pnpm --filter mitschrift-sync-server exec wrangler d1 create mitschrift-sync

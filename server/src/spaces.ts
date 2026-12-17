@@ -3,6 +3,8 @@
  * Reine Funktionen über `Db`, damit sie sich gegen node:sqlite testen lassen.
  */
 
+import { entitlement } from './billing/entitlement';
+
 export type Role = 'owner' | 'editor' | 'viewer';
 export type InviteRole = 'editor' | 'viewer';
 /** `pending_key`: Einladung angenommen, aber noch kein Bereichs-Schlüssel für dieses Mitglied hinterlegt. */
@@ -35,6 +37,8 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Maschinenlesbarer Grund für den Client (z. B. `subscription_required`). */
+    public code?: string,
   ) {
     super(message);
   }
@@ -55,12 +59,11 @@ export async function hashToken(token: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Darf der Nutzer einen eigenen Bereich anlegen?
- * TODO Abo: später nur mit Abo (Sync der eigenen Notizen und Teilen). Mitarbeiten in eingeladenen Bereichen bleibt frei.
- */
-export function canCreateSpace(_userId: string): boolean {
-  return true;
+export const SUBSCRIPTION_REQUIRED = 'Zum Teilen und Syncen eigener Notizen brauchst du ein Abo. In Bereiche, zu denen du eingeladen bist, kannst du ohne Abo mitarbeiten.';
+
+/** Darf der Nutzer einen eigenen Bereich anlegen oder andere einladen? Nur mit Abo; Mitarbeiten in eingeladenen Bereichen bleibt frei. */
+export async function canCreateSpace(db: Db, userId: string, now = Date.now()): Promise<boolean> {
+  return entitlement(db, userId, now);
 }
 
 /** Base64url-Wert von der Gegenseite prüfen (Zeichen und Länge); der Server kann ohnehin nicht prüfen, was darin steckt. */
@@ -74,7 +77,7 @@ export function checkB64(value: unknown, what: string, max = 4096, min = 1): str
  * Die Bereichs-ID wählt das Gerät (steckt im Verpacken), der Server prüft nur die Form; eine vergebene ID wird abgelehnt.
  */
 export async function createSpace(db: Db, userId: string, opts: { id?: unknown; wrappedKey?: unknown } = {}, now = Date.now()): Promise<{ id: string }> {
-  if (!canCreateSpace(userId)) throw new HttpError(402, 'Dafür ist ein Abo nötig.');
+  if (!(await canCreateSpace(db, userId, now))) throw new HttpError(403, SUBSCRIPTION_REQUIRED, 'subscription_required');
   const wrapped = opts.wrappedKey === undefined ? undefined : checkB64(opts.wrappedKey, 'Schlüssel');
   const id = opts.id === undefined ? randomToken(16) : checkB64(opts.id, 'Bereichs-ID', 22, 22);
   if ((await db.all('SELECT 1 FROM space WHERE id = ?', id)).length) throw new HttpError(409, 'Diese Bereichs-ID gibt es schon.');
@@ -123,6 +126,7 @@ export async function createInvite(
   const keyVersion = Number(secret.keyVersion);
   if (!Number.isInteger(keyVersion) || keyVersion < 1) throw new HttpError(400, 'Ungültig: Schlüssel-Version.');
   await requireRole(db, spaceId, userId, 'owner');
+  if (!(await canCreateSpace(db, userId, now))) throw new HttpError(403, SUBSCRIPTION_REQUIRED, 'subscription_required');
   const token = randomToken(32);
   const expiresAt = now + INVITE_TTL_MS;
   await db.all(
@@ -286,14 +290,8 @@ export async function putOwnKey(db: Db, spaceId: string, userId: string, version
   if (!rows.length) throw new HttpError(409, 'Für diese Version gibt es schon einen Schlüssel.');
 }
 
-/**
- * Der Besitzer entfernt ein Mitglied: Mitgliedschaft, verpackte Schlüssel und offene WebSocket-Tickets verschwinden sofort.
- * War das Mitglied schon freigegeben, muss danach ein Besitzer-Gerät den Bereichs-Schlüssel rotieren (`needs_rotation`).
- * Der Aufrufer schließt zusätzlich die offenen Verbindungen (Durable Object `kick`).
- */
-export async function removeMember(db: Db, spaceId: string, ownerId: string, targetId: string): Promise<{ needsRotation: boolean }> {
-  await requireRole(db, spaceId, ownerId, 'owner');
-  if (targetId === ownerId) throw new HttpError(400, 'Der Besitzer kann sich nicht selbst entfernen.');
+/** Mitgliedschaft samt verpackter Schlüssel und Tickets entfernen; `true`, wenn das Mitglied schon Schlüssel hatte (dann muss rotiert werden). */
+async function dropMember(db: Db, spaceId: string, targetId: string): Promise<boolean> {
   const target = await getMember(db, spaceId, targetId);
   if (!target) throw new HttpError(404, 'Dieses Mitglied gibt es nicht.');
   const hadKeys = target.status === 'active';
@@ -303,7 +301,57 @@ export async function removeMember(db: Db, spaceId: string, ownerId: string, tar
     ['DELETE FROM space_member WHERE space_id = ? AND user_id = ?', spaceId, targetId],
     ...(hadKeys ? [['UPDATE space SET needs_rotation = 1 WHERE id = ?', spaceId] as [string, ...unknown[]]] : []),
   ]);
-  return { needsRotation: hadKeys };
+  return hadKeys;
+}
+
+/**
+ * Der Besitzer entfernt ein Mitglied: Mitgliedschaft, verpackte Schlüssel und offene WebSocket-Tickets verschwinden sofort.
+ * War das Mitglied schon freigegeben, muss danach ein Besitzer-Gerät den Bereichs-Schlüssel rotieren (`needs_rotation`).
+ * Der Aufrufer schließt zusätzlich die offenen Verbindungen (Durable Object `kick`).
+ */
+export async function removeMember(db: Db, spaceId: string, ownerId: string, targetId: string): Promise<{ needsRotation: boolean }> {
+  await requireRole(db, spaceId, ownerId, 'owner');
+  if (targetId === ownerId) throw new HttpError(400, 'Der Besitzer kann sich nicht selbst entfernen.');
+  return { needsRotation: await dropMember(db, spaceId, targetId) };
+}
+
+/** Ein Mitglied verlässt den Bereich selbst (nicht der Besitzer: der löscht den Bereich). Danach muss rotiert werden wie beim Entfernen. */
+export async function leaveSpace(db: Db, spaceId: string, userId: string): Promise<{ needsRotation: boolean }> {
+  const me = await getMember(db, spaceId, userId);
+  if (!me) throw new HttpError(404, 'Du bist kein Mitglied dieses Bereichs.');
+  if (me.role === 'owner') throw new HttpError(400, 'Als Besitzer kannst du den Bereich nicht verlassen. Lösche ihn stattdessen.');
+  return { needsRotation: await dropMember(db, spaceId, userId) };
+}
+
+/** Der Besitzer ändert die Rolle eines anderen Mitglieds (Bearbeiten oder Nur lesen). Schlüssel bleiben gleich, die Rolle erzwingt der Server. */
+export async function setMemberRole(db: Db, spaceId: string, ownerId: string, targetId: string, role: unknown): Promise<{ role: InviteRole }> {
+  if (role !== 'editor' && role !== 'viewer') throw new HttpError(400, 'Ungültige Rolle.');
+  await requireRole(db, spaceId, ownerId, 'owner');
+  if (targetId === ownerId) throw new HttpError(400, 'Die Rolle des Besitzers lässt sich nicht ändern.');
+  const rows = await db.all('UPDATE space_member SET role = ? WHERE space_id = ? AND user_id = ? AND role <> \'owner\' RETURNING user_id', role, spaceId, targetId);
+  if (!rows.length) throw new HttpError(404, 'Dieses Mitglied gibt es nicht.');
+  return { role };
+}
+
+/**
+ * Der Besitzer löscht den Bereich: alle Zeilen in D1 (Mitglieder, Schlüssel, Einladungen, Tickets). Die Daten im Durable Object
+ * löscht der Aufrufer vorher (Worker: `wipe()`), damit nichts verwaist zurückbleibt.
+ */
+export async function deleteSpaceRows(db: Db, spaceId: string, ownerId: string): Promise<void> {
+  await requireRole(db, spaceId, ownerId, 'owner');
+  await deleteSpaceRowsUnchecked(db, spaceId);
+}
+
+/** Wie `deleteSpaceRows`, aber ohne Rollenprüfung: für den täglichen Aufräum-Lauf (src/retention.ts), der im Namen des Betreibers löscht. */
+export async function deleteSpaceRowsUnchecked(db: Db, spaceId: string): Promise<void> {
+  await db.batch([
+    ['DELETE FROM share WHERE space_id = ?', spaceId],
+    ['DELETE FROM space_invite WHERE space_id = ?', spaceId],
+    ['DELETE FROM space_key WHERE space_id = ?', spaceId],
+    ['DELETE FROM space_member WHERE space_id = ?', spaceId],
+    ['DELETE FROM ws_ticket WHERE space_id = ?', spaceId],
+    ['DELETE FROM space WHERE id = ?', spaceId],
+  ]);
 }
 
 /**
@@ -358,16 +406,26 @@ export async function ownedSpaceIds(db: Db, userId: string): Promise<string[]> {
 }
 
 /**
- * Löscht alles zu einem Konto: Mitgliedschaften, Einladungen, Tickets, eigene Bereiche samt Mitgliedern, Sitzungen, Konto.
+ * Löscht alles zu einem Konto: Mitgliedschaften, Einladungen, Tickets, eigene Bereiche samt Mitgliedern, Sitzungen, Konto,
+ * Schlüssel, Passkeys, Freigaben, Abo und Mengenbegrenzungen mit der E-Mail-Adresse bzw. Konto-ID.
  * Die Daten der Durable Objects eigener Bereiche löscht der Aufrufer vorher (`ownedSpaceIds`).
+ * Fremde Bereiche, in denen das Konto Schlüssel hatte, müssen danach rotiert werden (`needs_rotation`).
  */
 export async function deleteAccountData(db: Db, userId: string, email: string): Promise<void> {
+  if (!userId) throw new Error('Konto-ID fehlt');
   const owned = '(SELECT id FROM space WHERE owner_id = ?)';
+  const mail = email.trim().toLowerCase();
   await db.batch([
-    [`DELETE FROM space_invite WHERE created_by = ? OR space_id IN ${owned}`, userId, userId],
+    // Wie beim Entfernen eines Mitglieds: Wer Schlüssel kannte und geht, soll Neues nicht mehr lesen können.
+    ["UPDATE space SET needs_rotation = 1 WHERE owner_id <> ? AND id IN (SELECT space_id FROM space_member WHERE user_id = ? AND status = 'active')", userId, userId],
+    // Einladungen, die das Konto erstellt oder eingelöst hat (auch in fremden Bereichen).
+    // Link-Freigaben, die das Konto erstellt hat oder die in seinen Bereichen liegen (die Durable Objects leert der Aufrufer vorher).
+    [`DELETE FROM share WHERE created_by = ? OR space_id IN ${owned}`, userId, userId],
+    [`DELETE FROM space_invite WHERE created_by = ? OR used_by = ? OR space_id IN ${owned}`, userId, userId, userId],
     [`DELETE FROM space_key WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     [`DELETE FROM space_member WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     ['DELETE FROM account_keys WHERE user_id = ?', userId],
+    ['DELETE FROM subscription WHERE user_id = ?', userId],
     ['DELETE FROM pairing WHERE approver_id = ?', userId],
     ['DELETE FROM device_grant WHERE user_id = ?', userId],
     ['DELETE FROM passkey_wrap WHERE user_id = ?', userId],
@@ -375,7 +433,10 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     ['DELETE FROM space WHERE owner_id = ?', userId],
     ['DELETE FROM session WHERE userId = ?', userId],
     ['DELETE FROM account WHERE userId = ?', userId],
-    ['DELETE FROM verification WHERE ? <> \'\' AND instr(identifier, ?) > 0', email.toLowerCase(), email.toLowerCase()],
+    // Anmeldecodes (Kennung enthält die E-Mail-Adresse) und E-Mail-Wechsel (Kennung enthält die Konto-ID und die neue Adresse).
+    ["DELETE FROM verification WHERE (? <> '' AND instr(identifier, ?) > 0) OR instr(identifier, ?) > 0", mail, mail, userId],
+    // Mengenbegrenzungen mit der E-Mail-Adresse oder Konto-ID im Schlüssel.
+    ["DELETE FROM rate_limit WHERE (? <> '' AND instr(key, ?) > 0) OR instr(key, ?) > 0", mail, mail, userId],
     ['DELETE FROM user WHERE id = ?', userId],
   ]);
 }

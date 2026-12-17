@@ -4,6 +4,7 @@ import { isTauri } from '@/platform';
 import { isTopDialog, useFocusTrap } from '@/ui/useFocusTrap';
 import { api, authClient } from './client';
 import { openKeyDialog } from './keyDialogStore';
+import { LegalLinks } from '@/legal/LegalLinks';
 import { closeLogin, loginState, subscribeLogin } from './loginStore';
 
 const PROVIDERS: Record<string, string> = { google: 'Google', apple: 'Apple', github: 'GitHub', microsoft: 'Microsoft' };
@@ -142,6 +143,9 @@ export function LoginDialog() {
               </>
             )}
             {error && <span role="alert">{error}</span>}
+            <span className="mb-settings-value">
+              Ohne Konto bleibt alles auf deinem Gerät. Wie wir mit Daten umgehen: <LegalLinks newTab />.
+            </span>
           </motion.form>
         </motion.div>
       )}

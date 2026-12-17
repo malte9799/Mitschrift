@@ -1,9 +1,15 @@
+import { accountOverview, deletionPreview } from './account';
+import { billingCheckout, billingInfo, billingPortal, billingWebhook, cancelUserSubscription } from './billing/routes';
 import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
 import { createAuth, enabledProviders, originAllowed } from './auth';
 import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
 import type { Env } from './env';
-import { isOtpSendRequest, limitOtpRequest } from './otpLimit';
+import { createMailer } from './mail';
+import { runRetention, summaryLine } from './retention';
+import { isOtpSendRequest, limitOtpRequest, otpTarget } from './otpLimit';
 import { SpaceDO } from './space';
+import { ShareDO } from './shareRoom';
+import { SHARE_ID, createShare, requireLiveShare, revokeShare, shareIdsOfAccount, shareIdsOfSpace, shareRoleFor, signShareTicket, verifyShareTicket } from './shares';
 import { UserDO } from './userChannel';
 import { euNamespace } from './jurisdiction';
 import { addPasskey, deletePasskey, listPasskeys } from './passkeys';
@@ -33,26 +39,35 @@ import {
   createSpace,
   d1Db,
   deleteAccountData,
+  deleteSpaceRows,
   getMember,
   getMemberKeys,
   grantMemberKeys,
   issueTicket,
+  leaveSpace,
   listMembers,
   ownedSpaceIds,
   putOwnKey,
   removeMember,
   requireRole,
   rotateSpaceKey,
+  setMemberRole,
   userSpaces,
   type Db,
 } from './spaces';
 
-export { SpaceDO, UserDO };
+export { SpaceDO, UserDO, ShareDO };
 
 /** Alle Durable Objects der Bereiche liegen in der EU (Datenresidenz); die Jurisdiktion steckt in der ID. */
 export const spaceStub = (env: Pick<Env, 'SPACE' | 'ALLOW_LOCAL_ORIGINS'>, spaceId: string) => {
   const ns = euNamespace(env.SPACE, env);
   return ns.get(ns.idFromName(spaceId));
+};
+
+/** Link-Freigabe: ein Durable Object je Freigabe, ebenfalls in der EU. */
+export const shareStub = (env: Pick<Env, 'SHARE' | 'ALLOW_LOCAL_ORIGINS'>, shareId: string) => {
+  const ns = euNamespace(env.SHARE, env);
+  return ns.get(ns.idFromName(shareId));
 };
 
 /** Nutzer-Kanal: ein Durable Object je Konto, ebenfalls in der EU. */
@@ -116,9 +131,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   const auth = createAuth(env, (p) => ctx.waitUntil(p));
   if (path.startsWith('/api/auth/')) {
     if (isOtpSendRequest(req)) {
-      const body = (await readJson(req.clone())) as { email?: unknown };
+      const body = (await readJson(req.clone())) as { email?: unknown; newEmail?: unknown };
       const ip = req.headers.get('cf-connecting-ip') ?? 'lokal';
-      await limitOtpRequest(db, typeof body.email === 'string' ? body.email : '', ip);
+      await limitOtpRequest(db, otpTarget(body), ip);
     }
     return auth.handler(req);
   }
@@ -131,6 +146,45 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     if (!t) return text('Ticket ungültig oder abgelaufen', 401);
     return toSpace(env, ws[1], req, t.role, t.userId);
   }
+
+  // Link-Freigaben (Besucher ohne Konto): Ticket holen (je IP begrenzt; hier wird Widerruf, Schreib-Geheimnis und Rolle geprüft),
+  // dann mit dem Ticket Änderungen holen und den WebSocket öffnen. Der Schlüssel der Freigabe kommt hier nie an.
+  const sh = /^\/api\/shares\/([^/]+)\/(ticket|updates|ws)$/.exec(path);
+  if (sh) {
+    const shareId = sh[1];
+    if (!SHARE_ID.test(shareId)) return text('Nicht gefunden', 404);
+    if (sh[2] === 'ticket' && req.method === 'POST') {
+      const body = await readJson(req);
+      let relayUserId: string | undefined;
+      if (body.relay === true) {
+        // Geräte von Mitgliedern, die zwischen Bereich und Freigabe vermitteln: mit Anmeldung, eigene Begrenzung je Konto.
+        const u = (await auth.api.getSession({ headers: req.headers }))?.user;
+        if (!u) return text('Bitte anmelden.', 401);
+        relayUserId = u.id;
+        await rateLimit(db, `share-relay:${u.id}`, 200, 10 * 60 * 1000);
+      } else await rateLimit(db, `share:${clientIp(req)}`, 40, 10 * 60 * 1000);
+      const share = await requireLiveShare(db, shareId);
+      const role = await shareRoleFor(db, share, { writeSecret: body.writeSecret, relayUserId });
+      return json({ ...(await signShareTicket(env.BETTER_AUTH_SECRET, shareId, role)), role });
+    }
+    if ((sh[2] === 'updates' && req.method === 'GET') || sh[2] === 'ws') {
+      const role = await verifyShareTicket(env.BETTER_AUTH_SECRET, shareId, url.searchParams.get('ticket') ?? '');
+      if (!role) return text('Ticket ungültig oder abgelaufen', 401);
+      if (sh[2] === 'ws' && req.headers.get('Upgrade') !== 'websocket') return text('WebSocket erwartet', 426);
+      const share = await requireLiveShare(db, shareId);
+      const fwd = new Request(req);
+      fwd.headers.delete('Cookie');
+      fwd.headers.delete('Authorization');
+      fwd.headers.set('x-share-role', role);
+      fwd.headers.set('x-space-id', share.space_id);
+      return shareStub(env, shareId).fetch(fwd);
+    }
+    return text('Nicht gefunden', 404);
+  }
+
+  // Webhook eines Zahlungsanbieters: ohne Anmeldung, geprüft wird die Signatur des Anbieters.
+  const bw = /^\/api\/billing\/webhook\/([a-z0-9_-]{1,32})$/.exec(path);
+  if (bw && req.method === 'POST') return json(await billingWebhook(db, bw[1], req));
 
   // Kopplung (ohne Anmeldung): neue Anfrage (je IP begrenzt) und Stand abfragen. Abholen übernimmt das Plugin `/api/auth/pairing/claim`.
   if (path === '/api/pairing' && req.method === 'POST') {
@@ -179,12 +233,48 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (!user) return text('Bitte anmelden.', 401);
 
   if (path === '/api/account' && req.method === 'DELETE') {
-    // Daten der eigenen Bereiche zuerst aus den Durable Objects entfernen, dann die Zeilen in D1.
-    for (const id of await ownedSpaceIds(db, user.id)) await spaceStub(env, id).wipe();
+    // 1. Abo beim Anbieter beenden (scheitert das, bleibt alles, wie es ist), 2. Daten der eigenen Bereiche aus den Durable Objects,
+    // 3. alle Zeilen in D1, 4. aus fremden Bereichen austragen (offene Verbindungen schließen, Besitzer-Geräte rotieren den Schlüssel).
+    await cancelUserSubscription(db, user.id);
+    const owned = await ownedSpaceIds(db, user.id);
+    const joined = (await userSpaces(db, user.id)).filter((s) => !owned.includes(s.id)).map((s) => s.id);
+    await Promise.all((await shareIdsOfAccount(db, user.id)).map((id) => shareStub(env, id).wipe()));
+    await Promise.all(owned.map((id) => spaceStub(env, id).wipe()));
     await deleteAccountData(db, user.id, user.email);
-    ctx.waitUntil(Promise.resolve(userStub(env, user.id).closeAll()).catch(() => undefined));
+    ctx.waitUntil(
+      Promise.allSettled([
+        userStub(env, user.id).closeAll(),
+        ...joined.map(async (id) => {
+          const stub = spaceStub(env, id);
+          await stub.kick(user.id);
+          await stub.notify('members');
+        }),
+      ]),
+    );
     return json({ ok: true });
   }
+  if (path === '/api/account/overview' && req.method === 'GET') {
+    // Bereiche mit Mitgliedern; den belegten Platz liefern die Durable Objects der eigenen Bereiche (Besitzer zahlt den Speicher).
+    const spaces = await accountOverview(db, user.id);
+    const usage = await Promise.all(
+      spaces.map(async (s) => {
+        if (s.owner?.userId !== user.id) return null;
+        try {
+          return await spaceStub(env, s.id).usage();
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const withUsage = spaces.map((s, i) => ({ ...s, usage: usage[i] }));
+    return json({ spaces: withUsage, totalBytes: withUsage.reduce((n, s) => n + (s.usage?.bytes ?? 0), 0) });
+  }
+  if (path === '/api/account/deletion-preview' && req.method === 'GET') return json(await deletionPreview(db, user.id));
+
+  // Abo: eigener Stand, Checkout und Kundenportal (solange es nur den Beta-Zugang gibt: 501).
+  if (path === '/api/billing' && req.method === 'GET') return json(await billingInfo(db, env, user.id));
+  if (path === '/api/billing/checkout' && req.method === 'POST') return json(await billingCheckout(env, user, await readJson(req), url.origin));
+  if (path === '/api/billing/portal' && req.method === 'POST') return json(await billingPortal(db, env, user));
 
   // Nutzer-Kanal: Ticket holen.
   if (path === '/api/user/ticket' && req.method === 'POST') return json(await issueUserTicket(db, user.id));
@@ -299,6 +389,14 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     }
   }
 
+  // Link-Freigabe widerrufen (Schreibrecht im Bereich): erst in D1 (der Link ist sofort tot), dann Durable Object leeren und Verbindungen schließen.
+  const shr = /^\/api\/shares\/([^/]+)$/.exec(path);
+  if (shr && SHARE_ID.test(shr[1]) && req.method === 'DELETE') {
+    await revokeShare(db, shr[1], user.id);
+    await shareStub(env, shr[1]).wipe();
+    return json({ ok: true });
+  }
+
   const mk = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/keys$/.exec(path);
   const rm = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)$/.exec(path);
   if (rm && SPACE_ID.test(rm[1]) && req.method === 'DELETE') {
@@ -311,12 +409,42 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json(r);
   }
 
+  // Rolle ändern (Besitzer): die offenen Verbindungen des Mitglieds bekommen die neue Rolle sofort.
+  const mr = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/role$/.exec(path);
+  if (mr && SPACE_ID.test(mr[1]) && req.method === 'PUT') {
+    const target = decodeURIComponent(mr[2]);
+    const r = await setMemberRole(db, mr[1], user.id, target, (await readJson(req)).role);
+    const stub = spaceStub(env, mr[1]);
+    await stub.setRole(target, r.role);
+    ctx.waitUntil(Promise.resolve(stub.notify('members')).catch(() => undefined));
+    return json(r);
+  }
+
+  // Bereich verlassen (Mitglied) oder löschen (Besitzer).
+  const lv = /^\/api\/spaces\/([^/]+)\/leave$/.exec(path);
+  if (lv && SPACE_ID.test(lv[1]) && req.method === 'POST') {
+    const r = await leaveSpace(db, lv[1], user.id);
+    const stub = spaceStub(env, lv[1]);
+    await stub.kick(user.id);
+    ctx.waitUntil(Promise.resolve(stub.notify('members')).catch(() => undefined));
+    return json(r);
+  }
+  const sp = /^\/api\/spaces\/([^/]+)$/.exec(path);
+  if (sp && SPACE_ID.test(sp[1]) && req.method === 'DELETE') {
+    await requireRole(db, sp[1], user.id, 'owner');
+    // Erst die Daten im Durable Object (schließt auch alle Verbindungen), dann die Zeilen in D1: ein Wiederholen nach einem Fehler bleibt möglich.
+    await Promise.all((await shareIdsOfSpace(db, sp[1])).map((id) => shareStub(env, id).wipe()));
+    await spaceStub(env, sp[1]).wipe();
+    await deleteSpaceRows(db, sp[1], user.id);
+    return json({ ok: true });
+  }
+
   if (mk && SPACE_ID.test(mk[1]) && req.method === 'POST') {
     await grantMemberKeys(db, mk[1], user.id, decodeURIComponent(mk[2]), (await readJson(req)).keys);
     return json({ ok: true });
   }
 
-  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate)$/.exec(path);
+  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate|shares)$/.exec(path);
   if (!m || !SPACE_ID.test(m[1])) return text('Nicht gefunden', 404);
   const [, spaceId, action] = m;
 
@@ -330,6 +458,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     const me = await getMember(db, spaceId, user.id);
     if (!me) throw new HttpError(403, 'Kein Zugriff auf diesen Bereich.');
     return json(me);
+  }
+  if (action === 'shares' && req.method === 'POST') {
+    const body = await readJson(req);
+    return json(await createShare(db, spaceId, user.id, { id: body.id, writeHash: body.writeHash }), 201);
   }
   if (action === 'members' && req.method === 'GET') return json(await listMembers(db, spaceId, user.id));
   if (action === 'rotate' && req.method === 'POST') {
@@ -357,6 +489,7 @@ function toSpace(env: Env, spaceId: string, req: Request, role: string, userId =
   fwd.headers.delete('Authorization');
   fwd.headers.set('x-space-role', role);
   fwd.headers.set('x-space-user', userId);
+  fwd.headers.set('x-space-id', spaceId);
   return spaceStub(env, spaceId).fetch(fwd);
 }
 
@@ -368,9 +501,20 @@ export default {
     try {
       return withCors(await handle(req, env, ctx, cors), cors);
     } catch (e) {
-      if (e instanceof HttpError) return withCors(json({ error: e.message, message: e.message }, e.status), cors);
+      if (e instanceof HttpError) return withCors(json({ error: e.message, message: e.message, code: e.code }, e.status), cors);
       console.error(e);
       return withCors(json({ error: 'Serverfehler' }, 500), cors);
     }
+  },
+
+  /** Täglicher Aufräum-Lauf (Cron Trigger in wrangler.toml, Beschreibung in src/retention.ts). */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const mailer = createMailer(env);
+    ctx.waitUntil(
+      runRetention(d1Db(env.DB), { wipeSpace: (id) => spaceStub(env, id).wipe(), wipeShare: (id) => shareStub(env, id).wipe(), warn: (to, at) => mailer.sendDeletionWarning(to, at) }).then(
+        (s) => console.log(summaryLine(s)),
+        (e) => console.error('Aufräumen fehlgeschlagen', e instanceof Error ? e.message : 'Fehler'),
+      ),
+    );
   },
 };

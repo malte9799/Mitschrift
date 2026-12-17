@@ -9,6 +9,8 @@ export class FakeServer {
   private sockets = new Set<{ h: ConnectionHandlers; net: Net }>();
   /** Alle `since`-Werte, mit denen Clients nachgefragt haben. */
   sinceLog: number[] = [];
+  /** Abo des Besitzers abgelaufen: `update` wird abgelehnt, Lesen geht weiter; neue Verbindungen bekommen `notice paused`. */
+  paused = false;
 
   client(): Net & { transport: Transport } {
     const net: Net = { online: true };
@@ -30,11 +32,15 @@ export class FakeServer {
           return { send() {}, close() {} };
         }
         server.sockets.add(sock);
-        setTimeout(() => net.online && h.onOpen(), 0);
+        setTimeout(() => {
+          if (!net.online) return;
+          h.onOpen();
+          if (server.paused) h.onMessage(JSON.stringify({ t: 'notice', kind: 'paused' }));
+        }, 0);
         return {
           send(text) {
             if (!net.online) return;
-            const res = handleClientMessage(server.store, text);
+            const res = handleClientMessage(server.store, text, 'editor', server.paused);
             if (res.reply) setTimeout(() => net.online && h.onMessage(res.reply!), 0);
             if (res.broadcast) {
               for (const o of server.sockets) if (o !== sock && o.net.online) setTimeout(() => o.net.online && o.h.onMessage(res.broadcast!), 0);

@@ -245,8 +245,33 @@ Neue Geräte im Normalfall: Freigabe auf einem vorhandenen Gerät oder QR-Kopplu
 Bereich ist einer davon. Teilen = Bereichs-Schlüssel mit dem Public Key des Eingeladenen verpacken.
 Entfernen eines Mitglieds = Schlüssel rotieren (neue Daten nur noch mit neuem Schlüssel).
 
-**Link-Freigabe** (lesen/bearbeiten ohne Account; noch nicht gebaut): Schlüssel steckt im URL-Fragment
-`notes.maltee.dev/s/<id>#k=<key>`, Server bekommt ihn nie. Widerrufbar über die `id`.
+**Link-Freigabe** (lesen/bearbeiten ohne Account; Phase 5, gebaut): Eine Notiz wird per Link geteilt,
+`https://notes.maltee.dev/s/<Freigabe-ID>#k=<K_s>` (lesen) bzw. `…#k=<K_s>&w=<Schreib-Geheimnis>` (bearbeiten). Alles Geheime steht nach dem `#` und
+kommt nie zum Server (die Seite `/s/:id` setzt `Referrer-Policy: no-referrer` und ruft die API nur mit der ID auf).
+
+- **Eigener Sync-Raum je Freigabe:** `ShareDO` (Durable Object, EU) hält genau ein verschlüsseltes Dokument (`server/src/shareRoom.ts`);
+  D1 `share(id, space_id, created_by, write_hash, created_at, revoked_at)` (Migration `0009_shares.sql`). Verschlüsselt wird mit denselben
+  Bausteinen wie bei Bereichen: `K_s` ist ein Bereichs-Geheimnis in Version 1 (HKDF → AES-GCM, HMAC-Dokument-ID über den festen Schlüssel `s`).
+  Der Raum nimmt nur die Dokument-ID des ersten Updates an und ist auf 25 MB begrenzt.
+- **Zugang ohne Konto:** `POST /api/shares/:id/ticket` (je IP begrenzt: 40 je 10 Minuten) prüft Widerruf (410) und Schreib-Geheimnis (nur der Hash `SHA-256`
+  liegt in D1; kein Geheimnis = Betrachter, richtiges = Bearbeiter, falsches = 403) und gibt ein signiertes Ticket (HMAC, 60 s, ohne Speicher) mit der Rolle.
+  Mit dem Ticket gehen `GET …/updates` und der WebSocket. Betrachter können nicht schreiben (der Server lehnt `update` ab) und bleiben unsichtbar
+  (ihre Präsenz wird nicht weitergegeben); Bearbeiter haben Cursor. Das Schreib-Geheimnis sieht der Worker beim Verbinden kurz, speichert es aber nie.
+- **Vermittlung (Relay):** Die Notiz bleibt in ihrem Bereich. Jedes Mitglieder-Gerät mit Schreibrecht, dessen Sync läuft, spiegelt Yjs-Updates in beide
+  Richtungen zwischen Notiz-Dokument und Freigabe-Dokument (`src/sync/shareRelay.ts`; es meldet sich als Mitglied am Ticket-Endpunkt an, `relay: true`).
+  Yjs-Updates sind idempotent: mehrere vermittelnde Geräte stören sich nicht. Die Liste der Freigaben steht verschlüsselt im Index des Bereichs
+  (`shares`: Freigabe-ID → `{ noteId, key, writeSecret?, role, createdAt }`; je Freigabe-ID ein Eintrag, damit eine Notiz mehrere Links haben kann), so kann
+  jedes Mitglieder-Gerät vermitteln und widerrufen. Ist gerade kein Mitglieder-Gerät online, sehen Besucher den letzten Stand, und Änderungen von Bearbeitern
+  bleiben im Raum, bis ein Gerät zurückkommt (Offline-Fall im Test abgedeckt). Der Titel steht als `meta.title` im Raum (vom Bereich aus gesetzt).
+- **Widerruf:** `DELETE /api/shares/:id` setzt `revoked_at` (der Link ist sofort tot: 410), leert das Durable Object und schließt alle Verbindungen (Code 4410);
+  danach fliegt der Index-Eintrag. Die Zeile bleibt 30 Tage (damit Besucher „widerrufen“ sehen), dann räumt der tägliche Lauf sie weg. Von „lesen“ zu „bearbeiten“ wechselt
+  man mit einem neuen Link (neue Geheimnisse) und widerruft den alten.
+- **Abo:** Freigaben erstellen braucht ein gültiges Abo des **Bereichs-Besitzers** (wie Einladen; Mitglieder mit Schreibrecht dürfen, der Besitzer zahlt).
+  Endet es, ist der Raum pausiert wie der Bereich (lesen geht, `update` wird abgelehnt, `paused`). Die Aufbewahrung löscht Freigaben zusammen mit dem Bereich;
+  auch beim Löschen von Bereich oder Konto werden ihre Durable Objects geleert.
+- **Bilder und Dateien** werden noch nicht mitgeteilt: Besucher sehen den Platzhalter „Bild nicht geteilt“ (https-Bilder erscheinen als Bild).
+- **Was der Server sieht:** dass es eine Freigabe zu einem Bereich gibt, Erstell- und Widerrufszeit, Größe und Zeitpunkte der verschlüsselten Updates, die
+  IP-Adresse von Besuchern nur für die Mengenbegrenzung (24 h). Weder `K_s` noch Titel oder Inhalt.
 
 **Krypto-Bausteine**: WebCrypto reicht (AES-256-GCM, X25519, HKDF, PBKDF2/Argon2 per WASM für Passphrasen).
 Kein eigenes Protokoll erfinden; Ablauf vor dem Launch von jemand Zweitem prüfen lassen.
@@ -282,7 +307,7 @@ Anzahl und Größe der verschlüsselten Objekte, Zeitpunkte. Keine Titel, Tags, 
 > ein Y.Doc je Notiz (Feld `default`, lazy). Dokument-ID für den Server = HMAC des Schlüssels `index`/`n:<Notiz-ID>`;
 > der Klartext-Schlüssel steckt verschlüsselt in der Nachricht. Schlüssel: 32 Byte im Einladungslink, per HKDF in
 > AES-GCM- und HMAC-Schlüssel getrennt. Seeding nur für Notizen, die der Index noch nicht kennt (nach dem ersten
-> Abgleich) – so entsteht beim Beitreten kein doppelter Inhalt. Code: `src/sync/`, `server/`.
+> Abgleich) – so entsteht beim Beitreten kein doppelter Inhalt. Seeden zwei Geräte dieselbe Notiz, bevor sie voneinander wissen (Index-Update kommt spät, beide offline), baut jedes den Anfangszustand in einem Hilfsdokument mit aus Notiz-ID und Inhalt abgeleiteter clientID (SHA-256); die Einträge sind bytegleich und verschmelzen zu einem Satz statt den Inhalt doppelt zu zeigen. Code: `src/sync/`, `server/`.
 
 ## 4. Bezahlung & Abo
 
@@ -316,30 +341,115 @@ Kundenportal des Anbieters.
 Speicher und Kosten eines geteilten Bereichs zählen beim Besitzer (der zahlt). Mitarbeiter ohne Abo
 brauchen trotzdem ein Konto (für Schlüsselpaar und Rolle) – Anmeldung per E-Mail-Code oder SSO reicht.
 
-Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-Daten noch 90 Tage abrufbar.
+Abo endet → nichts wird gelöscht: Die Bereiche des Besitzers sind **nur noch lesbar (pausiert)**: Der Server nimmt von
+niemandem mehr Änderungen an, Mitglieder lesen weiter, auf den Geräten bleiben Änderungen in der Warteschlange
+(„Sync pausiert – Abo des Besitzers abgelaufen“). Cloud-Daten bleiben 90 Tage lesbar; danach löscht der tägliche Aufräum-Lauf
+(siehe „Aufbewahrung und Löschen“). Wer wieder abonniert, macht dort weiter, wo er war.
+
+**Umgesetzt (Phase 4, anbieter-neutral):** Tabellen `subscription` und `billing_event` (Migration `0007_billing.sql`),
+`server/src/billing/` mit `BillingProvider`, Normalisierer (idempotent über die Ereignis-ID, ältere Ereignisse nach
+neueren werden ignoriert) und `entitlement()`. Als einziger Anbieter gibt es `beta` (kein Geld): Zugang wird von Hand
+vergeben (`server/scripts/grant.mjs`). Geprüft wird beim Anlegen von Bereichen, beim Erstellen von Einladungen und im
+Durable Object beim Schreiben (Abo des Besitzers, 60 s zwischengespeichert); Lesen, Aufholen und Beitreten per
+Einladung gehen immer.
 
 **Lizenz-Hinweis:** Das Repo ist CC-BY-NC-4.0. Als Rechteinhaber darfst du selbst verkaufen; Fremd-Beiträge
 (falls es welche gibt) prüfen, und für den Server-Code eine eigene Lizenz überlegen.
 
+## Aufbewahrung und Löschen (täglicher Aufräum-Lauf)
+
+Ein Cron Trigger (`server/wrangler.toml`, `0 3 * * *` = täglich 03:00 UTC) ruft `scheduled` im Worker auf, das
+`server/src/retention.ts` ausführt. Der Lauf ist idempotent und arbeitet in Portionen (höchstens 8 Bereiche und je Tabelle
+1000 Zeilen pro Lauf, der Rest kommt am nächsten Tag dran). Im Log steht je Lauf eine Zeile mit Zahlen (keine E-Mails, keine IDs).
+
+| Was | Wann gelöscht |
+|---|---|
+| Bereiche (Durable-Object-Speicher, dann `space`, `space_member`, `space_key`, `space_invite`, `ws_ticket`) | Besitzer hat seit **über 90 Tagen** kein gültiges Abo: `subscription.ended_at` (Status `ended`) bzw. Ende der bezahlten Laufzeit (`current_period_end`, Status `canceled`/`past_due`). Vor dem Löschen wird das Abo frisch geprüft: wer wieder aktiv ist, behält alles. Beta-Zugänge (Status `active`, kein Laufzeitende) laufen nie ab; nur ein entzogener Zugang (`grant --revoke`) zählt wie ein beendetes Abo. Das Konto bleibt. |
+| Warn-Mail an den Besitzer (Resend) | ab 14 Tage vor der Löschung, einmal je Abo-Ende (`subscription.deletion_warned_for`) |
+| `verification` (Anmeldecodes, E-Mail-Wechsel; enthalten E-Mail-Adressen) | `expiresAt` überschritten |
+| `session` | `expiresAt` überschritten |
+| `pairing`, `device_grant` | 1 Stunde nach `expires_at` (2 Minuten Gültigkeit) |
+| `space_invite` | nach `expires_at` (7 Tage; eingelöste Einladungen laufen damit ebenfalls ab), außer ein wartendes Mitglied (`pending_key`) hängt noch daran |
+| `ws_ticket` | nach `expires_at` (60 Sekunden) |
+| `rate_limit` | 24 Stunden nach `window_start` (vorher beim jeweils nächsten Aufruf, jetzt hier) |
+| `billing_event` | 90 Tage nach `received_at` |
+| `share` (widerrufen) | 30 Tage nach `revoked_at`; aktive Freigaben und ihre Durable Objects werden mit ihrem Bereich gelöscht |
+
+Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`,
+`subscription` (Zeile des Besitzers; wird mit dem Konto gelöscht). Mitgliedschaften und Schlüssel in fremden Bereichen
+leben so lange wie der Bereich.
+
+**Sicherungen:** Cloudflare hält für D1 Wiederherstellungspunkte („Time Travel“, laut Cloudflare bis zu 30 Tage). Für
+Durable-Object-Speicher ist die Dauer nicht geprüft. Gelöschtes kann deshalb noch eine Weile in Cloudflare-Sicherungen
+liegen; die Datenschutzerklärung sagt das so.
+
+Lokal ausprobieren: `wrangler dev --test-scheduled`, dann `curl "http://localhost:8788/__scheduled?cron=0+3+*+*+*"`
+(der Rauchtest `pnpm --filter mitschrift-sync-server smoke` macht das mit einem Bereich, dessen Abo vor 91 Tagen endete).
+
 ## 5. Account-Verwaltung (Einstellungen → „Konto“)
 
-- Profil: Name, E-Mail ändern, Avatar.
-- Anmeldewege: verknüpfte SSO-Konten, Passkeys hinzufügen/entfernen.
-- **Geräte**: Liste aller Sessions („MacBook, zuletzt aktiv vor 2 Min“), einzeln abmelden, „Neues Gerät koppeln“ (QR).
-- Sicherheit: Wiederherstellungsschlüssel neu erzeugen, Passphrase setzen.
-- Abo: Plan, nächste Zahlung, Rechnungen → Kundenportal.
-- Bereiche: eigene/geteilte Bereiche, Mitglieder, Rollen (Besitzer, Bearbeiten, Lesen), Einladungen, Link-Freigaben.
-- Speicher: belegter Platz.
-- Daten: alles exportieren (gibt es schon als Backup), Sync für dieses Gerät ausschalten, **Konto löschen**
-  (DSGVO; löscht D1-Zeilen, DO-Daten und R2-Objekte, Abo wird gekündigt).
+Gebaut (nur mit Beta-Schalter), als eigene Einträge unter „Konto“:
+
+- **Konto:** Anmeldung, Verschlüsselung (einrichten/entsperren), Abo, Geräte (Sitzungen einzeln oder überall abmelden). Schon vorher da.
+- **Profil:** Anzeigename (`updateUser` von Better Auth) und E-Mail-Adresse ändern über den Better-Auth-Ablauf `emailOtp.requestEmailChange` / `changeEmail`:
+  6-stelliger Code an die **neue** Adresse (5 Minuten). Die Anfrage zählt in dieselbe Mengenbegrenzung wie das Anmelden (je Zieladresse 5/Stunde, je IP 20/Stunde,
+  `otpLimit.ts`). Eine schon vergebene Adresse verrät sich nicht. Schlüssel und Bereiche hängen an der Konto-ID, nicht an der E-Mail-Adresse.
+- **Entsperr-Wege:** an einer Stelle Wiederherstellungsschlüssel (neu erzeugen), Freigabe auf anderem Gerät, Passkeys. „Neu erzeugen“ braucht den entsperrten Konto-Schlüssel:
+  der wird mit einem neuen Wiederherstellungsschlüssel verpackt, die Server-Zeile ersetzt (`PUT /api/account/keys/recovery`), der neue Schlüssel einmal angezeigt (gleiche Bestätigung
+  wie beim Einrichten: erste Gruppe abtippen). Der alte Schlüssel ist danach ungültig, der Konto-Schlüssel bleibt derselbe.
+- **Bereiche & Speicher:** eigene und geteilte Bereiche mit meiner Rolle, allen Mitgliedern, Besitzer; Besitzer ändern Rollen (Bearbeiten/Nur lesen, `PUT …/members/:id/role`,
+  gilt sofort auch für offene Verbindungen) und entfernen Mitglieder (bestehender Ablauf mit Rotation); Mitglieder verlassen Bereiche (`POST …/leave`, danach Rotation wie beim Entfernen);
+  Besitzer löschen Bereiche (`DELETE /api/spaces/:id`: erst Durable-Object-Speicher, dann D1-Zeilen; die Rückfrage nennt den Bereich, die betroffenen Mitglieder und den Platz).
+  Bereiche haben keinen Namen (der Server kennt keine Titel), sie heißen nach den ersten 6 Zeichen der ID.
+- **Speicher:** belegter Platz je eigenem Bereich und gesamt, neben dem Abo. Das `SpaceDO` führt dafür einen Zähler (Tabelle `meta`, Bytes aus Dokument-ID und verschlüsselten Daten, bei
+  `append`/`compact` mitgeführt; ältere Bereiche rechnen ihn beim ersten Abruf einmal aus dem Log). Der Worker fragt die Durable Objects nur der eigenen Bereiche (`GET /api/account/overview`).
+  Dateien/R2 gibt es noch nicht und zählen nicht.
+- **Daten:** Export = das vorhandene Backup (Knopf öffnet es); Konto löschen.
+
+**Konto löschen (DSGVO):** `GET /api/account/deletion-preview` liefert eigene Bereiche samt Mitgliedern; die Rückfrage listet sie. Entscheidung: Bereiche mit anderen Mitgliedern werden **mit** gelöscht
+(deutliche Warnung mit E-Mail-Adressen), kein Übertragen: Dafür müsste ein neues Besitzer-Konto Abo, Schlüssel-Verpackung und Rotation übernehmen, das ist nicht „einfach“.
+Ablauf: (1) Abo beim Anbieter beenden (`BillingProvider.cancelSubscription`, bei `beta` nichts; scheitert es, bleibt das Konto bestehen), (2) Durable-Object-Speicher eigener Bereiche (`wipe`),
+(3) alle D1-Zeilen, (4) aus fremden Bereichen austragen (Verbindungen schließen, `needs_rotation` vormerken, damit ein Besitzer-Gerät den Schlüssel erneuert).
+D1-Zeilen: `user`, `session`, `account`, `verification` (Anmelde- und E-Mail-Wechsel-Codes), `account_keys`, `passkey_wrap`, `device_grant`, `pairing` (als Bestätiger), `subscription`,
+`space` (eigene) samt `space_member`, `space_key`, `space_invite`, `ws_ticket`, in fremden Bereichen Mitgliedschaft, Schlüssel, erstellte/eingelöste Einladungen, `rate_limit`-Zeilen mit E-Mail oder Konto-ID.
+`billing_event` hat keinen Nutzerbezug (nur Ereignis-ID, Anbieter, Zeit). Ein Test (`server/test/account.test.ts`) durchsucht **jede** Tabelle nach Konto-ID und E-Mail und kennt die Tabellenliste,
+damit eine neue Tabelle nicht unbemerkt vergessen wird. `rate_limit`-Zeilen (IP im Schlüssel) werden zusätzlich nach 24 Stunden bei der nächsten Anfrage gelöscht.
+
+Noch offen aus der ursprünglichen Liste: Avatar, verknüpfte SSO-Konten verwalten, Passphrase, Einladungen/Link-Freigaben als Liste (Einladungen entstehen weiter unter „Sync“).
 
 ## 6. Recht & Betrieb (Deutschland)
 
-- Impressum, Datenschutzerklärung (Cloudflare, Zahlungsanbieter, E-Mail-Dienst als Auftragsverarbeiter),
-  AGB/Nutzungsbedingungen. Widerruf/Rechnungen übernimmt der MoR.
-- Gewerbeanmeldung bzw. Kleinunternehmer-Frage mit Steuerberater klären.
-- Missbrauch: E2E heißt, Inhalte sind nicht prüfbar – Meldeweg für öffentliche Links vorsehen.
-- Monitoring: Cloudflare-Logs, Fehler per Sentry (Free), Backups von D1 (Time Travel) .
+**Gebaut (Entwurf):** Seiten `/impressum` und `/datenschutz` (`src/legal/`), öffentlich, ohne Beta-Schalter, Teil der App und damit offline (SPA-Fallback wie bei allen Routen: `dist/404.html`).
+Verlinkt aus Einstellungen → Über Mitschrift, dem Anmelde-Dialog, dem Konto-Bereich und einer Fußzeile in der Seitenleiste.
+Die Betreiber-Angaben stehen **nur** in `src/legal/operator.ts` (Platzhalter `[… eintragen]`); solange welche drin sind, zeigen beide Seiten oben einen Entwurfs-Hinweis.
+`pnpm legal:check` beendet sich mit Fehler, solange Platzhalter da sind (vor dem Veröffentlichen laufen lassen; der normale Build und `pnpm test` bleiben grün; `LEGAL_STRICT=1 pnpm test` prüft dasselbe im Test).
+
+**Inventar: was die Apps nach außen senden** (Grundlage der Datenschutzerklärung; bei jeder neuen Funktion mit Netzzugriff nachziehen):
+
+| Wo | Ziel | Wann |
+|---|---|---|
+| Web | GitHub Pages / Cloudflare-Proxy (`notes.maltee.dev`) | jeder Aufruf (IP, Logs beim Anbieter) |
+| Web + App | eigener Worker `/api/*`, WebSocket (`fetch`, `WebSocket`) | nur mit Konto/Sync |
+| Web | `api.github.com` (neuestes Release) | Menü „Installieren → Desktop“ geöffnet |
+| Web | `libraries.excalidraw.com` | Whiteboard-Bibliothek einfügen |
+| Web | YouTube (nocookie), Vimeo, Spotify, Bilder von `https:`-Adressen | nur wenn der Nutzer solche Links in Notizen hat (CSP `img-src https:`, `frame-src`) |
+| Web | `github.com/…/issues/new` im Browser | „Fehler melden“; gesendet wird erst dort |
+| App | `github.com/…/latest.json` (Updater) | beim Start (Produktion) |
+| App | Anthropic, OpenAI, `api.github.com`, iCal-Feeds | nur wenn der Nutzer das Konnektor-Feature mit eigenem Schlüssel einschaltet (`netFetch`) |
+| App | Ollama `localhost:11434`, Anki `127.0.0.1:8765`, MCP-Server `127.0.0.1` | nur lokal |
+| Server | Resend (`api.resend.com`) | Anmelde-E-Mails |
+| – | Schriften, Excalidraw-Dateien | eigene Auslieferung, kein Drittanbieter |
+
+Nicht gefunden: Analytics, Fehler-Tracking (Sentry o. Ä.), Werbung, Schriften-CDN, `sendBeacon`. Cloudflare Web Analytics kann per Dashboard automatisch eingefügt werden; die CSP (`script-src 'self'`) blockiert es.
+**Empfehlung:** im Cloudflare-Dashboard für die Zone ausschalten.
+
+**Noch offen (Betrieb/Recht, nicht aus dem Code zu klären):**
+- Betreiber-Angaben (Name, Anschrift, E-Mail, ggf. USt-ID, zuständige Aufsichtsbehörde) und Gewerbe-/Kleinunternehmer-Frage mit Steuerberater.
+- Auftragsverarbeitungsverträge mit Cloudflare, Resend, GitHub abschließen bzw. prüfen; Stand der DPF-Zertifizierungen und Resends Versandregion prüfen.
+- Aufbewahrung von Cloudflare-Logs (Löschen wirkt in Sicherungen erst nach deren Ablauf; D1 Time Travel laut Cloudflare bis zu 30 Tage, siehe „Aufbewahrung und Löschen“; die Dauer für Durable-Object-Wiederherstellungspunkte ist hier nicht geklärt).
+- AGB/Nutzungsbedingungen, Widerruf (liegt beim MoR), Meldeweg für Missbrauch bei öffentlichen Links (E2E: Inhalte nicht prüfbar), Verbraucherstreitbeilegung (§ 36 VSBG: Hinweis nötig oder nicht?).
+- Zahlungsanbieter: Abschnitt in der Datenschutzerklärung ergänzen, sobald gewählt. Ob soziale Anmeldung (Google/Apple/GitHub/Microsoft) in Produktion aktiv ist (Secrets gesetzt), steht nicht im Code.
+- Monitoring: Cloudflare-Logs, Fehler per Sentry (Free), Backups von D1 (Time Travel). Würde Sentry eingeführt, muss die Datenschutzerklärung (und die CSP) angepasst werden.
 
 ## Umsetzung in Phasen
 
@@ -349,8 +459,9 @@ Abo endet → nichts wird gelöscht: Sync pausiert, lokale Daten bleiben, Cloud-
 | 1 | **Accounts**: E-Mail-Code + Google/Apple/GitHub/Microsoft, Konto-Seite (Geräte, Abmelden, Löschen), Bereiche/Mitglieder/Einladungen in D1 – **gebaut** (Tauri-Deep-Link für OAuth offen) | 1 Woche |
 | 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Freigabe auf anderem Gerät und Passkey/PRF zum Entsperren: Phase 2b, gebaut) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
-| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte | 1 Woche |
-| 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
+| 4b | **Konto-Verwaltung**: Profil (Name, E-Mail mit Code), Entsperr-Wege, Bereiche/Rollen/Verlassen/Löschen, Speicherzähler, vollständiges Konto-Löschen – **gebaut** | – |
+| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); echter Anbieter, Checkout und Portal offen; Rechtstexte als Entwurf gebaut (Betreiber-Angaben fehlen noch) | 1 Woche |
+| 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor – **gebaut**; Link-Freigabe (lesen/bearbeiten ohne Konto, Widerruf, Vermittlung über Mitglieder-Geräte) – **gebaut** | 2 Wochen |
 | 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
 
 Phase 3 ist der riskante Teil (Yjs-Umbau des Editors, 20k Notizen, Offline-Fälle) – dafür früh einen
@@ -373,5 +484,5 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Kopplung (Phase 2, gebaut) | QR `…/koppeln#r=…&pk=…` (neues Gerät zeigt) oder `#o=…&pk=…` (entsperrtes Gerät zeigt, neues braucht keine Anmeldung), 2 Min, einmalig, sechsstelliger Abgleichscode aus beiden Einmal-Schlüsseln; Sitzung per Better-Auth-Plugin `POST /api/auth/pairing/claim`; Abfragen je IP begrenzt |
 | Freigabe neuer Mitglieder | Nur Besitzer-Geräte (Bearbeiter später), automatisch nach Prüfung des Einladungs-Nachweises |
 | WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
-| Abo-Prüfung | Hook `canCreateSpace` (`server/src/spaces.ts`) liefert noch immer `true` (`TODO Abo`) |
+| Abo-Prüfung (Phase 4, gebaut) | `entitlement(db, userId)`: aktiv bei Status `active`/`trialing` oder `canceled` vor `current_period_end`; Beta-Zugang zählt als aktiv. Erzwungen in `canCreateSpace` (403 `subscription_required`), beim Erstellen von Einladungen und im `SpaceDO` beim Schreiben (`update` und `compact` werden abgelehnt, `{t:'error', code:'paused'}` bzw. 402; beim Verbinden `{t:'notice', kind:'paused'}`). Lesen, Aufholen und Beitreten bleiben frei. Besitzer ohne Abo → Bereich pausiert, nichts wird gelöscht. |
 | Preis | offen |

@@ -1,9 +1,12 @@
+import type { ShareDO } from './shareRoom';
 import type { SpaceDO } from './space';
 import type { UserDO } from './userChannel';
 
 /** Bindings und Secrets des Workers (Secrets: `.dev.vars` lokal, `wrangler secret put` in Produktion). */
 export interface Env {
   SPACE: DurableObjectNamespace<SpaceDO>;
+  /** Ein Durable Object je Link-Freigabe (genau eine verschlüsselte Notiz). */
+  SHARE: DurableObjectNamespace<ShareDO>;
   /** Ein kleines Durable Object je Nutzer: sagt dessen Geräten Bescheid (z. B. „neues Gerät möchte Zugriff“). */
   USER_CHANNEL: DurableObjectNamespace<UserDO>;
   DB: D1Database;
@@ -15,6 +18,10 @@ export interface Env {
   MAIL_FROM?: string;
   /** `1`: Anfragen von localhost-Seiten (Vite-Entwicklung) zulassen. Nie in Produktion setzen. */
   ALLOW_LOCAL_ORIGINS?: string;
+  /** Zahlungsanbieter für neue Abos (siehe `src/billing/provider.ts`); Standard `beta` (kein Geld, Zugang von Hand). */
+  BILLING_PROVIDER?: string;
+  /** Wie lange ein Bereich seine Abo-Prüfung zwischenspeichert (ms, Standard 60 000); nur für den Rauchtest kürzer. */
+  BILLING_CACHE_MS?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APPLE_CLIENT_ID?: string;

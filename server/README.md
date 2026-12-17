@@ -41,6 +41,18 @@ In `wrangler.toml` die Route `notes.maltee.dev/api/*` eintragen (Zone `maltee.de
 `/api/*` geht weiter an GitHub Pages. Für Resend die Absender-Domain verifizieren. `ALLOW_LOCAL_ORIGINS` nicht setzen.
 Neue Migrationen: Dateien in `migrations/` ablegen und `db:migrate:remote` erneut ausführen.
 
+## Täglicher Aufräum-Lauf (Cron)
+
+`wrangler.toml` hat einen Cron Trigger (`0 3 * * *`, täglich 03:00 UTC); der Worker führt dann `scheduled` aus
+(`src/retention.ts`). Er löscht Bereiche, deren Besitzer seit über 90 Tagen kein Abo mehr hat (samt Durable-Object-Speicher),
+schickt 14 Tage vorher eine Warn-Mail (Resend; ohne `RESEND_API_KEY` nur ins Log) und räumt abgelaufene `verification`-,
+`session`-, `pairing`-, `device_grant`-, `space_invite`-, `ws_ticket`-, `rate_limit`- und alte `billing_event`-Zeilen weg.
+Pro Lauf höchstens 8 Bereiche und 1000 Zeilen je Tabelle; ein zweiter Lauf findet nichts Neues. Das Log zeigt eine Zeile mit
+Zahlen. Die Cron-Zeit gilt erst nach `wrangler deploy`; die Tabelle „Aufbewahrung und Löschen“ steht in `docs/sync-konzept.md`.
+
+Lokal anstoßen: `wrangler dev --test-scheduled --port 8788`, dann `curl "http://localhost:8788/__scheduled?cron=0+3+*+*+*"`.
+Neue Migration `0008_retention.sql` (Spalte `subscription.deletion_warned_for`) mit `db:migrate:remote` einspielen, bevor der Worker deployt wird.
+
 ## Schnittstelle
 
 Anmeldung: Better Auth unter `/api/auth/*` (E-Mail-Code, Google/Apple/GitHub/Microsoft, Bearer-Token für Tauri),
@@ -49,9 +61,9 @@ Anmeldung: Better Auth unter `/api/auth/*` (E-Mail-Code, Google/Apple/GitHub/Mic
 Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
 
 - `GET /api/spaces` – eigene Bereiche (`id`, `role`, `status`), damit ein weiteres Gerät sie verbinden kann.
-- `POST /api/spaces` `{id?, wrappedKey?}` – neuen Bereich anlegen (Aufrufer wird Besitzer; `canCreateSpace` später mit Abo-Prüfung). Das Gerät wählt die ID und legt das für sich versiegelte Bereichs-Geheimnis Version 1 gleich mit ab.
+- `POST /api/spaces` `{id?, wrappedKey?}` – neuen Bereich anlegen (Aufrufer wird Besitzer; nur mit Abo, sonst 403 mit `code: 'subscription_required'`). Das Gerät wählt die ID und legt das für sich versiegelte Bereichs-Geheimnis Version 1 gleich mit ab.
 - `GET /api/spaces/:id/me` – eigene Rolle und Status (`active|pending_key`), auch für Mitglieder, die auf ihren Schlüssel warten.
-- `POST /api/spaces/:id/invites` `{role, encSecret, keyVersion}` (Besitzer) – Einladung, einmalig, 7 Tage; gespeichert werden nur der Token-Hash und das mit dem Bereichs-Schlüssel verschlüsselte Einladungs-Geheimnis.
+- `POST /api/spaces/:id/invites` `{role, encSecret, keyVersion}` (Besitzer, nur mit Abo) – Einladung, einmalig, 7 Tage; gespeichert werden nur der Token-Hash und das mit dem Bereichs-Schlüssel verschlüsselte Einladungs-Geheimnis.
 - `POST /api/invites/accept` `{token, proof}` – Einladung einlösen (`proof` = HMAC(Einladungs-Geheimnis, öffentlicher Schlüssel)). Das Mitglied ist `pending_key` und hat keinen Zugriff, bis ein Besitzer-Gerät freigibt; Besitzer-Geräte bekommen `{t:'notice', kind:'members'}` über den WebSocket. Braucht eingerichtete Konto-Schlüssel (409).
 - `GET /api/spaces/:id/members` – Mitglieder mit Status, öffentlichem Schlüssel, Nachweis und verschlüsseltem Einladungs-Geheimnis (zum Prüfen durch ein Besitzer-Gerät).
 - `POST /api/spaces/:id/members/:userId/keys` `{keys: [{version, wrapped}]}` (Besitzer) – wartendes Mitglied freigeben: alle Versionen des Bereichs-Geheimnisses, versiegelt für dessen öffentlichen Schlüssel.
@@ -72,7 +84,12 @@ Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
   - Stand fürs neue Gerät: `GET /api/unlock/:id/poll` mit `X-Poll-Secret` → `{status: pending|approved|rejected|expired, approverKey?, approverCommit?, approverNonce?}`.
 - Nutzer-Kanal: `POST /api/user/ticket` → Einmal-Ticket (60 s); `GET /api/user/ws?ticket=…` – WebSocket zum Durable Object `UserDO` des Kontos (EU-Jurisdiktion, Hibernation). Hinweise: `{t:'unlock', op:'request'|'joined'|'resolved', id}`, ohne Geheimnisse. Schlägt `jurisdiction('eu')` fehl, wirft der Worker (nie stillschweigend ein Namespace außerhalb der EU); nur mit `ALLOW_LOCAL_ORIGINS=1` (lokale Entwicklung, workerd kennt keine Jurisdiktionen) gilt der normale Namespace.
 - Passkeys (WebAuthn PRF, nur eigene Zeilen): `GET /api/passkeys` → `{passkeys: [{credentialId, salt, wrappedAmk, label, createdAt}]}`; `POST /api/passkeys` `{credentialId, salt, wrappedAmk, label}` (höchstens 10, 409 bei doppelt); `DELETE /api/passkeys/:credentialId`.
-- `DELETE /api/account` – Konto löschen: Sitzungen, Mitgliedschaften, Einladungen, eigene Bereiche (D1-Zeilen und Daten im Durable Object).
+- Abo (siehe unten): `GET /api/billing` → `{plan, status, active, provider, currentPeriodEnd, cancelAtPeriodEnd, endedAt, checkoutAvailable, portalAvailable}`; `POST /api/billing/checkout` `{plan: 'monthly'|'yearly'}` und `POST /api/billing/portal` → `{url}` (501 `no_provider`, solange es nur `beta` gibt); `POST /api/billing/webhook/:provider` (ohne Anmeldung, Signatur prüft der Anbieter; Anbieter ohne Webhooks oder unbekannte: 404).
+- Pausierte Bereiche (Abo des Besitzers abgelaufen): `{t:'update'}` wird mit `{t:'error', id, code:'paused', message}` abgelehnt, `POST …/compact` mit 402; beim Verbinden kommt `{t:'notice', kind:'paused'}`. Lesen (`updates`, WebSocket-Empfang), Präsenz und Beitreten bleiben möglich.
+- `DELETE /api/account` – Konto löschen: Abo beim Anbieter beenden (`BillingProvider.cancelSubscription`, Beta: nichts; Fehler brechen ab), Daten der eigenen Bereiche im Durable Object, alle D1-Zeilen des Kontos (siehe `deleteAccountData`), Austragen aus fremden Bereichen (Rotation vorgemerkt).
+- `GET /api/account/overview` – alle Bereiche des Kontos mit Rolle, Besitzer, Mitgliedern und (nur eigene) `usage {bytes, rows}` aus dem Durable Object, dazu `totalBytes`. `GET /api/account/deletion-preview` – eigene Bereiche mit den anderen Mitgliedern und Zahl der fremden Mitgliedschaften.
+- `PUT /api/spaces/:id/members/:userId/role` `{role: 'editor'|'viewer'}` (Besitzer) – Rolle ändern, gilt sofort für offene Verbindungen. `POST /api/spaces/:id/leave` (Mitglied, nicht Besitzer) – Bereich verlassen, Rotation vorgemerkt. `DELETE /api/spaces/:id` (Besitzer) – Bereich löschen (Durable-Object-Speicher, dann D1-Zeilen).
+- E-Mail-Adresse ändern: Better Auth `POST /api/auth/email-otp/request-email-change` `{newEmail}` (Code an die neue Adresse, Mengenbegrenzung wie beim Anmelden) und `…/change-email` `{newEmail, otp}`; Name: `POST /api/auth/update-user`.
 
 Neue Durable-Object-Klasse `UserDO` (Binding `USER_CHANNEL`, Migrations-Tag `v2` in `wrangler.toml`); bei einem Deploy mit ausrollen. Neue Migrationen `0005_unlock.sql` (`device_grant`, `passkey_wrap`) und `0006_unlock_commit.sql` (Spalten für Commit-Reveal und Nachweis).
 
@@ -89,3 +106,36 @@ pnpm --filter mitschrift-sync-server smoke  # Rauchtest gegen echtes `wrangler d
 ## Deploy
 
 `pnpm --filter mitschrift-sync-server deploy` veröffentlicht den Worker (siehe oben).
+
+
+## Abo und Beta-Zugang (Phase 4)
+
+Migration `0007_billing.sql` (`subscription`, `billing_event`). **Vor dem Deploy der neuen Version in der Produktion
+einspielen (`db:migrate:remote`) und den vorhandenen Konten Beta-Zugang geben, sonst sind deren Bereiche pausiert.**
+
+Beta-Zugang vergeben oder entziehen (schreibt in `subscription`, das Konto muss schon einmal angemeldet gewesen sein):
+
+```sh
+pnpm --filter mitschrift-sync-server grant name@example.com                  # lokal vergeben
+pnpm --filter mitschrift-sync-server grant name@example.com --remote         # Produktion vergeben
+pnpm --filter mitschrift-sync-server grant name@example.com --revoke [--remote]
+pnpm --filter mitschrift-sync-server grant --list [--remote]
+```
+
+Ohne das Skript, direkt mit Wrangler (`--remote` weglassen für lokal):
+
+```sh
+cd server && pnpm exec wrangler d1 execute DB --remote --command "INSERT INTO subscription (user_id, provider, plan, status, cancel_at_period_end, updated_at) SELECT id, 'beta', 'beta', 'active', 0, strftime('%s','now')*1000 FROM \"user\" WHERE lower(email) = lower('name@example.com') ON CONFLICT (user_id) DO UPDATE SET provider='beta', plan='beta', status='active', current_period_end=NULL, cancel_at_period_end=0, ended_at=NULL, updated_at=excluded.updated_at"
+```
+
+Regeln: Wer aktiv/in der Testzeit ist oder gekündigt hat, aber noch in der bezahlten Laufzeit steht (`current_period_end`),
+darf Bereiche anlegen und einladen. Ohne Abo darf man weiter in eingeladenen Bereichen mitarbeiten und per Link beitreten.
+Endet das Abo des Besitzers, ist sein Bereich für alle nur noch lesbar; die Prüfung wird je Bereich 60 s im Durable
+Object zwischengespeichert (`BILLING_CACHE_MS` nur für den Rauchtest), das Aufheben dauert also bis zu einer Minute.
+
+### Einen echten Zahlungsanbieter ergänzen
+
+1. `src/billing/<anbieter>.ts` mit `BillingProvider` (`src/billing/provider.ts`): `createCheckout` (Checkout-Link mit der Konto-ID als Referenz), `portalUrl`, `verifyWebhook` (Signatur prüfen, bei Fehler `HttpError` werfen, sonst ein `NormalizedEvent` liefern oder `null` für unwichtige Ereignisse); `checkoutAvailable` und `acceptsWebhooks` auf `true`.
+2. In `PROVIDERS` eintragen und `BILLING_PROVIDER=<anbieter>` setzen; Secrets per `wrangler secret put`.
+3. Der Webhook `POST /api/billing/webhook/<anbieter>` ruft `applyEvent` auf (`src/billing/events.ts`): idempotent über die Ereignis-ID, ältere Ereignisse (`occurredAt`) überschreiben keine neueren. Ereignisse: `created`, `updated`, `canceled` (läuft bis `currentPeriodEnd`), `ended` (setzt `ended_at`).
+4. Bestehende Beta-Konten bleiben aktiv, bis sie per `--revoke` oder ein Anbieter-Ereignis geändert werden.

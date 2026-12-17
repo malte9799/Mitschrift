@@ -103,6 +103,8 @@ export function authOptions(env: Env, waitUntil?: (p: Promise<unknown>) => void)
       emailOTP({
         otpLength: 6,
         expiresIn: 300,
+        // E-Mail-Adresse ändern: der Code geht an die neue Adresse (Anfrage mit Mengenbegrenzung wie beim Anmelden, siehe otpLimit.ts).
+        changeEmail: { enabled: true },
         async sendVerificationOTP({ email, otp }) {
           // Auf Workers nicht auf den Versand warten (kürzere Antwortzeit, kein Rückschluss auf bekannte Adressen).
           const job = mailer.sendOtp(email, otp);

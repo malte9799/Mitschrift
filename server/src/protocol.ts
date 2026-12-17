@@ -26,14 +26,17 @@ export interface MessageResult {
   broadcast?: string;
 }
 
-const err = (message: string, id?: number): MessageResult => ({ reply: JSON.stringify({ t: 'error', id, message }) });
+const err = (message: string, id?: number, code?: string): MessageResult => ({ reply: JSON.stringify({ t: 'error', id, message, code }) });
+
+export const PAUSED_MESSAGE = 'Sync pausiert – Abo des Besitzers abgelaufen';
 
 /**
  * Client → Server (JSON-Text):
  *   { t: 'update', id, docId, data }  → speichern, `ack` zurück, an andere als `update` weiter
  *   { t: 'aware', data }              → nur weiterreichen (Cursor), nichts speichern
+ * Ist der Bereich pausiert (Abo des Besitzers abgelaufen), antwortet `update` mit `{ t: 'error', code: 'paused' }`.
  */
-export function handleClientMessage(store: SpaceStore, raw: string, role: SpaceRole = 'editor'): MessageResult {
+export function handleClientMessage(store: SpaceStore, raw: string, role: SpaceRole = 'editor', paused = false): MessageResult {
   if (raw.length > MAX_MESSAGE_CHARS) return err('Nachricht zu groß');
   let msg: { t?: string; id?: number; docId?: string; data?: string };
   try {
@@ -43,6 +46,8 @@ export function handleClientMessage(store: SpaceStore, raw: string, role: SpaceR
   }
   if (msg.t === 'update') {
     if (!roleCanWrite(role)) return err('Nur Lesezugriff', msg.id);
+    // Abo des Besitzers abgelaufen: nur lesen. Der Client behält die Änderung in seiner Warteschlange.
+    if (paused) return err(PAUSED_MESSAGE, msg.id, 'paused');
     if (typeof msg.docId !== 'string' || !DOC_ID.test(msg.docId) || typeof msg.data !== 'string') return err('Ungültiges Update', msg.id);
     let bytes: Uint8Array;
     try {
@@ -79,7 +84,20 @@ export function compactDoc(store: SpaceStore, body: { docId?: string; upToSeq?: 
 /** Verbindungen eines Nutzers (für das Entfernen aus dem Bereich); jede trägt `{ role, userId }` als Anhang. */
 export interface Socket {
   deserializeAttachment(): unknown;
+  serializeAttachment?(value: unknown): void;
   close(code?: number, reason?: string): void;
+}
+
+/** Neue Rolle für die offenen Verbindungen eines Mitglieds (sonst gälte bis zum Neuverbinden die alte). Gibt zurück, wie viele es waren. */
+export function setSocketRole(sockets: Socket[], userId: string, role: SpaceRole): number {
+  let n = 0;
+  for (const ws of sockets) {
+    const att = ws.deserializeAttachment() as { userId?: string } | null;
+    if (att?.userId !== userId) continue;
+    ws.serializeAttachment?.({ ...att, role });
+    n++;
+  }
+  return n;
 }
 
 /** Schließt alle Verbindungen des Nutzers (4403 = kein Zugriff mehr) und gibt zurück, wie viele es waren. */

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '@/ui/Dialog';
-import { ApiError, api, authClient, clearToken } from './client';
+import { BillingSettings } from './BillingViews';
+import { LegalLinks } from '@/legal/LegalLinks';
+import { authClient, clearToken } from './client';
 import { openKeyDialog } from './keyDialogStore';
 import { forgetKeys, useKeyState } from './keyState';
 import { openLogin } from './loginStore';
-import { PasskeySettings } from './PasskeyViews';
 import { useSession } from './useSession';
 
 interface DeviceSession {
@@ -31,7 +32,7 @@ function ago(d: string | Date): string {
   return `vor ${Math.round(s / 86400)} Tagen`;
 }
 
-/** Einstellungen → „Konto“: Anmeldung, Geräte (Sitzungen), Abmelden, Konto löschen. */
+/** Einstellungen → „Konto“: Anmeldung, Verschlüsselung, Abo, Geräte (Sitzungen), Abmelden. Profil, Entsperr-Wege, Bereiche und Löschen sind eigene Einträge (siehe SettingsDialog). */
 export function AccountSettings() {
   const { user, sessionId, pending, refetch } = useSession();
   const [devices, setDevices] = useState<DeviceSession[] | null>(null);
@@ -88,26 +89,14 @@ export function AccountSettings() {
     await localSignOut();
   }
 
-  async function deleteAccount() {
-    const ok = await confirmDialog(
-      'Konto endgültig löschen? Dein Konto, deine Geräte-Sitzungen und alle Bereiche, die dir gehören (samt den verschlüsselten Daten auf dem Server und den Zugängen der Mitglieder), werden gelöscht. Lokale Notizen auf deinen Geräten bleiben erhalten. Das lässt sich nicht rückgängig machen.',
-      { confirmLabel: 'Konto löschen', danger: true },
-    );
-    if (!ok) return;
-    try {
-      await api('DELETE', '/api/account');
-    } catch (e) {
-      return setError(e instanceof ApiError ? e.message : 'Das Konto konnte nicht gelöscht werden.');
-    }
-    await authClient.signOut().catch(() => undefined);
-    await localSignOut();
-  }
-
   return (
     <div style={{ display: 'grid', gap: 12, maxWidth: 460 }}>
       <div>
         <div>{user.name || user.email}</div>
         {user.name && <span className="mb-settings-value">{user.email}</span>}
+        <div className="mb-settings-value">
+          <LegalLinks newTab />
+        </div>
       </div>
       <div style={{ display: 'grid', gap: 6 }} aria-label="Verschlüsselung">
         <span>
@@ -130,19 +119,9 @@ export function AccountSettings() {
               </button>
             </>
           )}
-          {keyState === 'ready' && (
-            <>
-              <button type="button" className="b-btn" onClick={() => openKeyDialog('approve')}>
-                Neues Gerät hinzufügen
-              </button>
-              <button type="button" className="b-btn" onClick={() => openKeyDialog('regenerate')}>
-                Wiederherstellungsschlüssel neu erzeugen
-              </button>
-            </>
-          )}
         </span>
       </div>
-      {keyState === 'ready' && <PasskeySettings />}
+      <BillingSettings userId={user.id} />
       <div style={{ display: 'grid', gap: 6 }} role="list" aria-label="Geräte">
         {devices?.map((d) => (
           <div key={d.id} role="listitem" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
@@ -160,9 +139,6 @@ export function AccountSettings() {
       <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
         <button type="button" className="b-btn" onClick={() => void signOutEverywhere()}>
           Überall abmelden
-        </button>
-        <button type="button" className="b-btn b-btn-danger" onClick={() => void deleteAccount()}>
-          Konto löschen
         </button>
       </span>
       {error && <span role="alert">{error}</span>}

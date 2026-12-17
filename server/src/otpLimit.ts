@@ -19,6 +19,15 @@ export async function limitOtpRequest(db: Db, email: string, ip: string, now = D
   await wrap(rateLimit(db, `otp-mail:${mail}`, OTP_PER_EMAIL, OTP_WINDOW_MS, now));
 }
 
+/** Anfragen, die eine E-Mail mit Code auslösen: Anmelden und E-Mail-Adresse ändern (der Code geht an die neue Adresse). */
+const OTP_SEND_PATHS = new Set(['/api/auth/email-otp/send-verification-otp', '/api/auth/email-otp/request-email-change']);
+
 export function isOtpSendRequest(req: Request): boolean {
-  return req.method === 'POST' && new URL(req.url).pathname === '/api/auth/email-otp/send-verification-otp';
+  return req.method === 'POST' && OTP_SEND_PATHS.has(new URL(req.url).pathname);
+}
+
+/** Die Adresse, an die der Code geht (`email` beim Anmelden, `newEmail` beim Wechsel). */
+export function otpTarget(body: { email?: unknown; newEmail?: unknown }): string {
+  const v = typeof body.newEmail === 'string' ? body.newEmail : body.email;
+  return typeof v === 'string' ? v : '';
 }
