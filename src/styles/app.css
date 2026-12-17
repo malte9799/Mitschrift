@@ -413,31 +413,34 @@ button.tag-main{cursor:pointer}
 
 /* ---------- Startseite / Übersicht ---------- */
 .lib-screen{height:100%;overflow-y:auto}
-.lib-bar{grid-template-columns:1fr}
-.lib{max-width:1280px;margin:0 auto;padding:4px 36px 96px}
-.lib-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:8px 0 22px}
-.lib-head h1{margin:0;font-size:34px;line-height:1.1;letter-spacing:-.025em}
-.lib-sub{margin:6px 0 0;font-size:14px;color:var(--ink-faint)}
-
-.lib-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
-.lib-search{
-  display:flex;align-items:center;gap:8px;flex:1 1 220px;max-width:380px;height:34px;padding:0 10px;
-  border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink-faint);transition:border-color .15s,box-shadow .15s;
-}
-.lib-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
-.lib-search svg{width:15px;height:15px;flex:none}
-.lib-search input{flex:1;min-width:0;border:0;background:none;outline:none;font:inherit;font-size:14px;color:var(--ink)}
-.lib-search button{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:var(--hover);color:var(--ink-soft);cursor:pointer}
-.lib-search button svg{width:11px;height:11px}
-.lib-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
-.lib-select{
-  display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 11px;border:1px solid var(--line);border-radius:999px;
-  background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s;
-}
-.lib-select:hover,.lib-select.is-open{background:var(--hover)}
-.lib-select svg{width:15px;height:15px;color:var(--ink-soft)}
-.lib-select svg:last-child{width:13px;height:13px;color:var(--ink-faint)}
-.lib-select-label{color:var(--ink-soft);font-weight:400}
+.lib-bar2{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;margin:0 -8px 18px;padding:14px 8px 12px;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.lib-new{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;box-shadow:var(--shadow-sm);transition:background .15s,transform .15s}
+.lib-new:hover{background:var(--hover)}
+.lib-new:active{transform:scale(.94)}
+.lib-new svg{width:16px;height:16px}
+.lib-title{display:flex;align-items:baseline;gap:8px;margin:0;min-width:0;font-size:17px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
+.lib-title-count{font-size:13px;font-weight:500;color:var(--ink-faint);font-variant-numeric:tabular-nums}
+.lib-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
+.lib-tool{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--paper-2);color:var(--ink-soft);cursor:pointer;transition:background .15s,color .15s}
+.lib-tool:hover,.lib-tool.is-open{background:var(--hover);color:var(--ink)}
+.lib-tool svg{width:16px;height:16px}
+.lib-find{display:flex;align-items:center;height:34px;border-radius:999px;border:1px solid var(--line);background:var(--paper-2);color:var(--ink-soft);transition:border-color .15s,box-shadow .15s}
+.lib-find.is-open{background:var(--card)}
+.lib-find:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:0 0 0 3px var(--accent-bg)}
+.lib-find button{display:grid;place-items:center;border:0;background:none;color:inherit;cursor:pointer;height:100%}
+.lib-find-btn{width:34px;border-radius:999px 0 0 999px}
+.lib-find-btn svg{width:16px;height:16px}
+.lib-find input{width:clamp(120px,22vw,240px);border:0;background:none;outline:none;font:inherit;font-size:14px;color:var(--ink);animation:lib-find-in .2s var(--ease)}
+@keyframes lib-find-in{from{width:0;opacity:0}}
+.lib-find-x{width:22px}
+.lib-find-x svg{width:12px;height:12px}
+.lib-find-caret{width:24px;padding-right:6px!important;border-radius:0 999px 999px 0}
+.lib-find-caret svg{width:12px;height:12px}
+.lib-find button:hover,.lib-find.is-menu .lib-find-caret{color:var(--ink)}
+.lib-menu{min-width:220px}
+.lib-menu-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 8px 4px 10px;font-size:13.5px}
+.lib-menu-row .lib-seg button{min-width:28px;height:22px}
+.lib-menu-tip{margin:6px 0 0;padding:8px 10px 4px;border-top:1px solid var(--line);font-size:12px;line-height:1.4;color:var(--ink-faint);max-width:240px}
 .lib-seg{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--paper-2);border:1px solid var(--line)}
 .lib-seg button{
   position:relative;display:grid;place-items:center;min-width:34px;height:26px;padding:0 9px;border:0;border-radius:999px;
@@ -596,10 +599,8 @@ button.tag-main{cursor:pointer}
 
 @media (max-width:860px){
   .lib{padding:4px 16px 80px}
-  .lib-head h1{font-size:28px}
-  .lib-controls{margin-left:0}
-  .lib-search{max-width:none;flex-basis:100%}
-  .lib-select-label{display:none}
+  .lib-bar2{flex-wrap:wrap}
+  .lib-tools{flex-basis:100%;justify-content:flex-end}
   .lib-row-dates{display:none}
   .lib-row-link{grid-template-columns:84px minmax(0,1fr);gap:12px;padding-right:44px}
   .lib-size-s{--tile:130px}

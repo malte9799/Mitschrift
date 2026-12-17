@@ -316,9 +316,10 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     await disconnectFolder(copy);
   }
 
+  /** ⌘F: Suche in „Alle Dokumente“ (dort auch gespeicherte Suchen und Filter). */
   function focusSearch() {
-    if (!sidebarOpen) toggleSidebar();
-    window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT));
+    if (pathname === '/') window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT));
+    else navigate('/', { state: { focusSearch: true } });
   }
 
   const blockItem = (id: BlockTypeId, checked?: boolean): Item => blockEntry(ed, id, checked);
@@ -380,7 +381,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           ],
         },
         { label: 'Suchen & Befehle …', shortcut: '⌘K', bind: true, action: togglePalette },
-        { label: 'Seitenleiste durchsuchen …', shortcut: '⌘F', bind: true, action: focusSearch },
+        { label: 'Dokumente durchsuchen …', shortcut: '⌘F', bind: true, action: focusSearch },
         SEP,
         {
           label: 'Exportieren',

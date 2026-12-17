@@ -31,7 +31,7 @@ const page: HandbuchPage = {
       table(
         head,
         row('⌘K', 'Suchen & Befehle – Notizen, Blöcke, Befehle, Glossar, Handbuch'),
-        row('⌘F', 'Seitenleiste durchsuchen'),
+        row('⌘F', 'Dokumente durchsuchen'),
         row('⌥⌘N', 'Neue Notiz'),
         row('⇧⌥⌘N', 'Neue Unterseite der offenen Notiz'),
         row('⌥⌘T', 'Tagesnotiz von heute öffnen'),

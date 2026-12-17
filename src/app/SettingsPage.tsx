@@ -89,7 +89,7 @@ const SHORTCUTS: { group: string; items: [string, string][] }[] = [
     items: [
       ['Suchen & Befehle', '⌘K'],
       ['Einstellungen', '⌘,'],
-      ['Seitenleiste durchsuchen', '⌘F'],
+      ['Dokumente durchsuchen', '⌘F'],
       ['Seitenleiste ein-/ausblenden', '⌘B'],
       ['Block-Leiste ein-/ausblenden', '⇧⌘B'],
       ['Dokument vergrößern / verkleinern', '⌘+ / ⌘−'],

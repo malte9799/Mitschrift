@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Popover } from '@/blocks/collection/Popover';
 import { builtinTemplates, userTemplates } from './templates';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -11,7 +11,6 @@ import { createNote, deleteNote, moveNote, trashMessage } from './actions';
 import { NOTE_DRAG_TYPE } from '@/editor/NoteLink';
 import { ancestorsOf, canMoveUnder, childrenMap, noteHref } from './noteLinks';
 import { themeMeta, useTheme } from './theme';
-import { FOCUS_SEARCH_EVENT } from './activeNote';
 import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
@@ -25,8 +24,7 @@ import { useShellView } from './shellView';
 import { useActiveNote } from './activeNote';
 import { OutlineTab } from '@/editor/OutlineTab';
 import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
-import { useSearch } from '@/search/useSearch';
-import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
+import { removeSavedSearch, useSavedSearches } from '@/search/saved';
 import { TagManager } from './TagManager';
 import { InstallButton } from './InstallButton';
 import { VaultSwitcher } from './VaultSwitcher';
@@ -63,11 +61,10 @@ function relativeDate(ts: number): string {
   return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
 }
 
-/** Linke Leiste: Suche (⌘F), neue Notiz, Favoriten und alle Notizen. */
+/** Linke Leiste: neue Notiz, Bereiche, gespeicherte Suchen, Favoriten und alle Notizen. Gesucht wird in „Alle Dokumente“ (⌘F). */
 export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const notes = useNotes();
   const tags = useTags();
-  const [query, setQuery] = useState('');
   const [templateMenu, setTemplateMenu] = useState<HTMLElement | null>(null);
   const [tagFilter, setTagFilter] = useState<string | null>(() => {
     try {
@@ -83,7 +80,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const activeTag = activeFilter ? tagById.get(activeFilter) : undefined;
   const [tagMenu, setTagMenu] = useState<HTMLElement | null>(null);
   const [manageTags, setManageTags] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const { left, hidden: hiddenItems } = useShellView();
   const openEditor = useActiveNote()?.editor;
   const [scrolled, setScrolled] = useState(false);
@@ -97,7 +93,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
       /* ignorieren */
     }
   }
-  const searchRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [openIds, setOpenIds] = useState(loadOpen);
@@ -166,38 +161,21 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     { path: '/einstellungen', label: `Einstellungen (${formatShortcut('⌘,')})`, icon: 'gear' },
   ] as const;
 
-  useEffect(() => {
-    // ⌘F bzw. Menü „Seitenleiste durchsuchen“: Leiste ist dann schon offen, nach dem Einblenden fokussieren.
-    function onFocusSearch() {
-      setSearchOpen(true);
-      requestAnimationFrame(() => {
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      });
-    }
-    window.addEventListener(FOCUS_SEARCH_EVENT, onFocusSearch);
-    return () => {
-      window.removeEventListener(FOCUS_SEARCH_EVENT, onFocusSearch);
-    };
-  }, []);
-
-  const search = useSearch(query);
   const saved = useSavedSearches();
+  const savedActive = location.pathname === '/' ? new URLSearchParams(location.search).get('q') : null;
   const filtered = useMemo(() => {
     if (!notes) return [];
-    const byTag = activeFilter ? notes.filter((n) => n.tags.includes(activeFilter)) : notes;
-    if (search.empty) return byTag;
-    return byTag.filter(search.test);
-  }, [notes, search, activeFilter]);
+    return activeFilter ? notes.filter((n) => n.tags.includes(activeFilter)) : notes;
+  }, [notes, activeFilter]);
 
   const starred = filtered.filter((n) => n.starred);
   const rest = filtered.filter((n) => !n.starred);
-  // Ohne Suche/Filter als Baum (Unterseiten eingerückt), sonst als flache Trefferliste.
-  const asTree = !query.trim() && !activeFilter;
+  // Ohne Filter als Baum (Unterseiten eingerückt), sonst als flache Liste.
+  const asTree = !activeFilter;
   const roots = children.get(null) ?? [];
   // Bei Zehntausenden Notizen (großer Vault) nur einen Ausschnitt zeichnen – sonst friert die Leiste ein. Suche und Filter sehen weiter alle.
   const [shown, setShown] = useState(SHOWN_STEP);
-  useEffect(() => setShown(SHOWN_STEP), [query, activeFilter]);
+  useEffect(() => setShown(SHOWN_STEP), [activeFilter]);
   const list = asTree ? roots : rest;
   const hidden = Math.max(0, list.length - shown);
 
@@ -391,19 +369,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               Mitschrift
             </button>
             <span className="side-head-actions">
-              <button
-                type="button"
-                className={`icon-btn${searchOpen ? ' active' : ''}`}
-                aria-label="Suchen"
-                title={`Suchen (${formatShortcut('⌘F')})`}
-                onClick={() => {
-                  if (searchOpen) setQuery('');
-                  else requestAnimationFrame(() => searchRef.current?.focus());
-                  setSearchOpen(!searchOpen);
-                }}
-              >
-                <Icon name="search" />
-              </button>
               <button type="button" className="icon-btn" onClick={next} aria-label={`Farbschema: ${themeLabel}`} title={`Farbschema: ${themeLabel}`}>
                 <span className={`theme-dot theme-${theme}`} />
               </button>
@@ -416,37 +381,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
             </span>
           </div>
 
-          {(searchOpen || query) && (
-            <label className="side-search">
-              <Icon name="search" />
-              <input
-                ref={searchRef}
-                value={query}
-                placeholder="Suchen, z. B. tag:mathe hat:aufgabe"
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Escape') return;
-                  setQuery('');
-                  setSearchOpen(false);
-                }}
-              />
-              {query.trim() && !saved.some((x) => x.query === query.trim()) && (
-                <button
-                  type="button"
-                  className="side-search-save"
-                  title="Suche speichern"
-                  aria-label="Suche speichern"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    const name = window.prompt('Name der gespeicherten Suche', query.trim());
-                    if (name !== null) addSavedSearch(name, query);
-                  }}
-                >
-                  <Icon name="star" />
-                </button>
-              )}
-            </label>
-          )}
         </div>
 
         <div className="side-menu" role="navigation" aria-label="Bereiche">
@@ -552,7 +486,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
 
         {manageTags && tags && <TagManager tags={tags} onClose={() => setManageTags(false)} />}
 
-        {left === 'outline' && openEditor && location.pathname.startsWith('/n/') && !query ? (
+        {left === 'outline' && openEditor && location.pathname.startsWith('/n/') ? (
           <div className="side-outline">
             <OutlineTab editor={openEditor} />
           </div>
@@ -570,8 +504,8 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               <h3>Gespeicherte Suchen</h3>
               <ul className="side-saved">
                 {saved.map((x) => (
-                  <li key={x.id} className={x.query === query.trim() ? 'is-active' : undefined}>
-                    <button type="button" className="side-saved-btn" title={x.query} onClick={() => setQuery(x.query)}>
+                  <li key={x.id} className={x.query === savedActive ? 'is-active' : undefined}>
+                    <button type="button" className="side-saved-btn" title={x.query} onClick={() => go(`/?q=${encodeURIComponent(x.query)}`)}>
                       <Icon name="search" />
                       <span>{x.name}</span>
                     </button>
@@ -592,7 +526,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
             </>
           )}
           <div className="side-list-head">
-            <h3>{query ? 'Treffer' : 'Dokumente'}</h3>
+            <h3>Dokumente</h3>
             {tags && tags.length > 0 && (
               <span className={`side-tag-filter${activeTag ? ' is-set' : ''}`} data-color={activeTag?.color}>
                 <button
@@ -623,7 +557,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               {Math.min(hidden, SHOWN_STEP).toLocaleString('de-DE')} weitere anzeigen ({hidden.toLocaleString('de-DE')} ausgeblendet – oder oben suchen)
             </button>
           )}
-          {notes && filtered.length === 0 && <p className="side-empty">{query ? 'Nichts gefunden.' : activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
+          {notes && filtered.length === 0 && <p className="side-empty">{activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
         </nav>
         )}
 

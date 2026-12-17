@@ -17,9 +17,8 @@ const page: HandbuchPage = {
       h2('Suchen'),
       table(
         ['Wo', 'Was es durchsucht'],
-        [[b('Seitenleiste'), ' (', kbd('⌘F'), ')'], 'Titel, Inhalt und Tags – die Liste filtert sich beim Tippen.'],
+        [[b('Alle Dokumente'), ' (', kbd('⌘F'), ')'], 'Titel, Inhalt und Tags, mit Operatoren, Schnellfiltern und gespeicherten Suchen. Die Lupe oben rechts klappt das Feld auf.'],
         [[b('Suchen & Befehle'), ' (', kbd('⌘K'), ')'], 'Notizen mit Textausschnitt, dazu Blöcke, Befehle, Glossar und Handbuch.'],
-        [b('Alle Dokumente'), 'Titel und Inhalt, kombinierbar mit Tag-Filter und Sortierung.'],
       ),
 
       h3('Suchen mit Operatoren'),
@@ -38,7 +37,7 @@ const page: HandbuchPage = {
       ),
       p('Akzente und Groß-/Kleinschreibung spielen keine Rolle: „Übung“ findest du auch mit „ubung“.'),
       h3('Gespeicherte Suchen'),
-      p('Taucht in der Seitenleiste neben dem Suchfeld ein ', b('Stern'), ' auf, merkst du dir die aktuelle Suche damit unter einem Namen. Sie steht dann unter „Gespeicherte Suchen“ – ein Klick führt sie aus, das × beim Darüberfahren löscht sie. So wird aus ', code('tag:klausur hat:offen'), ' ein Knopf „Offene Klausur-Aufgaben“.'),
+      p('Der kleine Pfeil neben der Lupe öffnet Schnellfilter wie Favoriten oder offene Aufgaben. Mit ', b('Suche speichern'), ' merkst du dir dort die aktuelle Suche unter einem Namen. Sie steht dann in der Seitenleiste unter „Gespeicherte Suchen“ – ein Klick führt sie aus, das × beim Darüberfahren löscht sie. So wird aus ', code('tag:klausur hat:offen'), ' ein Knopf „Offene Klausur-Aufgaben“.'),
 
       h2('Tabs und geteilte Ansicht'),
       p('Wenn du beim Mitschreiben aus einem Skript oder einer anderen Notiz abschreibst, willst du beide gleichzeitig sehen.'),
