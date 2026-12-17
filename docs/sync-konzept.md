@@ -51,6 +51,18 @@ Grobe Kosten (gegenprüfen):
 
 Das Abo (3 €/Monat, 30 €/Jahr) deckt das bei Weitem; der größte Kostenblock sind die Gebühren des Zahlungsanbieters.
 
+## Sync je Vault (Stand 0.9, ohne Teams)
+
+Sync ist eine **Option eines Vaults**, kein globaler Schalter: ein Vault wird als Ganzes mit einem eigenen Bereich (Space) abgeglichen, nur zwischen den Geräten desselben Kontos. Teilen mit anderen Personen (Mitglieder, Einladungen) ist vorerst aus der Oberfläche genommen; der Servercode bleibt, ein Teams-Feature kommt später. Link-Freigaben (je Notiz/Ordner) hängen an einem Bereich und laufen für synchronisierte Vaults weiter. Tags und Bilder bleiben ungesynct.
+
+- **Zuordnung Vault ↔ Bereich (je Gerät):** Ordner-Vaults tragen die Verknüpfung als Markierungsdatei `.mitschrift/sync.json` im Ordner (wandert mit dem Ordner, wird von der Notizsuche ignoriert); App-Speicher-Vaults stehen nach Vault-ID in `localStorage` (`mitschrift:sync-spaces`). Die alte Einzelkonfiguration `mitschrift:sync` wandert verlustfrei auf den eingebauten App-Speicher (`default`) und wird erst nach erfolgreichem Zurücklesen entfernt; der lokale Sync-Zustand (`mitschrift-sync:<Bereich>`) bleibt.
+- **Mehrere App-Speicher:** je Vault eine eigene IndexedDB (`mitschrift` bleibt für den eingebauten, weitere `mitschrift-v-<id>`). Verwaltung in der Vault-Verwaltung (anlegen, umbenennen, entfernen mit Rückfrage).
+- **Ordner-Vaults:** Sync läuft über den aktiven Adapter; Änderungen von außen (anderer Editor, Dateiüberwachung) fließen in den Sync (neuere `updatedAt` gewinnt), Anlegen/Löschen/Umbenennen ebenso. Es synchronisiert nur der geöffnete Vault. Beim Start gleicht der Client Datei und Sync-Stand ab; lokal gelöschte Notizen werden dabei nie als Löschung weitergegeben, und von Hand geänderte Dateien ohne neue `updatedAt` werden nur über die Dateiüberwachung erkannt.
+- **Name in der Cloud:** mit dem Bereichs-Schlüssel verschlüsselt (`space.name_enc`), an den Bereich gebunden; Umbenennen aktualisiert ihn.
+- **Zweites Gerät:** Nach der Anmeldung zeigt die Vault-Verwaltung „In der Cloud“ (eigene, aktive Bereiche, die hier noch nicht verknüpft sind) mit „Im App-Speicher öffnen“ oder „In Ordner laden“ (nur wo Ordner gehen; der Ordner muss neu oder leer sein). Danach ist es ein normaler lokaler Vault mit Sync.
+- **Ausschalten:** „Cloud-Kopie behalten“ trennt nur dieses Gerät (andere synchronisieren weiter, Notizen bleiben); „löschen“ entfernt den Bereich auf dem Server (Besitzer). Andere Geräte erhalten beim nächsten Start 410 und schalten den Sync lokal ab („nicht mehr synchronisiert“), ohne Notizen zu verlieren.
+- **Einschalten** braucht ein Abo; ohne Abo erscheint die Abo-Ansicht. Der Schalter „Sync (experimentell)“ blendet alles ein oder aus.
+
 ## 1. Accounts & Login
 
 **Bibliothek: [Better Auth](https://better-auth.com)** im Worker, Daten in D1. Läuft auf Workers, kann alles

@@ -22,6 +22,8 @@ export const WARNING_DAYS = 14;
 /** Kopplungen und Freigaben sind 2 Minuten gültig; erst nach dieser Frist werden sie entfernt. */
 export const SHORT_LIVED_GRACE_MS = 60 * 60 * 1000;
 export const BILLING_EVENT_KEEP_MS = RETENTION_MS;
+/** Grabsteine gelöschter Bereiche (`space_gone`) bleiben ein Jahr, damit lange offline gewesene Geräte den Sync noch sauber ausschalten. */
+export const SPACE_GONE_KEEP_MS = 365 * DAY;
 
 /** Pro Lauf höchstens so viele Bereiche (je ein Aufruf des Durable Objects und zwei D1-Anfragen; Free-Plan: 50 Unteranfragen je Aufruf). */
 export const SPACE_BATCH = 8;
@@ -139,6 +141,7 @@ async function sweepTables(db: Db, now: number): Promise<Record<string, number>>
   rows.rate_limit = await sweep(db, 'rate_limit', 'window_start < ?', now - RATE_LIMIT_KEEP_MS);
   rows.billing_event = await sweep(db, 'billing_event', 'received_at < ?', now - BILLING_EVENT_KEEP_MS);
   // Widerrufene Link-Freigaben (nur noch der Hinweis „widerrufen“ für Besucher).
+  rows.space_gone = await sweep(db, 'space_gone', 'deleted_at < ?', now - SPACE_GONE_KEEP_MS);
   rows.share = await sweep(db, 'share', 'revoked_at IS NOT NULL AND revoked_at < ?', now - REVOKED_KEEP_MS);
   return rows;
 }

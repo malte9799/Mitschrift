@@ -53,6 +53,8 @@ import {
   requireRole,
   rotateSpaceKey,
   setMemberRole,
+  setSpaceName,
+  throwIfGone,
   userSpaces,
   type Db,
 } from './spaces';
@@ -367,7 +369,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (path === '/api/spaces' && req.method === 'GET') return json({ spaces: await userSpaces(db, user.id) });
   if (path === '/api/spaces' && req.method === 'POST') {
     const body = await readJson(req);
-    return json(await createSpace(db, user.id, { id: body.id, wrappedKey: body.wrappedKey }), 201);
+    return json(await createSpace(db, user.id, { id: body.id, wrappedKey: body.wrappedKey, nameEnc: body.nameEnc }), 201);
   }
 
   if (path === '/api/invites/accept' && req.method === 'POST') {
@@ -445,7 +447,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json({ ok: true });
   }
 
-  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate|shares)$/.exec(path);
+  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate|shares|name)$/.exec(path);
   if (!m || !SPACE_ID.test(m[1])) return text('Nicht gefunden', 404);
   const [, spaceId, action] = m;
 
@@ -457,8 +459,15 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (action === 'me' && req.method === 'GET') {
     // Auch Mitglieder, die noch auf ihren Schlüssel warten, dürfen ihren Stand erfragen.
     const me = await getMember(db, spaceId, user.id);
-    if (!me) throw new HttpError(403, 'Kein Zugriff auf diesen Bereich.');
+    if (!me) {
+      await throwIfGone(db, spaceId);
+      throw new HttpError(403, 'Kein Zugriff auf diesen Bereich.');
+    }
     return json(me);
+  }
+  if (action === 'name' && req.method === 'PUT') {
+    await setSpaceName(db, spaceId, user.id, (await readJson(req)).nameEnc);
+    return json({ ok: true });
   }
   if (action === 'shares' && req.method === 'POST') {
     const body = await readJson(req);

@@ -69,7 +69,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
 
   it('kennt alle Tabellen (neue Tabelle: hier und in deleteAccountData berücksichtigen)', () => {
     expect(tables()).toEqual(
-      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'space', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
+      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'space', 'space_gone', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
         .filter((n) => n !== 'd1_migrations')
         .sort(),
     );
@@ -215,7 +215,8 @@ describe('Bereiche: Rollen, Verlassen, Löschen', () => {
     expect((t.raw.prepare('SELECT count(*) n FROM space WHERE id = ?').get(a.id) as { n: number }).n).toBe(0);
     expect(await userSpaces(t.db, 'bob')).toEqual([]);
     expect(await getRole(t.db, b.id, 'alice')).toBe('owner');
-    expect(await status(deleteSpaceRows(t.db, a.id, 'alice'))).toBe(403);
+    // Gelöscht, aber nicht vergessen: 410 statt 403 (Grabstein), damit Geräte den Sync lokal ausschalten.
+    expect(await status(deleteSpaceRows(t.db, a.id, 'alice'))).toBe(410);
   });
 
   it('Überblick: eigene und geteilte Bereiche mit Rolle, Besitzer und Mitgliedern', async () => {

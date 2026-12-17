@@ -44,6 +44,9 @@ export class HttpError extends Error {
   }
 }
 
+/** Der verschlüsselte Vault-Name ist kurz (Name + Nonce + Tag in Base64url). */
+export const NAME_MAX = 1024;
+
 export const canWrite = (role: Role) => role === 'owner' || role === 'editor';
 
 function b64url(bytes: Uint8Array): string {
@@ -76,13 +79,14 @@ export function checkB64(value: unknown, what: string, max = 4096, min = 1): str
  * Legt den Bereich an. `wrappedKey`: das Bereichs-Geheimnis Version 1, verpackt für den öffentlichen Schlüssel des Besitzers.
  * Die Bereichs-ID wählt das Gerät (steckt im Verpacken), der Server prüft nur die Form; eine vergebene ID wird abgelehnt.
  */
-export async function createSpace(db: Db, userId: string, opts: { id?: unknown; wrappedKey?: unknown } = {}, now = Date.now()): Promise<{ id: string }> {
+export async function createSpace(db: Db, userId: string, opts: { id?: unknown; wrappedKey?: unknown; nameEnc?: unknown } = {}, now = Date.now()): Promise<{ id: string }> {
   if (!(await canCreateSpace(db, userId, now))) throw new HttpError(403, SUBSCRIPTION_REQUIRED, 'subscription_required');
   const wrapped = opts.wrappedKey === undefined ? undefined : checkB64(opts.wrappedKey, 'Schlüssel');
+  const nameEnc = opts.nameEnc === undefined || opts.nameEnc === null ? null : checkB64(opts.nameEnc, 'Name', NAME_MAX);
   const id = opts.id === undefined ? randomToken(16) : checkB64(opts.id, 'Bereichs-ID', 22, 22);
   if ((await db.all('SELECT 1 FROM space WHERE id = ?', id)).length) throw new HttpError(409, 'Diese Bereichs-ID gibt es schon.');
   await db.batch([
-    ['INSERT INTO space (id, owner_id, created_at) VALUES (?, ?, ?)', id, userId, now],
+    ['INSERT INTO space (id, owner_id, created_at, name_enc) VALUES (?, ?, ?, ?)', id, userId, now, nameEnc],
     ["INSERT INTO space_member (space_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)", id, userId, now],
     ...(wrapped ? [['INSERT INTO space_key (space_id, user_id, version, wrapped_key, created_at) VALUES (?, ?, 1, ?, ?)', id, userId, wrapped, now] as [string, ...unknown[]]] : []),
   ]);
@@ -100,10 +104,19 @@ export async function getMember(db: Db, spaceId: string, userId: string): Promis
   return rows[0] ?? null;
 }
 
+/** Der Bereich wurde gelöscht (Grabstein in `space_gone`): 410, damit Geräte den Sync lokal ausschalten statt es endlos zu versuchen. */
+export const GONE_MESSAGE = 'Dieser Bereich wurde gelöscht.';
+export async function throwIfGone(db: Db, spaceId: string): Promise<void> {
+  if ((await db.all('SELECT 1 FROM space_gone WHERE id = ?', spaceId)).length) throw new HttpError(410, GONE_MESSAGE, 'space_gone');
+}
+
 /** Wie `getRole`, wirft aber 403 für Fremde. */
 export async function requireRole(db: Db, spaceId: string, userId: string, atLeast: 'member' | 'editor' | 'owner' = 'member'): Promise<Role> {
   const role = await getRole(db, spaceId, userId);
-  if (!role) throw new HttpError(403, 'Kein Zugriff auf diesen Bereich.');
+  if (!role) {
+    await throwIfGone(db, spaceId);
+    throw new HttpError(403, 'Kein Zugriff auf diesen Bereich.');
+  }
   if (atLeast === 'owner' && role !== 'owner') throw new HttpError(403, 'Nur der Besitzer darf das.');
   if (atLeast === 'editor' && !canWrite(role)) throw new HttpError(403, 'Nur Lesezugriff.');
   return role;
@@ -343,8 +356,10 @@ export async function deleteSpaceRows(db: Db, spaceId: string, ownerId: string):
 }
 
 /** Wie `deleteSpaceRows`, aber ohne Rollenprüfung: für den täglichen Aufräum-Lauf (src/retention.ts), der im Namen des Betreibers löscht. */
-export async function deleteSpaceRowsUnchecked(db: Db, spaceId: string): Promise<void> {
+export async function deleteSpaceRowsUnchecked(db: Db, spaceId: string, now = Date.now()): Promise<void> {
   await db.batch([
+    // Grabstein zuerst: Geräte, die den Bereich noch kennen, bekommen danach 410 statt 403.
+    ['INSERT OR REPLACE INTO space_gone (id, deleted_at) VALUES (?, ?)', spaceId, now],
     ['DELETE FROM share WHERE space_id = ?', spaceId],
     ['DELETE FROM space_invite WHERE space_id = ?', spaceId],
     ['DELETE FROM space_key WHERE space_id = ?', spaceId],
@@ -376,9 +391,28 @@ export async function rotateSpaceKey(db: Db, spaceId: string, ownerId: string, v
   return { version: v };
 }
 
+export interface UserSpace {
+  id: string;
+  role: Role;
+  status: MemberStatus;
+  /** Name des Vaults, verschlüsselt mit dem Bereichs-Schlüssel (nur Besitzer-Konto sieht ihn sinnvoll; der Server nie im Klartext). */
+  nameEnc: string | null;
+  createdAt: number;
+}
+
 /** Alle Bereiche, in denen das Konto Mitglied ist (auch wartend), damit ein weiteres Gerät sie verbinden kann. */
-export async function userSpaces(db: Db, userId: string): Promise<{ id: string; role: Role; status: MemberStatus }[]> {
-  return db.all('SELECT space_id AS id, role, status FROM space_member WHERE user_id = ? ORDER BY created_at', userId);
+export async function userSpaces(db: Db, userId: string): Promise<UserSpace[]> {
+  const rows = await db.all<{ id: string; role: Role; status: MemberStatus; name_enc: string | null; created_at: number }>(
+    'SELECT m.space_id AS id, m.role, m.status, s.name_enc, s.created_at FROM space_member m JOIN space s ON s.id = m.space_id WHERE m.user_id = ? ORDER BY m.created_at',
+    userId,
+  );
+  return rows.map((r) => ({ id: r.id, role: r.role, status: r.status, nameEnc: r.name_enc ?? null, createdAt: Number(r.created_at) }));
+}
+
+/** Der Besitzer legt den (verschlüsselten) Namen des Vaults ab, z. B. nach dem Umbenennen. */
+export async function setSpaceName(db: Db, spaceId: string, ownerId: string, nameEnc: unknown): Promise<void> {
+  await requireRole(db, spaceId, ownerId, 'owner');
+  await db.all('UPDATE space SET name_enc = ? WHERE id = ? RETURNING id', checkB64(nameEnc, 'Name', NAME_MAX), spaceId);
 }
 
 /** Einmal-Ticket für den WebSocket (60 s). */
@@ -416,6 +450,8 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
   const owned = '(SELECT id FROM space WHERE owner_id = ?)';
   const mail = email.trim().toLowerCase();
   await db.batch([
+    // Grabsteine für die eigenen Bereiche: Geräte anderer Mitglieder bekommen 410 statt 403 (wie beim Löschen eines Bereichs).
+    [`INSERT OR REPLACE INTO space_gone (id, deleted_at) SELECT id, ? FROM space WHERE owner_id = ?`, Date.now(), userId],
     // Wie beim Entfernen eines Mitglieds: Wer Schlüssel kannte und geht, soll Neues nicht mehr lesen können.
     ["UPDATE space SET needs_rotation = 1 WHERE owner_id <> ? AND id IN (SELECT space_id FROM space_member WHERE user_id = ? AND status = 'active')", userId, userId],
     // Einladungen, die das Konto erstellt oder eingelöst hat (auch in fremden Bereichen).

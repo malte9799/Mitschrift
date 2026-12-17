@@ -64,8 +64,9 @@ Anmeldung: Better Auth unter `/api/auth/*` (E-Mail-Code, Google/Apple/GitHub/Mic
 
 Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
 
-- `GET /api/spaces` – eigene Bereiche (`id`, `role`, `status`), damit ein weiteres Gerät sie verbinden kann.
-- `POST /api/spaces` `{id?, wrappedKey?}` – neuen Bereich anlegen (Aufrufer wird Besitzer; nur mit Abo, sonst 403 mit `code: 'subscription_required'`). Das Gerät wählt die ID und legt das für sich versiegelte Bereichs-Geheimnis Version 1 gleich mit ab.
+- `GET /api/spaces` – eigene Bereiche (`id`, `role`, `status`, `nameEnc`, `createdAt`), damit ein weiteres Gerät sie unter „In der Cloud“ anbieten kann. `nameEnc` ist der Vault-Name, mit dem Bereichs-Schlüssel verschlüsselt (JSON `{s: Bereich, n: Name}`, an den Bereich gebunden); der Server sieht keinen Namen.
+- `PUT /api/spaces/:id/name` `{nameEnc}` (Besitzer) – Vault umbenannt.
+- `POST /api/spaces` `{id?, wrappedKey?, nameEnc?}` – neuen Bereich anlegen (Aufrufer wird Besitzer; nur mit Abo, sonst 403 mit `code: 'subscription_required'`). Das Gerät wählt die ID und legt das für sich versiegelte Bereichs-Geheimnis Version 1 gleich mit ab.
 - `GET /api/spaces/:id/me` – eigene Rolle und Status (`active|pending_key`), auch für Mitglieder, die auf ihren Schlüssel warten.
 - `POST /api/spaces/:id/invites` `{role, encSecret, keyVersion}` (Besitzer, nur mit Abo) – Einladung, einmalig, 7 Tage; gespeichert werden nur der Token-Hash und das mit dem Bereichs-Schlüssel verschlüsselte Einladungs-Geheimnis.
 - `POST /api/invites/accept` `{token, proof}` – Einladung einlösen (`proof` = HMAC(Einladungs-Geheimnis, öffentlicher Schlüssel)). Das Mitglied ist `pending_key` und hat keinen Zugriff, bis ein Besitzer-Gerät freigibt; Besitzer-Geräte bekommen `{t:'notice', kind:'members'}` über den WebSocket. Braucht eingerichtete Konto-Schlüssel (409).
@@ -92,7 +93,9 @@ Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
 - Pausierte Bereiche (Abo des Besitzers abgelaufen): `{t:'update'}` wird mit `{t:'error', id, code:'paused', message}` abgelehnt, `POST …/compact` mit 402; beim Verbinden kommt `{t:'notice', kind:'paused'}`. Lesen (`updates`, WebSocket-Empfang), Präsenz und Beitreten bleiben möglich.
 - `DELETE /api/account` – Konto löschen: Abo beim Anbieter beenden (`BillingProvider.cancelSubscription`, Beta: nichts; Fehler brechen ab), Daten der eigenen Bereiche im Durable Object, alle D1-Zeilen des Kontos (siehe `deleteAccountData`), Austragen aus fremden Bereichen (Rotation vorgemerkt).
 - `GET /api/account/overview` – alle Bereiche des Kontos mit Rolle, Besitzer, Mitgliedern und (nur eigene) `usage {bytes, rows}` aus dem Durable Object, dazu `totalBytes`. `GET /api/account/deletion-preview` – eigene Bereiche mit den anderen Mitgliedern und Zahl der fremden Mitgliedschaften.
-- `PUT /api/spaces/:id/members/:userId/role` `{role: 'editor'|'viewer'}` (Besitzer) – Rolle ändern, gilt sofort für offene Verbindungen. `POST /api/spaces/:id/leave` (Mitglied, nicht Besitzer) – Bereich verlassen, Rotation vorgemerkt. `DELETE /api/spaces/:id` (Besitzer) – Bereich löschen (Durable-Object-Speicher, dann D1-Zeilen).
+- `PUT /api/spaces/:id/members/:userId/role` `{role: 'editor'|'viewer'}` (Besitzer) – Rolle ändern, gilt sofort für offene Verbindungen. `POST /api/spaces/:id/leave` (Mitglied, nicht Besitzer) – Bereich verlassen, Rotation vorgemerkt. `DELETE /api/spaces/:id` (Besitzer) – Bereich löschen (Durable-Object-Speicher, dann D1-Zeilen) und in `space_gone` vermerken: Ein gelöschter Bereich antwortet danach mit **410** (`code: 'space_gone'`) statt 403; der Client schaltet den Sync dieses Vaults lokal ab („nicht mehr synchronisiert“), die Notizen bleiben. Die Vermerke räumt der tägliche Lauf nach einem Jahr ab.
+
+Sync ist je Vault: ein Bereich je synchronisiertem Vault, nur das eigene Konto (Einladungen und Mitglieder bleiben im Server, die App zeigt sie vorerst nicht). Migration `0010_vault_sync.sql` (`space.name_enc`, `space_gone`) wird mit dem Deploy eingespielt, nicht vorher.
 - E-Mail-Adresse ändern: Better Auth `POST /api/auth/email-otp/request-email-change` `{newEmail}` (Code an die neue Adresse, Mengenbegrenzung wie beim Anmelden) und `…/change-email` `{newEmail, otp}`; Name: `POST /api/auth/update-user`.
 
 Neue Durable-Object-Klasse `UserDO` (Binding `USER_CHANNEL`, Migrations-Tag `v2` in `wrangler.toml`); bei einem Deploy mit ausrollen. Neue Migrationen `0005_unlock.sql` (`device_grant`, `passkey_wrap`) und `0006_unlock_commit.sql` (Spalten für Commit-Reveal und Nachweis).
