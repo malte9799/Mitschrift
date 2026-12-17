@@ -16,7 +16,7 @@ const root = new URL('..', import.meta.url).pathname;
 // Echten Client-Code (Schlüssel, Verpacken, Nachrichten) in einem Stück bündeln, damit der Rauchtest ihn gegen den Server benutzt.
 const repo = new URL('../..', import.meta.url).pathname;
 await build({
-  stdin: { contents: "export * from './src/sync/keys.ts'; export * from './src/sync/crypto.ts';", resolveDir: repo, loader: 'ts' },
+  stdin: { contents: "export * from './src/sync/keys.ts'; export * from './src/sync/crypto.ts'; export * from './src/sync/share.ts'; export * as Y from 'yjs';", resolveDir: repo, loader: 'ts' },
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -571,6 +571,133 @@ try {
   check('Passkey entfernen', (await a.req('DELETE', `/api/passkeys/${pkBody.credentialId}`)).status === 200 && (await (await a.req('GET', '/api/passkeys')).json()).passkeys.length === 0);
   chA.ws?.close();
   chO.ws?.close();
+
+  // ---- Link-Freigabe (Phase 5): Besitzer erstellt Links, anonyme Besucher lesen/schreiben, Widerruf, Pause ----
+  const shareWs = (sid, ticket) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(`ws://localhost:${PORT}/api/shares/${sid}/ws?ticket=${encodeURIComponent(ticket)}`);
+      const msgs = [];
+      const state = { closeCode: null };
+      ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
+      ws.onclose = (e) => (state.closeCode = e.code);
+      ws.onopen = () => resolve({ ws, msgs, state, status: 101 });
+      ws.onerror = () => resolve({ status: 0 });
+    });
+  const shareTicket = (sid, body = {}, cl = null) => (cl ? cl.req('POST', `/api/shares/${sid}/ticket`, body) : anon0('POST', `/api/shares/${sid}/ticket`, body));
+  const readCreds = K.newShareCredentials('read');
+  const editCreds = K.newShareCredentials('edit');
+  check('Freigabe: ohne Anmeldung erstellen: 401', (await anon0('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 401);
+  check('Freigabe: Fremde und Betrachter dürfen nicht erstellen (403)', (await users.ben.cl.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 403 && (await o.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 403);
+  check('Freigabe: Besitzer erstellt Lese-Link', (await a.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 201);
+  check('Freigabe: Besitzer erstellt Bearbeiten-Link (nur der Hash des Schreib-Geheimnisses geht an den Server)', (await a.req('POST', `/api/spaces/${id}/shares`, { id: editCreds.shareId, writeHash: await K.hashWriteSecret(editCreds.writeSecret) })).status === 201);
+  check('Freigabe: ID ein zweites Mal / kaputter Nachweis abgelehnt (409/400)', (await a.req('POST', `/api/spaces/${id}/shares`, { id: readCreds.shareId })).status === 409 && (await a.req('POST', `/api/spaces/${id}/shares`, { id: K.generateSpaceId(), writeHash: 'x' })).status === 400);
+
+  const tRead = await (await shareTicket(readCreds.shareId)).json();
+  const tEditViewer = await (await shareTicket(editCreds.shareId)).json();
+  const tEdit = await (await shareTicket(editCreds.shareId, { writeSecret: editCreds.writeSecret })).json();
+  check('Freigabe: anonymes Ticket: Lese-Link und Bearbeiten-Link ohne Geheimnis = Betrachter, mit Geheimnis = Bearbeiter', tRead.role === 'viewer' && tEditViewer.role === 'viewer' && tEdit.role === 'editor', JSON.stringify([tRead, tEditViewer, tEdit]).slice(0, 200));
+  check('Freigabe: falsches Schreib-Geheimnis 403, Geheimnis auf Lese-Link 403, unbekannte ID 404', (await shareTicket(editCreds.shareId, { writeSecret: K.generateSecret() })).status === 403 && (await shareTicket(readCreds.shareId, { writeSecret: editCreds.writeSecret })).status === 403 && (await shareTicket(K.generateSpaceId())).status === 404);
+  check('Freigabe: Vermittler-Ticket nur mit Anmeldung und Schreibrecht', (await shareTicket(readCreds.shareId, { relay: true })).status === 401 && (await shareTicket(readCreds.shareId, { relay: true }, users.otto.cl)).status === 403 && (await (await shareTicket(readCreds.shareId, { relay: true }, a)).json()).role === 'editor');
+  check('Freigabe: Updates ohne Ticket 401, gefälschtes Ticket 401', (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0`)).status === 401 && (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEdit.ticket.slice(0, -3)}abc`)).status === 401 && (await anon0('GET', `/api/shares/${readCreds.shareId}/updates?since=0&ticket=${tEdit.ticket}`)).status === 401);
+
+  // Verschlüsselte Notiz im Bereich → das Mitglieder-Gerät (Anna) spiegelt sie in die Freigabe (wie ShareRelay), Besucher lesen sie mit dem Schlüssel aus dem Link.
+  const shareRing = await K.shareKeyRing(editCreds.key);
+  const yDoc = new K.Y.Doc();
+  yDoc.getText('t').insert(0, 'Hallo Gast');
+  const sharePayload = K.Y.encodeStateAsUpdate(yDoc);
+  const shareDocId = await K.docIdFor(shareRing, K.SHARE_DOC_KEY);
+  const wRelay = await shareWs(editCreds.shareId, (await (await shareTicket(editCreds.shareId, { relay: true }, a)).json()).ticket);
+  wRelay.ws.send(JSON.stringify({ t: 'update', id: 1, docId: shareDocId, data: b64(await K.encrypt(shareRing, K.pack(K.SHARE_DOC_KEY, sharePayload))) }));
+  await sleep(400);
+  check('Freigabe: vermittelndes Mitglieder-Gerät schreibt in die Freigabe (ack)', wRelay.msgs.some((m) => m.t === 'ack' && m.id === 1));
+
+  const wReader = await shareWs(editCreds.shareId, tEditViewer.ticket); // Betrachter über den Bearbeiten-Link ohne Geheimnis
+  const wEditor = await shareWs(editCreds.shareId, tEdit.ticket);
+  check('Freigabe: anonyme WebSockets (Betrachter, Bearbeiter) verbinden', wReader.status === 101 && wEditor.status === 101);
+  const catchup = await (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEditViewer.ticket}`)).json();
+  const catchBytes = new Uint8Array(Buffer.from(catchup.updates[0].data, 'base64'));
+  const readBack = new K.Y.Doc();
+  K.Y.applyUpdate(readBack, K.unpack(await K.decrypt(shareRing, catchBytes)).payload);
+  check('Freigabe: Besucher holt den Stand und entschlüsselt ihn mit dem Schlüssel aus dem Link', readBack.getText('t').toString() === 'Hallo Gast');
+  const wrongRing = await K.shareKeyRing(K.generateSecret());
+  let wrongOk = true;
+  try {
+    await K.decrypt(wrongRing, catchBytes);
+  } catch {
+    wrongOk = false;
+  }
+  check('Freigabe: mit falschem Schlüssel keine Entschlüsselung', !wrongOk);
+  check('Freigabe: der Server speichert nur Chiffretext (kein Klartext, kein Schlüssel im Log)', !JSON.stringify(catchup).includes('Hallo') && !JSON.stringify(catchup).includes(editCreds.key));
+
+  const rowsBefore = (await (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEditViewer.ticket}`)).json()).updates.length;
+  const evilDoc = new K.Y.Doc();
+  evilDoc.getText('t').insert(0, 'Böse');
+  const evilData = b64(await K.encrypt(shareRing, K.pack(K.SHARE_DOC_KEY, K.Y.encodeStateAsUpdate(evilDoc))));
+  wReader.ws.send(JSON.stringify({ t: 'update', id: 5, docId: shareDocId, data: evilData }));
+  wReader.ws.send(JSON.stringify({ t: 'aware', data: 'AAAA' }));
+  await sleep(400);
+  check('Freigabe: Update eines Lese-Besuchers wird vom Server abgelehnt (Nur Lesezugriff, kein ack)', wReader.msgs.some((m) => m.t === 'error' && m.id === 5 && /Lesezugriff/.test(m.message)) && !wReader.msgs.some((m) => m.t === 'ack'));
+  check('Freigabe: nichts wurde gespeichert, und die Präsenz des Betrachters erreicht niemanden', (await (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEditViewer.ticket}`)).json()).updates.length === rowsBefore && !wEditor.msgs.some((m) => m.t === 'aware') && !wRelay.msgs.some((m) => m.t === 'aware'));
+
+  // Bearbeiter (anonym, Bearbeiten-Link) schreibt; das Mitglieder-Gerät empfängt es und gibt es an den Bereich weiter, wo ein anderes Mitglied (Dora) es sieht.
+  const editorDoc = new K.Y.Doc();
+  K.Y.applyUpdate(editorDoc, sharePayload);
+  const editorBefore = K.Y.encodeStateVector(editorDoc);
+  editorDoc.getText('t').insert(10, ' und Anna');
+  const delta = K.Y.encodeStateAsUpdate(editorDoc, editorBefore);
+  wEditor.ws.send(JSON.stringify({ t: 'update', id: 6, docId: shareDocId, data: b64(await K.encrypt(shareRing, K.pack(K.SHARE_DOC_KEY, delta))) }));
+  await sleep(500);
+  check('Freigabe: Bearbeiter (anonym, mit Geheimnis) schreibt: ack', wEditor.msgs.some((m) => m.t === 'ack' && m.id === 6));
+  const gotRelay = wRelay.msgs.find((m) => m.t === 'update' && m.seq > 1);
+  check('Freigabe: das vermittelnde Gerät erhält die Änderung live und das Lese-Gerät auch', !!gotRelay && wReader.msgs.some((m) => m.t === 'update'));
+  const spaceDocId = await K.docIdFor(anna.ring, 'n:geteilt');
+  const unpacked = K.unpack(await K.decrypt(shareRing, new Uint8Array(Buffer.from(gotRelay.data, 'base64'))));
+  wa.ws.send(JSON.stringify({ t: 'update', id: 30, docId: spaceDocId, data: b64(await K.encrypt(anna.ring, K.pack('n:geteilt', unpacked.payload))) }));
+  await sleep(500);
+  const atDora = wd.msgs.find((m) => m.t === 'update' && m.docId === spaceDocId);
+  const doraDoc = new K.Y.Doc();
+  K.Y.applyUpdate(doraDoc, sharePayload);
+  if (atDora) K.Y.applyUpdate(doraDoc, K.unpack(await K.decrypt(users.dora.ring, new Uint8Array(Buffer.from(atDora.data, 'base64')))).payload);
+  check('Freigabe: die Änderung des Gastes kommt im Bereich an (anderes Mitglied sieht sie)', !!atDora && doraDoc.getText('t').toString() === 'Hallo Gast und Anna', doraDoc.getText('t').toString());
+  check('Freigabe: ein zweites Dokument im Raum wird abgelehnt (nur ein Dokument)', await (async () => {
+    wEditor.ws.send(JSON.stringify({ t: 'update', id: 7, docId: 'anderesDokument', data: evilData }));
+    await sleep(300);
+    return wEditor.msgs.some((m) => m.t === 'error' && m.id === 7 && /nur ein Dokument/.test(m.message));
+  })());
+
+  // Widerruf.
+  check('Freigabe: Widerruf durch Fremde 403, unbekannte ID 404', (await o.req('DELETE', `/api/shares/${readCreds.shareId}`)).status === 403 && (await a.req('DELETE', `/api/shares/${K.generateSpaceId()}`)).status === 404 && (await anon0('DELETE', `/api/shares/${readCreds.shareId}`)).status === 401);
+  check('Freigabe: Besitzer widerruft den Bearbeiten-Link (200)', (await a.req('DELETE', `/api/shares/${editCreds.shareId}`)).status === 200);
+  await sleep(1200);
+  check('Freigabe: offene Verbindungen werden vom Server geschlossen', wEditor.ws.readyState >= 2 && wReader.ws.readyState >= 2 && wRelay.ws.readyState >= 2, `${wEditor.ws.readyState}/${wReader.ws.readyState}/${wRelay.ws.readyState}`);
+  const afterRevoke = await shareTicket(editCreds.shareId, { writeSecret: editCreds.writeSecret });
+  check('Freigabe: nach dem Widerruf scheitert das Verbinden (410), auch mit altem Ticket', afterRevoke.status === 410 && (await anon0('GET', `/api/shares/${editCreds.shareId}/updates?since=0&ticket=${tEdit.ticket}`)).status === 410 && (await shareWs(editCreds.shareId, tEdit.ticket)).status !== 101 && (await shareTicket(editCreds.shareId, { relay: true }, a)).status === 410);
+  check('Freigabe: Widerruf ein zweites Mal ist harmlos (200); der Raum ist leer', (await a.req('DELETE', `/api/shares/${editCreds.shareId}`)).status === 200);
+  check('Freigabe: der andere Link (Lesen) bleibt unberührt', (await shareTicket(readCreds.shareId)).status === 200);
+
+  // Abo des Besitzers endet: keine neuen Freigaben, bestehende pausiert (lesen ja, schreiben nein).
+  const pausedCreds = K.newShareCredentials('edit');
+  check('Freigabe: Bearbeiten-Link für den Pausen-Test', (await a.req('POST', `/api/spaces/${id}/shares`, { id: pausedCreds.shareId, writeHash: await K.hashWriteSecret(pausedCreds.writeSecret) })).status === 201);
+  const pRing = await K.shareKeyRing(pausedCreds.key);
+  const pDocId = await K.docIdFor(pRing, K.SHARE_DOC_KEY);
+  const pTicket = await (await shareTicket(pausedCreds.shareId, { writeSecret: pausedCreds.writeSecret })).json();
+  const pEditor = await shareWs(pausedCreds.shareId, pTicket.ticket);
+  pEditor.ws.send(JSON.stringify({ t: 'update', id: 1, docId: pDocId, data: b64(await K.encrypt(pRing, K.pack(K.SHARE_DOC_KEY, sharePayload))) }));
+  await sleep(300);
+  check('Freigabe: aktives Abo: Bearbeiter schreibt (ack)', pEditor.msgs.some((m) => m.t === 'ack' && m.id === 1));
+  check('Freigabe: Abo des Besitzers entziehen', grantCli('anna@example.com', '--revoke').status === 0);
+  await sleep(500);
+  pEditor.ws.send(JSON.stringify({ t: 'update', id: 2, docId: pDocId, data: b64(await K.encrypt(pRing, K.pack(K.SHARE_DOC_KEY, sharePayload))) }));
+  await sleep(400);
+  check('Freigabe: Abo abgelaufen: Schreiben abgelehnt (code paused), Lesen geht weiter', pEditor.msgs.some((m) => m.t === 'error' && m.id === 2 && m.code === 'paused') && (await (await anon0('GET', `/api/shares/${pausedCreds.shareId}/updates?since=0&ticket=${pTicket.ticket}`)).json()).updates.length === 1);
+  const pLate = await shareWs(pausedCreds.shareId, (await (await shareTicket(pausedCreds.shareId, { writeSecret: pausedCreds.writeSecret })).json()).ticket);
+  await sleep(300);
+  check('Freigabe: neue Verbindung bekommt gleich den Hinweis „paused“', pLate.msgs.some((m) => m.t === 'notice' && m.kind === 'paused'));
+  const noSubShare = await a.req('POST', `/api/spaces/${id}/shares`, { id: K.generateSpaceId() });
+  check('Freigabe: Abo abgelaufen: neue Freigabe erstellen 403 (subscription_required)', noSubShare.status === 403 && (await noSubShare.json()).code === 'subscription_required');
+  check('Freigabe: Abo wieder vergeben', grantCli('anna@example.com').status === 0);
+  await sleep(500);
+  for (const w of [wRelay, wReader, wEditor, pEditor, pLate]) w.ws?.close();
 
   // ---- Konto-Verwaltung: Name, Wiederherstellungsschlüssel, Überblick, Rolle, Verlassen, Bereich löschen ----
   check('Name ändern', (await a.req('POST', '/api/auth/update-user', { name: 'Anna Neu' })).status === 200 && (await (await a.req('GET', '/api/auth/get-session')).json())?.user?.name === 'Anna Neu');

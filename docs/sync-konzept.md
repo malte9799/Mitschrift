@@ -245,8 +245,33 @@ Neue Geräte im Normalfall: Freigabe auf einem vorhandenen Gerät oder QR-Kopplu
 Bereich ist einer davon. Teilen = Bereichs-Schlüssel mit dem Public Key des Eingeladenen verpacken.
 Entfernen eines Mitglieds = Schlüssel rotieren (neue Daten nur noch mit neuem Schlüssel).
 
-**Link-Freigabe** (lesen/bearbeiten ohne Account; noch nicht gebaut): Schlüssel steckt im URL-Fragment
-`notes.maltee.dev/s/<id>#k=<key>`, Server bekommt ihn nie. Widerrufbar über die `id`.
+**Link-Freigabe** (lesen/bearbeiten ohne Account; Phase 5, gebaut): Eine Notiz wird per Link geteilt,
+`https://notes.maltee.dev/s/<Freigabe-ID>#k=<K_s>` (lesen) bzw. `…#k=<K_s>&w=<Schreib-Geheimnis>` (bearbeiten). Alles Geheime steht nach dem `#` und
+kommt nie zum Server (die Seite `/s/:id` setzt `Referrer-Policy: no-referrer` und ruft die API nur mit der ID auf).
+
+- **Eigener Sync-Raum je Freigabe:** `ShareDO` (Durable Object, EU) hält genau ein verschlüsseltes Dokument (`server/src/shareRoom.ts`);
+  D1 `share(id, space_id, created_by, write_hash, created_at, revoked_at)` (Migration `0009_shares.sql`). Verschlüsselt wird mit denselben
+  Bausteinen wie bei Bereichen: `K_s` ist ein Bereichs-Geheimnis in Version 1 (HKDF → AES-GCM, HMAC-Dokument-ID über den festen Schlüssel `s`).
+  Der Raum nimmt nur die Dokument-ID des ersten Updates an und ist auf 25 MB begrenzt.
+- **Zugang ohne Konto:** `POST /api/shares/:id/ticket` (je IP begrenzt: 40 je 10 Minuten) prüft Widerruf (410) und Schreib-Geheimnis (nur der Hash `SHA-256`
+  liegt in D1; kein Geheimnis = Betrachter, richtiges = Bearbeiter, falsches = 403) und gibt ein signiertes Ticket (HMAC, 60 s, ohne Speicher) mit der Rolle.
+  Mit dem Ticket gehen `GET …/updates` und der WebSocket. Betrachter können nicht schreiben (der Server lehnt `update` ab) und bleiben unsichtbar
+  (ihre Präsenz wird nicht weitergegeben); Bearbeiter haben Cursor. Das Schreib-Geheimnis sieht der Worker beim Verbinden kurz, speichert es aber nie.
+- **Vermittlung (Relay):** Die Notiz bleibt in ihrem Bereich. Jedes Mitglieder-Gerät mit Schreibrecht, dessen Sync läuft, spiegelt Yjs-Updates in beide
+  Richtungen zwischen Notiz-Dokument und Freigabe-Dokument (`src/sync/shareRelay.ts`; es meldet sich als Mitglied am Ticket-Endpunkt an, `relay: true`).
+  Yjs-Updates sind idempotent: mehrere vermittelnde Geräte stören sich nicht. Die Liste der Freigaben steht verschlüsselt im Index des Bereichs
+  (`shares`: Freigabe-ID → `{ noteId, key, writeSecret?, role, createdAt }`; je Freigabe-ID ein Eintrag, damit eine Notiz mehrere Links haben kann), so kann
+  jedes Mitglieder-Gerät vermitteln und widerrufen. Ist gerade kein Mitglieder-Gerät online, sehen Besucher den letzten Stand, und Änderungen von Bearbeitern
+  bleiben im Raum, bis ein Gerät zurückkommt (Offline-Fall im Test abgedeckt). Der Titel steht als `meta.title` im Raum (vom Bereich aus gesetzt).
+- **Widerruf:** `DELETE /api/shares/:id` setzt `revoked_at` (der Link ist sofort tot: 410), leert das Durable Object und schließt alle Verbindungen (Code 4410);
+  danach fliegt der Index-Eintrag. Die Zeile bleibt 30 Tage (damit Besucher „widerrufen“ sehen), dann räumt der tägliche Lauf sie weg. Von „lesen“ zu „bearbeiten“ wechselt
+  man mit einem neuen Link (neue Geheimnisse) und widerruft den alten.
+- **Abo:** Freigaben erstellen braucht ein gültiges Abo des **Bereichs-Besitzers** (wie Einladen; Mitglieder mit Schreibrecht dürfen, der Besitzer zahlt).
+  Endet es, ist der Raum pausiert wie der Bereich (lesen geht, `update` wird abgelehnt, `paused`). Die Aufbewahrung löscht Freigaben zusammen mit dem Bereich;
+  auch beim Löschen von Bereich oder Konto werden ihre Durable Objects geleert.
+- **Bilder und Dateien** werden noch nicht mitgeteilt: Besucher sehen den Platzhalter „Bild nicht geteilt“ (https-Bilder erscheinen als Bild).
+- **Was der Server sieht:** dass es eine Freigabe zu einem Bereich gibt, Erstell- und Widerrufszeit, Größe und Zeitpunkte der verschlüsselten Updates, die
+  IP-Adresse von Besuchern nur für die Mengenbegrenzung (24 h). Weder `K_s` noch Titel oder Inhalt.
 
 **Krypto-Bausteine**: WebCrypto reicht (AES-256-GCM, X25519, HKDF, PBKDF2/Argon2 per WASM für Passphrasen).
 Kein eigenes Protokoll erfinden; Ablauf vor dem Launch von jemand Zweitem prüfen lassen.
@@ -348,6 +373,7 @@ Ein Cron Trigger (`server/wrangler.toml`, `0 3 * * *` = täglich 03:00 UTC) ruft
 | `ws_ticket` | nach `expires_at` (60 Sekunden) |
 | `rate_limit` | 24 Stunden nach `window_start` (vorher beim jeweils nächsten Aufruf, jetzt hier) |
 | `billing_event` | 90 Tage nach `received_at` |
+| `share` (widerrufen) | 30 Tage nach `revoked_at`; aktive Freigaben und ihre Durable Objects werden mit ihrem Bereich gelöscht |
 
 Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`,
 `subscription` (Zeile des Besitzers; wird mit dem Konto gelöscht). Mitgliedschaften und Schlüssel in fremden Bereichen
@@ -435,7 +461,7 @@ Nicht gefunden: Analytics, Fehler-Tracking (Sentry o. Ä.), Werbung, Schriften-C
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
 | 4b | **Konto-Verwaltung**: Profil (Name, E-Mail mit Code), Entsperr-Wege, Bereiche/Rollen/Verlassen/Löschen, Speicherzähler, vollständiges Konto-Löschen – **gebaut** | – |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); echter Anbieter, Checkout und Portal offen; Rechtstexte als Entwurf gebaut (Betreiber-Angaben fehlen noch) | 1 Woche |
-| 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
+| 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor – **gebaut**; Link-Freigabe (lesen/bearbeiten ohne Konto, Widerruf, Vermittlung über Mitglieder-Geräte) – **gebaut** | 2 Wochen |
 | 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
 
 Phase 3 ist der riskante Teil (Yjs-Umbau des Editors, 20k Notizen, Offline-Fälle) – dafür früh einen

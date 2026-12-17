@@ -123,6 +123,20 @@ export function DatenschutzPage() {
       </p>
       <p>Rechtsgrundlage: Vertrag bzw. vorvertragliche Maßnahmen (Art. 6 Abs. 1 lit. b DSGVO) für Konto und Sync; Sicherheit und Missbrauchsabwehr (Art. 6 Abs. 1 lit. f DSGVO) für Sitzungen und Zähler.</p>
 
+      <h3>Link-Freigabe (Notiz per Link teilen)</h3>
+      <p>
+        Mit einem Abo kannst du eine einzelne Notiz per Link zum Lesen oder Bearbeiten teilen; wer den Link öffnet, braucht <strong>kein Konto</strong>. Auch das ist Ende-zu-Ende-verschlüsselt: Der Schlüssel steht nur im Link hinter dem „#“, dieser Teil wird vom Browser nie an einen Server geschickt. Wir
+        können die geteilte Notiz nicht lesen. Der Server sieht, <strong>dass</strong> eine Freigabe zu einem Bereich existiert (mit Zufalls-Kennung), wann sie erstellt oder widerrufen wurde, wie groß die verschlüsselten Daten sind und wann sich etwas geändert hat. Bei Bearbeiten-Links prüft der Server ein
+        Schreib-Geheimnis, das beim Verbinden kurz bei ihm ankommt; gespeichert wird nur dessen Prüfwert (Hash), nie das Geheimnis selbst. Das Geheimnis erlaubt kein Entschlüsseln.
+      </p>
+      <p>
+        <strong>Besucher ohne Konto:</strong> Beim Öffnen eines Links verarbeitet der Server die IP-Adresse des Besuchers, um Anfragen je Adresse zu begrenzen (Missbrauchsabwehr, Art. 6 Abs. 1 lit. f DSGVO). Dieser Zähler wird spätestens nach 24 Stunden gelöscht. Wir setzen keine Cookies und speichern die geteilte Notiz nicht im Browser des Besuchers. Der Gast-Name bei Bearbeiten-Links (frei wählbar) liegt nur in dessen
+        Browser (lokaler Speicher) und erscheint für andere Bearbeiter am Cursor.
+      </p>
+      <p>
+        <strong>Widerruf und Löschen:</strong> Du kannst jeden Link jederzeit widerrufen; er funktioniert dann sofort nicht mehr, der Server löscht den Inhalt der Freigabe, und die Zeile mit Kennung und Zeitpunkten bleibt noch bis zu 30 Tage stehen (damit Besucher „widerrufen“ statt „unbekannt“ sehen), danach entfernt sie der tägliche Aufräum-Lauf. Löschst du den Bereich oder dein Konto, verschwinden alle Freigaben mit. Endet dein Abo, ist eine Freigabe pausiert (lesbar, nicht änderbar) und wird zusammen mit dem Bereich nach 90 Tagen gelöscht.
+      </p>
+
       <h2>6. Empfänger und Orte der Verarbeitung</h2>
       <ul>
         <li>
@@ -146,7 +160,7 @@ export function DatenschutzPage() {
         <li>Anmeldecodes (und E-Mail-Wechsel, beide mit deiner Adresse): 5 Minuten gültig, danach spätestens beim nächsten Lauf gelöscht.</li>
         <li>Sitzungen: gültig für 7 Tage ab der letzten Nutzung (Standardwert der Anmelde-Bibliothek); du kannst sie jederzeit unter Einstellungen → Konto beenden. Abgelaufene Sitzungen löschen wir beim nächsten Lauf.</li>
         <li>Kopplungs- und Entsperr-Anfragen (2 Minuten gültig), Einladungen (7 Tage gültig, eingelöste und abgelaufene werden gelöscht) und Verbindungs-Tickets: nach Ablauf beim nächsten Lauf (Kopplungen und Entsperr-Anfragen nach etwa einer Stunde).</li>
-        <li>Zähler zur Missbrauchsabwehr (mit IP-Adresse bzw. E-Mail-Adresse im Schlüssel): spätestens 24 Stunden, gelöscht beim nächsten Lauf.</li>
+        <li>Zähler zur Missbrauchsabwehr (mit IP-Adresse bzw. E-Mail-Adresse im Schlüssel, auch für Besucher von Link-Freigaben): spätestens 24 Stunden, gelöscht beim nächsten Lauf.</li>
         <li>Konto, Bereiche und Verschlüsseltes: bis du löschst. Unter Einstellungen → Konto → „Konto löschen“ entfernen wir sofort alle Zeilen zu deinem Konto und die Daten deiner eigenen Bereiche (deren Mitglieder verlieren dann den Zugriff).</li>
         <li>
           Endet ein Abo, wird nichts sofort gelöscht: Deine Bereiche sind pausiert, bleiben aber 90 Tage lesbar erhalten. Danach löscht der tägliche Lauf sie vollständig (verschlüsselte Inhalte, Mitglieder, Schlüssel, Einladungen); Mitglieder verlieren den Zugang, dein Konto bleibt bestehen. Etwa 14 Tage vorher schreiben wir dir eine E-Mail. Schließt du vorher wieder ein Abo ab, bleibt alles erhalten. Beta-Zugänge laufen nicht von selbst

@@ -27,6 +27,8 @@ import { PairPage } from './app/PairPage';
 import { ImpressumPage } from './legal/ImpressumPage';
 import { DatenschutzPage } from './legal/DatenschutzPage';
 import { FilesPage } from './app/FilesPage';
+import { SharePage } from './app/SharePage';
+import { parseSharePath } from './sync/share';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
 import '@fontsource/instrument-sans/latin-400.css';
 import '@fontsource/instrument-sans/latin-500.css';
@@ -47,7 +49,14 @@ import './styles/connectors.css';
 
 // Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
 initBeta();
-void requestPersistence();
+// Link-Freigabe (/s/<id>): eigene Seite für Besucher ohne Konto, ohne lokalen Speicher und ohne Referrer.
+const shareId = parseSharePath(location.pathname);
+if (shareId) {
+  const meta = document.createElement('meta');
+  meta.name = 'referrer';
+  meta.content = 'no-referrer';
+  document.head.appendChild(meta);
+} else void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
 if (import.meta.env.PROD && !isTauri) initPwaUpdates();
@@ -113,7 +122,15 @@ function offerJoinFromHash(kind: string) {
   }
 }
 
-initStorage()
+// Besucher einer Link-Freigabe brauchen weder Speicher noch Sync noch die App-Oberfläche.
+if (shareId) {
+  root.render(
+    <React.StrictMode>
+      <SharePage shareId={shareId} />
+    </React.StrictMode>,
+  );
+} else
+  initStorage()
   .then((state) => {
     offerJoinFromHash(state.kind);
     void startSync();
