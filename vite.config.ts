@@ -147,6 +147,13 @@ export default defineConfig({
   ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    // Genau eine Kopie von ProseMirror: zwei (z. B. nach einem Nachoptimieren im Dev-Server) lassen den Editor
+    // mit „Cannot read properties of undefined (reading 'localsInner')“ abstürzen.
+    dedupe: ['prosemirror-model', 'prosemirror-state', 'prosemirror-view', 'prosemirror-transform', 'yjs'],
+  },
+  // Alle ProseMirror-Einstiege gleich beim Start vorbündeln, damit Vite sie nicht später getrennt nachlädt.
+  optimizeDeps: {
+    include: ['@tiptap/pm/model', '@tiptap/pm/state', '@tiptap/pm/view', '@tiptap/pm/transform'],
   },
   server: {
     port: Number(process.env.PORT) || 5190,
