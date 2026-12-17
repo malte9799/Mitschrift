@@ -1,0 +1,48 @@
+# Changelog
+
+Was sich in Mitschrift geändert hat, neueste Version zuerst.
+
+## 1.0.0
+
+Die erste große Version: aufgeräumte Oberfläche, Einstellungen als eigene Seite und ein neues Handbuch.
+
+### Oberfläche
+- Seitenleisten liegen ohne Rahmen auf dem Hintergrund, die Notiz ist ein eigenes Blatt.
+- Oben eine Zeile mit festem Home-Platz und Dokument-Tabs: mit Animation, Vorschau beim Überfahren und × auf dem Icon. Präsentieren, geteilte Ansicht, Zoom und Block-Leiste sitzen oben rechts.
+- Neue Ansicht **Aufgaben**: alle Aufgaben aus allen Notizen an einem Ort, direkt zum Abhaken.
+- **Alle Dokumente** mit einer kompakten Leiste: Ansicht (Raster, Mosaik, Liste), Sortieren, Gruppieren und eine Suche statt zwei. ⌘F öffnet sie, gespeicherte Suchen führen dorthin.
+- Seitenleiste kompakter, Leisten-Icons im Stil von macOS, eine Unteroption an jedem Leisten-Knopf (Fokus, Gliederung, Anpassen, Kommentare).
+- Oben in der Seitenleiste steht der Name des offenen Vaults, daneben Wolke (Sync) oder App-Speicher. Ein Klick öffnet die Einstellungen.
+- In der Mac-App stehen Logo und Vault-Name unter den Fensterknöpfen.
+- Auf dem Handy ein kürzeres Menü nach Zweck: Neu, Diese Notiz, Lernen, Mehr.
+
+### Einstellungen
+- Eigene Seite statt Dialog, im Stil der Claude-App. Die Bereiche stehen mit Icons in der linken Seitenleiste, die sich dafür zur Seite schiebt.
+- Neuer Bereich **Vault** ganz oben: eigenes Bild, Name, Speicherort und Backup. Dazu Sync, Dateien, Papierkorb und alle Vaults, direkt in den Einstellungen.
+- Akzentfarbe frei wählbar (Auto, neun Vorgaben oder eigene Farbe), Cursor-Blinken als ein Regler.
+- „Menüleiste“: Die eigene Menüleiste lässt sich im Browser wieder einblenden.
+- Impressum und Datenschutz sind aus der Seitenleiste in die Einstellungen gezogen.
+- Die Vault-Verwaltung öffnet als kleines Fenster.
+
+### Handbuch
+- Neu gegliedert und bebildert: Startseite mit Themenkarten, eigene Illustrationen.
+- Neue Kapitel: Suchen & Tabs, Vorlagen & Schnellerfassung, KI & Konnektoren.
+- Die Seiten öffnen im normalen Editor, mit Umschalter Bearbeiten/Lernen. Gespeichert wird dabei nichts.
+- Neue Willkommensnotiz „Hier geht’s los“.
+
+### Installieren
+- Neuer Dialog: System als Auswahl, ein gezeichnetes Fenster je System, Download mit Version und Größe.
+
+### Behoben
+- Ist ein gemerkter Ordner für die App nicht mehr freigegeben, fragt Mitschrift nach dem Zugriff, statt einen Fehler zu zeigen.
+- Keine Linie mehr oben in der Seitenleiste beim Scrollen.
+
+## Frühere Versionen
+
+| Version | Inhalt |
+|---|---|
+| 0.9.0 | Sync pro Vault, Teilen pro Notiz und Ordner, klarerer Sync-Zustand |
+| 0.8.0 | Sync in der Desktop-App, Schalter „Sync (experimentell)“, Anmeldung im Schlüsselbund |
+| 0.7.0 | Konnektoren (KI-Agenten, KI-Assistent, Programme), KI-Lernstoff, neue Text-Toolbar |
+| 0.6.1 | Große Notizmengen (20.000) laufen flüssig |
+| 0.2.0 – 0.6.0 | Erste Desktop-Versionen, automatische Updates ab 0.3.0 |
