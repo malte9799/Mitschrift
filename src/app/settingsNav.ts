@@ -5,10 +5,11 @@ import { isTauri } from '@/platform';
 
 export const SETTINGS_PATH = '/einstellungen';
 
-export type SectionId = 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
+export type SectionId = 'vault' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
 
 /** Bereich ↔ Adresse, z. B. `/einstellungen/darstellung`. */
 export const SECTION_SLUG: Record<SectionId, string> = {
+  vault: 'vault',
   general: 'allgemein',
   writing: 'schreiben',
   learning: 'lernen',
@@ -46,6 +47,8 @@ export const settingsReturn = () => returnTo;
 
 /** Bereiche der Einstellungen in Gruppen – die Navigation steht am Desktop in der linken Seitenleiste. */
 export const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
+  // Ohne Überschrift ganz oben: der offene Vault (in der Seitenleiste mit Bild und Name).
+  { label: '', items: [{ id: 'vault', label: 'Vault' }] },
   {
     label: 'Präferenzen',
     items: [
@@ -73,7 +76,7 @@ export const NAV: { label: string; items: { id: SectionId; label: string }[] }[]
 ];
 
 /** Zuletzt offener Bereich (am Desktop öffnet `/einstellungen` dort). */
-let last: SectionId = 'general';
+let last: SectionId = 'vault';
 export const lastSection = () => last;
 export const setLastSection = (id: SectionId) => void (last = id);
 

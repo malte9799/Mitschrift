@@ -171,3 +171,7 @@ body{background:var(--paper-2)}
 .side-settings .st-navgroup{gap:1px}
 .side-settings .st-navlabel{padding:0 8px 4px}
 .side-settings .st-navitem{height:30px;padding:0 8px;font-size:13px;border-radius:var(--radius-xs)}
+.side-settings .st-navitem:has(.side-settings-vault){height:40px}
+.side-settings-vault{display:flex;align-items:center;gap:9px;min-width:0;font-weight:600;color:var(--ink)}
+.side-settings-vault > span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-settings-vault .side-logo,.side-settings-vault .side-vault-img{width:22px;height:22px}

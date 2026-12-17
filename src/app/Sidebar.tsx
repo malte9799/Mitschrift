@@ -375,7 +375,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               onClick={() => go(isSettingsPath(location.pathname) ? settingsReturn() : settingsPath())}
               title={`${vault.name} – Einstellungen (${formatShortcut('⌘,')})`}
             >
-              <span className="side-logo" aria-hidden="true" />
+              {vault.image ? <img className="side-vault-img" src={vault.image} alt="" /> : <span className="side-logo" aria-hidden="true" />}
               <span className="side-brand-name">{vault.name}</span>
               {vault.synced ? (
                 <CloudBadge live className="side-brand-kind" />

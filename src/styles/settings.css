@@ -117,3 +117,4 @@
 .st-code{width:120px;letter-spacing:.2em;font-variant-numeric:tabular-nums}
 .st-card{display:grid;gap:8px;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
 .st-card-title{font-size:14px;font-weight:500}
+.st-vault-img img,.st-vault-img .side-logo{width:32px;height:32px;border-radius:8px;object-fit:cover;flex:none}

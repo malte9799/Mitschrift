@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '@/ui/Icon';
+import { useCurrentVault } from './VaultSwitcher';
 import { betaEnabled } from '@/sync/beta';
 import { NAV, SETTINGS_PATH, lastSection, sectionFromSlug, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery } from './settingsNav';
 
@@ -11,6 +12,7 @@ export function SettingsSideNav() {
   const navigate = useNavigate();
   const location = useLocation();
   const query = useSettingsQuery();
+  const vault = useCurrentVault();
   const slug = location.pathname.startsWith(`${SETTINGS_PATH}/`) ? location.pathname.slice(SETTINGS_PATH.length + 1) : undefined;
   const section = sectionFromSlug(slug) ?? lastSection();
 
@@ -33,7 +35,7 @@ export function SettingsSideNav() {
       </label>
       {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
         <div key={g.label} className="st-navgroup">
-          <span className="st-navlabel">{g.label}</span>
+          {g.label && <span className="st-navlabel">{g.label}</span>}
           {g.items.map((s) => (
             <button
               key={s.id}
@@ -46,7 +48,14 @@ export function SettingsSideNav() {
                 navigate(settingsPath(s.id), { replace: true });
               }}
             >
-              {s.label}
+              {s.id === 'vault' ? (
+                <span className="side-settings-vault">
+                  {vault.image ? <img className="side-vault-img" src={vault.image} alt="" /> : <span className="side-logo" aria-hidden="true" />}
+                  <span>{vault.name}</span>
+                </span>
+              ) : (
+                s.label
+              )}
             </button>
           ))}
         </div>

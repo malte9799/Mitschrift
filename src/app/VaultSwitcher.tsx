@@ -9,6 +9,7 @@ import { betaEnabled } from '@/sync/beta';
 import { useLinkVersion, useSyncConfig } from '@/sync';
 import { DEFAULT_APP_VAULT } from '@/storage/appVaults';
 import { builtinStorageName } from '@/platform';
+import { useVaultLook } from '@/storage/vaultLook';
 import { appVaultSpace } from '@/sync/vaultLink';
 import { openKeyDialog, openLogin } from '@/account';
 import { CloudBadge, useCloudBadge } from './CloudBadge';
@@ -18,17 +19,34 @@ import { askMigration } from './vaultPrompts';
  * Name und Art des offenen Vaults für den Kopf der Seitenleiste: Ordner → Ordnername, App-Speicher → sein Name.
  * Der nie umbenannte Standard-App-Speicher heißt dort „Mitschrift“.
  */
-export function useCurrentVault(): { name: string; kind: 'folder' | 'app'; synced: boolean } {
+export interface CurrentVault {
+  /** Angezeigter Name (Ordner: eigener Anzeigename oder Ordnername; unbenannter Standard-Speicher: „Mitschrift“). */
+  name: string;
+  kind: 'folder' | 'app';
+  synced: boolean;
+  /** Schlüssel für Bild und Anzeigename (siehe `vaultLook`). */
+  key: string;
+  image?: string;
+  /** Ordnerpfad bzw. ID des App-Speichers. */
+  path?: string;
+  appId?: string;
+  /** Name, wie er ohne eigene Angabe hieße (Ordnername) – für Platzhalter und „Zurücksetzen“. */
+  defaultName: string;
+}
+
+export function useCurrentVault(): CurrentVault {
   const state = useVaultState();
   const appVaults = useAppVaults();
   const link = useSyncConfig();
   useLinkVersion();
   const synced = betaEnabled() && !!link;
-  if (state.kind === 'folder') return { name: state.name, kind: 'folder', synced };
   const id = activeAppVaultId();
+  const key = state.kind === 'folder' ? `folder:${state.path ?? state.name}` : `app:${id}`;
+  const look = useVaultLook(key);
+  if (state.kind === 'folder') return { name: look.name || state.name, kind: 'folder', synced, key, image: look.image, path: state.path, defaultName: state.name };
   const v = appVaults.find((a) => a.id === id);
   const unnamed = !v || (id === DEFAULT_APP_VAULT && v.name === builtinStorageName);
-  return { name: unnamed ? 'Mitschrift' : v.name, kind: 'app', synced };
+  return { name: unnamed ? 'Mitschrift' : v.name, kind: 'app', synced, key, image: look.image, appId: id, defaultName: 'Mitschrift' };
 }
 
 /**

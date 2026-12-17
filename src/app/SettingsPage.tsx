@@ -27,6 +27,7 @@ import { version as APP_VERSION } from '../../package.json';
 import { useIsMobile } from '@/hooks/useMedia';
 import { NAV, SIDE_OVERLAY_QUERY, getSettingsActions, lastSection, sectionFromSlug, setLastSection, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery, type SectionId, type SettingsActions } from './settingsNav';
 import { useMedia } from '@/hooks/useMedia';
+import { VaultImageSetting, VaultNameSetting } from './VaultSettings';
 import type { LayoutContext } from './AppLayout';
 import type { ConnectorEntry } from '@/connectors/settings';
 
@@ -36,12 +37,13 @@ type Actions = SettingsActions & { openRoute: (path: string) => void };
 const SECTION_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))) as Record<SectionId, string>;
 /** Ein Satz unter der Bereichsüberschrift. */
 const SECTION_INTRO: Record<SectionId, string> = {
+  vault: 'Bild, Name und Speicherort des offenen Vaults.',
   general: 'Zoom, Leisten und der Einstieg.',
   writing: 'Wie Text in Notizen aussieht und sich schreibt.',
   learning: 'Wie oft und wie viel du wiederholst.',
   appearance: 'Design, Farben und der Cursor.',
   connectors: 'KI-Agenten und andere Programme an deine Notizen anschließen.',
-  storage: 'Wo deine Notizen liegen und wie du sie sicherst.',
+  storage: 'Backups, Sync und Aufräumen.',
   account: 'Profil, Abo, Sicherheit und Geräte.',
   shortcuts: 'Alle Tastenkürzel auf einen Blick.',
   about: 'Version, Handbuch und Rechtliches.',
@@ -568,16 +570,31 @@ function useEntries(actions: Actions): Entry[] {
     },
     // ---- Speicher & Backup ----
     {
-      section: 'storage',
+      section: 'vault',
+      group: 'Vault',
+      title: 'Bild',
+      hint: 'Steht oben in der Seitenleiste statt der Feder. Nur auf diesem Gerät.',
+      keywords: 'bild icon logo symbol foto vault',
+      control: <VaultImageSetting />,
+    },
+    {
+      section: 'vault',
+      group: 'Vault',
+      title: 'Name',
+      hint: vault.kind === 'folder' ? 'Anzeigename in Mitschrift. Der Ordner selbst behält seinen Namen.' : 'Heißt auf allen Geräten so, auch in der Cloud.',
+      keywords: 'name umbenennen titel vault',
+      control: <VaultNameSetting />,
+    },
+    {
+      section: 'vault',
       group: 'Speicherort',
       title: vault.kind === 'folder' ? (isTauri ? `Vault „${vault.name}“` : `Ordner „${vault.name}“`) : 'Im Browser',
-      hint: vault.kind === 'folder' ? 'Jede Notiz liegt dort als eigene Datei, lesbar auch ohne Mitschrift.' : `${builtinStorageName}. Ein Ordner als Speicherort ist sicherer und lässt sich mit anderen Programmen öffnen.`,
-      keywords: 'speicherort ordner vault dateien',
-      control: isTauri ? (
-        <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
-          Vaults verwalten …
-        </button>
-      ) : (
+      hint:
+        vault.kind === 'folder'
+          ? `${vault.path ? `${vault.path}. ` : ''}Jede Notiz liegt dort als eigene Datei, lesbar auch ohne Mitschrift.`
+          : `${builtinStorageName}. Ein Ordner als Speicherort ist sicherer und lässt sich mit anderen Programmen öffnen.`,
+      keywords: 'speicherort ordner vault dateien pfad',
+      control: isTauri ? undefined : (
         <span className="mb-settings-btns">
           {vault.kind === 'folder' && (
             <button type="button" className="b-btn" onClick={actions.unlinkFolder}>
@@ -594,7 +611,7 @@ function useEntries(actions: Actions): Entry[] {
     ...(status && !isTauri && vault.kind !== 'folder'
       ? [
           {
-            section: 'storage' as const,
+            section: 'vault' as const,
             group: 'Speicherort',
             title: 'Vor dem Löschen schützen',
             hint:
@@ -618,6 +635,18 @@ function useEntries(actions: Actions): Entry[] {
           },
         ]
       : []),
+    {
+      section: 'vault',
+      group: 'Vaults',
+      title: 'Vaults verwalten',
+      hint: 'Weitere Vaults anlegen, öffnen, umbenennen oder entfernen.',
+      keywords: 'vaults wechseln anlegen neu öffnen entfernen verwalten',
+      control: (
+        <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
+          Verwalten …
+        </button>
+      ),
+    },
     {
       section: 'storage',
       group: 'Backup',
@@ -647,7 +676,7 @@ function useEntries(actions: Actions): Entry[] {
       ? []
       : [
           {
-            section: 'storage' as const,
+            section: 'vault' as const,
             group: 'Sync',
             title: 'Sync für diesen Vault',
             hint: 'Den offenen Vault zwischen deinen Geräten abgleichen. Ein- und ausschalten geht je Vault; der Server sieht keine Inhalte und keine Namen.',
@@ -917,7 +946,7 @@ export function SettingsPage() {
       </label>
       {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).map((g) => (
         <div key={g.label} className="st-navgroup">
-          <span className="st-navlabel">{g.label}</span>
+          {g.label && <span className="st-navlabel">{g.label}</span>}
           {g.items.map((s) => (
             <button key={s.id} type="button" className="st-navitem" aria-current={!q && section === s.id ? 'page' : undefined} onClick={() => pick(s.id)}>
               {s.label}
