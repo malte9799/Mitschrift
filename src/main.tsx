@@ -24,6 +24,8 @@ import { ErrorPage } from './app/ErrorPage';
 import { TrashPage } from './app/TrashPage';
 import { betaEnabled, initBeta } from './sync/beta';
 import { PairPage } from './app/PairPage';
+import { ImpressumPage } from './legal/ImpressumPage';
+import { DatenschutzPage } from './legal/DatenschutzPage';
 import { FilesPage } from './app/FilesPage';
 // Schriften selbst ausliefern (keine Anfragen an Google) – nur die genutzten Gewichte, nur lateinische Zeichen.
 import '@fontsource/instrument-sans/latin-400.css';
@@ -74,6 +76,9 @@ const router = createBrowserRouter(
             { path: '/lernen', element: <LearnPage /> },
             { path: '/dateien', element: <FilesPage /> },
             { path: '/papierkorb', element: <TrashPage /> },
+            // Rechtstexte: öffentlich, ohne Beta-Schalter.
+            { path: '/impressum', element: <ImpressumPage /> },
+            { path: '/datenschutz', element: <DatenschutzPage /> },
             ...(betaEnabled() ? [{ path: '/koppeln', element: <PairPage /> }] : []),
             { path: '*', element: <ErrorPage /> },
           ],

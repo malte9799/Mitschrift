@@ -364,11 +364,39 @@ Noch offen aus der ursprünglichen Liste: Avatar, verknüpfte SSO-Konten verwalt
 
 ## 6. Recht & Betrieb (Deutschland)
 
-- Impressum, Datenschutzerklärung (Cloudflare, Zahlungsanbieter, E-Mail-Dienst als Auftragsverarbeiter),
-  AGB/Nutzungsbedingungen. Widerruf/Rechnungen übernimmt der MoR.
-- Gewerbeanmeldung bzw. Kleinunternehmer-Frage mit Steuerberater klären.
-- Missbrauch: E2E heißt, Inhalte sind nicht prüfbar – Meldeweg für öffentliche Links vorsehen.
-- Monitoring: Cloudflare-Logs, Fehler per Sentry (Free), Backups von D1 (Time Travel) .
+**Gebaut (Entwurf):** Seiten `/impressum` und `/datenschutz` (`src/legal/`), öffentlich, ohne Beta-Schalter, Teil der App und damit offline (SPA-Fallback wie bei allen Routen: `dist/404.html`).
+Verlinkt aus Einstellungen → Über Mitschrift, dem Anmelde-Dialog, dem Konto-Bereich und einer Fußzeile in der Seitenleiste.
+Die Betreiber-Angaben stehen **nur** in `src/legal/operator.ts` (Platzhalter `[… eintragen]`); solange welche drin sind, zeigen beide Seiten oben einen Entwurfs-Hinweis.
+`pnpm legal:check` beendet sich mit Fehler, solange Platzhalter da sind (vor dem Veröffentlichen laufen lassen; der normale Build und `pnpm test` bleiben grün; `LEGAL_STRICT=1 pnpm test` prüft dasselbe im Test).
+
+**Inventar: was die Apps nach außen senden** (Grundlage der Datenschutzerklärung; bei jeder neuen Funktion mit Netzzugriff nachziehen):
+
+| Wo | Ziel | Wann |
+|---|---|---|
+| Web | GitHub Pages / Cloudflare-Proxy (`notes.maltee.dev`) | jeder Aufruf (IP, Logs beim Anbieter) |
+| Web + App | eigener Worker `/api/*`, WebSocket (`fetch`, `WebSocket`) | nur mit Konto/Sync |
+| Web | `api.github.com` (neuestes Release) | Menü „Installieren → Desktop“ geöffnet |
+| Web | `libraries.excalidraw.com` | Whiteboard-Bibliothek einfügen |
+| Web | YouTube (nocookie), Vimeo, Spotify, Bilder von `https:`-Adressen | nur wenn der Nutzer solche Links in Notizen hat (CSP `img-src https:`, `frame-src`) |
+| Web | `github.com/…/issues/new` im Browser | „Fehler melden“; gesendet wird erst dort |
+| App | `github.com/…/latest.json` (Updater) | beim Start (Produktion) |
+| App | Anthropic, OpenAI, `api.github.com`, iCal-Feeds | nur wenn der Nutzer das Konnektor-Feature mit eigenem Schlüssel einschaltet (`netFetch`) |
+| App | Ollama `localhost:11434`, Anki `127.0.0.1:8765`, MCP-Server `127.0.0.1` | nur lokal |
+| Server | Resend (`api.resend.com`) | Anmelde-E-Mails |
+| – | Schriften, Excalidraw-Dateien | eigene Auslieferung, kein Drittanbieter |
+
+Nicht gefunden: Analytics, Fehler-Tracking (Sentry o. Ä.), Werbung, Schriften-CDN, `sendBeacon`. Cloudflare Web Analytics kann per Dashboard automatisch eingefügt werden; die CSP (`script-src 'self'`) blockiert es.
+**Empfehlung:** im Cloudflare-Dashboard für die Zone ausschalten.
+
+**Noch offen (Betrieb/Recht, nicht aus dem Code zu klären):**
+- Betreiber-Angaben (Name, Anschrift, E-Mail, ggf. USt-ID, zuständige Aufsichtsbehörde) und Gewerbe-/Kleinunternehmer-Frage mit Steuerberater.
+- Auftragsverarbeitungsverträge mit Cloudflare, Resend, GitHub abschließen bzw. prüfen; Stand der DPF-Zertifizierungen und Resends Versandregion prüfen.
+- Aufbewahrung von Cloudflare-Logs und D1 Time Travel (Löschen wirkt erst nach deren Ablauf vollständig).
+- 90-Tage-Löschung nach Abo-Ende: Zusage steht im Text, ein Löschauftrag fehlt noch (`subscription.ended_at` ist vermerkt).
+- Abgelaufene `verification`-Zeilen (Anmeldecodes mit E-Mail im Bezeichner): ob Better Auth sie von selbst entfernt, ist nicht geprüft.
+- AGB/Nutzungsbedingungen, Widerruf (liegt beim MoR), Meldeweg für Missbrauch bei öffentlichen Links (E2E: Inhalte nicht prüfbar), Verbraucherstreitbeilegung (§ 36 VSBG: Hinweis nötig oder nicht?).
+- Zahlungsanbieter: Abschnitt in der Datenschutzerklärung ergänzen, sobald gewählt. Ob soziale Anmeldung (Google/Apple/GitHub/Microsoft) in Produktion aktiv ist (Secrets gesetzt), steht nicht im Code.
+- Monitoring: Cloudflare-Logs, Fehler per Sentry (Free), Backups von D1 (Time Travel). Würde Sentry eingeführt, muss die Datenschutzerklärung (und die CSP) angepasst werden.
 
 ## Umsetzung in Phasen
 
@@ -379,7 +407,7 @@ Noch offen aus der ursprünglichen Liste: Avatar, verknüpfte SSO-Konten verwalt
 | 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Freigabe auf anderem Gerät und Passkey/PRF zum Entsperren: Phase 2b, gebaut) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
 | 4b | **Konto-Verwaltung**: Profil (Name, E-Mail mit Code), Entsperr-Wege, Bereiche/Rollen/Verlassen/Löschen, Speicherzähler, vollständiges Konto-Löschen – **gebaut** | – |
-| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); echter Anbieter, Checkout, Portal und Rechtstexte offen | 1 Woche |
+| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); echter Anbieter, Checkout und Portal offen; Rechtstexte als Entwurf gebaut (Betreiber-Angaben fehlen noch) | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor, Link-Freigabe | 2 Wochen |
 | 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
 

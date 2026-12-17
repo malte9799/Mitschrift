@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '@/ui/Dialog';
 import { BillingSettings } from './BillingViews';
+import { LegalLinks } from '@/legal/LegalLinks';
 import { authClient, clearToken } from './client';
 import { openKeyDialog } from './keyDialogStore';
 import { forgetKeys, useKeyState } from './keyState';
@@ -93,6 +94,9 @@ export function AccountSettings() {
       <div>
         <div>{user.name || user.email}</div>
         {user.name && <span className="mb-settings-value">{user.email}</span>}
+        <div className="mb-settings-value">
+          <LegalLinks newTab />
+        </div>
       </div>
       <div style={{ display: 'grid', gap: 6 }} aria-label="Verschlüsselung">
         <span>

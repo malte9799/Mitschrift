@@ -14,6 +14,7 @@ import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
 import { AccountSettings, DataSettings, ProfileSettings, SecuritySettings, useSession } from '@/account';
 import { SpacesSettings } from './SpacesSettings';
+import { LegalLinks } from '@/legal/LegalLinks';
 import { betaEnabled } from '@/sync/beta';
 import { SyncSettings } from './SyncSettings';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
@@ -628,6 +629,14 @@ function useEntries(actions: SettingsActions): Entry[] {
           Öffnen
         </button>
       ),
+    },
+    {
+      section: 'about',
+      group: 'Mitschrift',
+      title: 'Impressum & Datenschutz',
+      hint: 'Wer hinter Mitschrift steht und wie wir mit Daten umgehen.',
+      keywords: 'impressum datenschutz datenschutzerklärung dsgvo rechtliches',
+      control: <LegalLinks onNavigate={actions.openRoute} />,
     },
     {
       section: 'about',

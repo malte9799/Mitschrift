@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit && pnpm --filter mitschrift-sync-server typecheck",
     "test": "vitest run",
+    "legal:check": "node scripts/legal-check.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build"
