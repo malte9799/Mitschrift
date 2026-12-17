@@ -2,7 +2,8 @@
  * Täglicher Aufräum-Lauf (Cron Trigger, `scheduled` in index.ts). Löscht, was die Datenschutzerklärung zu löschen verspricht:
  *  1. Bereiche, deren Besitzer seit mehr als 90 Tagen kein gültiges Abo mehr hat (Durable Object, dann alle D1-Zeilen),
  *  2. abgelaufene Anmeldecodes/E-Mail-Wechsel (`verification`, enthalten E-Mail-Adressen) und Sitzungen,
- *  3. abgelaufene bzw. erledigte Kopplungen, Freigaben, Einladungen, WebSocket-Tickets, Zähler und alte Zahlungsereignisse.
+ *  3. abgelaufene bzw. erledigte Kopplungen, Freigaben, Einladungen, WebSocket-Tickets, Zähler, alte Zahlungsereignisse und widerrufene Link-Freigaben (30 Tage).
+ *  Link-Freigaben eines gelöschten Bereichs verschwinden mit ihm (Durable Object je Freigabe, dann D1-Zeilen).
  * Idempotent (ein zweiter Lauf findet nichts mehr) und in kleinen Portionen: was nicht in die Portion passt, kommt am nächsten Tag dran.
  * Reine Funktionen über `Db`; das Löschen im Durable Object und der Mailversand werden hineingereicht (testbar mit festem `now`).
  */

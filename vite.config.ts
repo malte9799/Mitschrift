@@ -151,6 +151,7 @@ export default defineConfig({
   server: {
     port: Number(process.env.PORT) || 5190,
     // Sync-Server (Cloudflare Worker, `pnpm --filter mitschrift-sync-server dev`), inkl. WebSocket.
-    proxy: { '/api': { target: 'http://localhost:8787', ws: true } },
+    // `SYNC_API`: anderer Worker (z. B. zweite Entwicklungsumgebung auf Port 8788).
+    proxy: { '/api': { target: process.env.SYNC_API || 'http://localhost:8787', ws: true } },
   },
 });

@@ -43,6 +43,12 @@ const shareExtensions: AnyExtension[] = collabNoteExtensions.map((ext) =>
         addProseMirrorPlugins() {
           return [];
         },
+        // Auch in jeder DOM-Ausgabe (Kopieren, Vorschau) nie `<img src="file:…">` – das würde lokal nach einer Datei suchen.
+        renderHTML({ node }: { node: { type: { name: string }; attrs: Record<string, unknown> } }) {
+          const src = typeof node.attrs.src === 'string' ? node.attrs.src : '';
+          if (node.type.name === 'image' && /^https:\/\//i.test(src)) return ['img', { src, referrerpolicy: 'no-referrer' }];
+          return ['div', { class: 'share-ph' }, node.type.name === 'image' ? 'Bild nicht geteilt' : 'Datei nicht geteilt'];
+        },
       })
     : (ext as AnyExtension),
 );
