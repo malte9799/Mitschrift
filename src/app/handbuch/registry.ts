@@ -9,6 +9,13 @@
 
 import type { CoverName } from './art';
 import type { SectionId } from './sections';
+import type { SideNote } from '@/editor/sideNotes/model';
+
+/** Live-Vorführung, die oben auf der Seite einen Knopf bekommt (siehe `HandbuchPage.tsx`). */
+export type HandbuchDemo = 'learn' | 'present';
+
+/** Randnotiz zum Ansehen: steht neben dem obersten Block, der `anchor` enthält (Position wird beim Laden gesucht). */
+export type HandbuchSideNote = Omit<SideNote, 'pos' | 'dy'> & { anchor: string };
 
 export interface PageIds {
   [key: string]: string;
@@ -28,6 +35,10 @@ export interface HandbuchPage {
   blurb?: string;
   /** Illustration für Themenkarte und Kopfbild (siehe `art.tsx`). */
   art?: CoverName;
+  /** Knopf oben rechts: Lernmodus umschalten bzw. die Seite als Folien präsentieren. */
+  demo?: HandbuchDemo;
+  /** Echte Randnotizen und Kommentare als Beispiel. */
+  sideNotes?: HandbuchSideNote[];
   /** Baut das Tiptap-JSON-Dokument; `ids` bildet jeden Seiten-Schlüssel auf sich selbst ab (für `noteLink`). */
   doc: (ids: PageIds) => object;
 }

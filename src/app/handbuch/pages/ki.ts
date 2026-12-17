@@ -1,5 +1,6 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, code, columns, h2, h3, kbd, mark, note, ol, p, table, tip, ul, warning } from '@/app/handbuch/blocks';
+import { isTauri } from '@/platform';
+import { b, code, columns, h2, h3, kbd, mark, note, ol, p, table, tip, tryIt, ul, warning } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'ki',
@@ -21,6 +22,8 @@ const page: HandbuchPage = {
         ['Wähle unter ', b('KI-Dienst'), ' Claude, OpenAI oder Ollama.'],
         ['Trage den API-Schlüssel ein. Bei Ollama brauchst du keinen: Das Modell läuft auf deinem Rechner.'],
       ),
+      // Die Konnektoren gibt es nur in der Desktop-App – im Browser wäre die Seite leer.
+      ...(isTauri ? [tryIt('go:/einstellungen/konnektoren', 'Konnektoren öffnen', 'Hier richtest du den KI-Dienst ein.')] : []),
       warning('Bei Claude und OpenAI wird die offene Notiz an den Dienst gesendet, sobald du die KI benutzt. Mit Ollama bleibt sie auf deinem Rechner.'),
 
       h2('Was die KI kann'),

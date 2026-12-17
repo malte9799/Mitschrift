@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, figure, h2, h3, kbd, note, noteLink, ol, p, ul, warning } from '@/app/handbuch/blocks';
+import { b, figure, h2, h3, kbd, note, noteLink, ol, p, tryIt, ul, warning } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'organisieren',
@@ -44,6 +44,8 @@ const page: HandbuchPage = {
         [b('Alle Dokumente:'), ' Tags anklicken, um zu filtern, oder unter „Gruppieren“ nach Tags gruppieren.'],
         [b('Kalender und Glossar'), ' lassen sich ebenfalls nach Tags filtern.'],
       ),
+
+      tryIt('go:/', 'Alle Dokumente öffnen', 'Dort filterst du oben nach Tags.'),
 
       h2('Eigenschaften'),
       p('Eigenschaften sind benannte Felder an einer Notiz – zum Beispiel ', b('Status'), ' (Offen, In Arbeit, Fertig), ', b('Fällig'), ' (Datum), ', b('Punkte'), ' (Zahl) oder ', b('Quelle'), ' (Link). Sie stehen unter den Tags und machen Notizen sortier- und filterbar.'),

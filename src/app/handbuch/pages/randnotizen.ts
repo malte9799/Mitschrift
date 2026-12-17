@@ -9,10 +9,39 @@ const page: HandbuchPage = {
   section: 'order',
   art: 'comments',
   blurb: 'Anmerkungen neben dem Text.',
+  // Echte Randnotizen – so sehen sie neben einer Notiz aus. Verschieben, ändern und löschen geht auch hier.
+  sideNotes: [
+    {
+      id: 'hb-side-postit',
+      anchor: 'Manchmal will man etwas neben den Text schreiben',
+      side: 'right',
+      style: 'postit',
+      color: 'yellow',
+      title: 'Das kommt in der Klausur!',
+      body: 'So sieht eine Randnotiz aus. Klick drauf und schreib etwas dazu.',
+      tags: ['Prüfungsrelevant'],
+    },
+    { id: 'hb-side-card', anchor: 'Farbiger Zettel, leicht schräg', side: 'left', style: 'card', color: 'blue', title: 'Karte', body: 'Titel und Text in einem Rahmen.', tags: [] },
+    { id: 'hb-side-text', anchor: 'Neue Randnotizen übernehmen', side: 'right', style: 'text', color: 'green', title: 'Text', body: 'Ohne Rahmen – unaufdringlich.', tags: ['Verstanden'] },
+    { id: 'hb-side-title', anchor: 'Randnotizen können Labels tragen', side: 'left', style: 'title', color: 'purple', title: 'Nur Titel', body: '', tags: ['Frage'] },
+    {
+      id: 'hb-comment',
+      anchor: 'Zum Beispiel hier:',
+      side: 'right',
+      style: 'card',
+      color: 'yellow',
+      title: 'Stimmt das so?',
+      body: 'Ein Kommentar gehört zu der markierten Stelle im Text.',
+      tags: ['Frage'],
+      comment: true,
+      quote: 'Die Mitochondrien sind das Kraftwerk der Zelle',
+    },
+  ],
   doc: () => ({
     type: 'doc',
     content: [
       p('Manchmal will man etwas neben den Text schreiben, ohne den Text selbst zu verändern – eine Frage an die Lehrerin, eine Erinnerung, ein „Das kommt in der Klausur!“. Dafür gibt es Randnotizen und Kommentare. Sie stehen im linken oder rechten Rand neben der Stelle, zu der sie gehören, und wandern mit, wenn sich der Text verschiebt.'),
+      tip('Die Notizen im Rand dieser Seite sind echt: Klick hinein, ändere sie oder leg per Doppelklick in den Rand eine eigene an. Gespeichert wird hier nichts.'),
 
       h2('Randnotiz anlegen'),
       ol(
@@ -49,6 +78,7 @@ const page: HandbuchPage = {
         ['Klicke in der Formatleiste auf die Sprechblase ', b('Kommentieren'), ' – oder drücke ', kbd('⌥⌘M'), '.'],
         'Die Stelle wird farbig hinterlegt, und im Rand öffnet sich der Kommentar. Schreib los.',
       ),
+      p('Zum Beispiel hier: Die Mitochondrien sind das Kraftwerk der Zelle – der Kommentar dazu steht im Rand. Fahr mit der Maus darüber.'),
       p('Klickst du später auf die markierte Stelle, hebt Mitschrift den zugehörigen Kommentar hervor; fährst du mit der Maus über den Kommentar, leuchtet umgekehrt die Textstelle auf. Hat sich der Punkt erledigt, entfernt ', b('Erledigt – Kommentar entfernen'), ' im Menü des Kommentars beides: den Kommentar und die Markierung.'),
 
       h2('Auf schmalen Bildschirmen'),

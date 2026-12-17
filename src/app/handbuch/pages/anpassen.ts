@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, h3, kbd, note, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, codeBlock, h2, h3, kbd, note, p, table, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'anpassen',
@@ -33,8 +33,12 @@ const page: HandbuchPage = {
       ),
       tip('Bilder mit weißem Hintergrund – etwa abfotografierte Skizzen – wirken in dunklen Schemata oft grell. Unter ', b('Mehr → Im Dunkelmodus umkehren'), ' am Bild werden sie dort automatisch invertiert.'),
 
+      tryIt('go:/einstellungen/erscheinungsbild', 'Farbschemata ansehen'),
+
       h3('Code-Theme'),
       p('Codeblöcke haben ein eigenes Farbschema: ', b('Darstellung → Code-Theme'), '. Zur Wahl stehen bekannte Themes wie GitHub Light und Dark, Atom One, Dracula, Nord, Gruvbox, Material, Tokyo Night oder VS Code Dark. ', b('Automatisch'), ' wählt passend zum hellen bzw. dunklen Farbschema.'),
+
+      codeBlock('python', 'def begruessung(name):\n    return f"Hallo, {name}!"  # So sieht dein Code-Theme aus'),
 
       h2('Dokument vergrößern'),
       p('Ist dir die Schrift zu klein oder zu groß, zoomst du nur das Dokument – Menüleiste und Seitenleisten bleiben dabei gleich groß:'),
@@ -52,6 +56,8 @@ const page: HandbuchPage = {
         [b('Schreibmaschinen-Scroll'), ' – die Zeile, in der du tippst, bleibt in der Fenstermitte.'],
         'Menü- und Kopfleiste erscheinen wieder, sobald du mit der Maus an den oberen Rand fährst. Beide Optionen lassen sich im Menü Darstellung einzeln abschalten.',
       ),
+
+      tryIt('focus', 'Fokus-Modus ausprobieren', 'Mit Esc kommst du zurück.'),
 
       h2('Leisten ein- und ausblenden'),
       table(

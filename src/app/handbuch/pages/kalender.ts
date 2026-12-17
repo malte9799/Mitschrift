@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, daysFromNow, dueTasks, h2, h3, kbd, note, noteLink, ol, p, table, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'kalender',
@@ -20,6 +20,7 @@ const page: HandbuchPage = {
         [b('Monatsansicht'), ' – jeder Tag mit farbigen Punkten für seine Termine (in der Farbe ihres Tags). Mit den Pfeilen blätterst du zum vorherigen oder nächsten Monat, ', b('Heute'), ' springt zurück zum aktuellen Tag.'],
         [b('Tagesliste'), ' – ein Klick auf einen Tag zeigt daneben alle seine Termine mit Uhrzeit, Tags und – falls vorhanden – der verknüpften Notiz.'],
       ),
+      tryIt('go:/kalender', 'Kalender öffnen', 'Zeigt deinen echten Kalender – hier im Handbuch wird nichts eingetragen.'),
       p('Oben siehst du, wie viele Termine insgesamt eingetragen sind. Mit den Tag-Knöpfen filterst du den Kalender, zum Beispiel auf ein einzelnes Fach.'),
 
       h2('Einen Termin anlegen'),
@@ -47,6 +48,13 @@ const page: HandbuchPage = {
         ['Lege eine Aufgabenliste an (', b('/aufgaben'), ' oder ', kbd('⇧⌘9'), ').'],
         ['Klicke hinter einer Aufgabe auf ', b('Fällig …'), ' und wähle ein Datum, auf Wunsch mit Uhrzeit.'],
         'Fertig: Die Aufgabe steht jetzt auch im Kalender – mit einem Verweis auf die Notiz, aus der sie stammt.',
+      ),
+      p('Probier es an dieser Liste aus – setz ein Datum, ändere es oder hake ab. Im Handbuch entsteht dabei kein echter Termin:'),
+      dueTasks(
+        [false, 'Referat Photosynthese vorbereiten', daysFromNow(3)],
+        [false, 'Mathe-Klausur', daysFromNow(9)],
+        [true, 'Vokabeln Lektion 4 wiederholen', daysFromNow(-1)],
+        [false, 'Bücher zurückgeben', null],
       ),
       p('Beides bleibt verbunden: Änderst du das Datum, wandert der Termin mit. Hakst du die Aufgabe ab, wird der Termin als erledigt markiert. Entfernst du das Datum, verschwindet auch der Termin.'),
       tip('So sammelst du Hausaufgaben direkt in der Unterrichts-Mitschrift, in der sie aufgegeben wurden – und hast trotzdem alle Abgaben gemeinsam im Kalender.'),

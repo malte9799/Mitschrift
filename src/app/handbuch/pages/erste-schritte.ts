@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, figure, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, figure, h2, h3, kbd, note, noteLink, ol, p, table, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'erste-schritte',
@@ -84,6 +84,7 @@ const page: HandbuchPage = {
         [b('Glossar-Begriffe'), ' und ', b('Handbuch-Seiten'), '.'],
       ),
       tip('Wenn du einen Befehl suchst, aber nicht weißt, in welchem Menü er steckt: einfach ', kbd('⌘K'), ' drücken und ein Stichwort tippen.'),
+      tryIt('palette', 'Jetzt ausprobieren', 'Tipp zum Beispiel „Dunkel“ oder „Präsentieren“.'),
 
       h2('Mitschrift als App installieren'),
       p('Unten in der Seitenleiste findest du den Knopf ', b('App installieren'), '. Dort wählst du, wie du Mitschrift haben möchtest – dein System ist schon vorausgewählt:'),

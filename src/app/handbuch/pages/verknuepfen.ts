@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, code, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, code, h2, h3, kbd, note, noteLink, ol, p, table, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'verknuepfen',
@@ -25,6 +25,7 @@ const page: HandbuchPage = {
       tip('Noch schneller: Zieh eine Notiz aus der Seitenleiste direkt an die gewünschte Stelle im Text.'),
 
       h3('Links benutzen'),
+      p('Auch dieses Handbuch ist so verlinkt – zum Beispiel mit den ', noteLink('randnotizen', 'Randnotizen'), ' oder dem ', noteLink('kalender', 'Kalender'), '.'),
       p('Ein Klick auf einen Notiz-Link öffnet die verlinkte Notiz. Fährst du nur mit der Maus darüber, zeigt Mitschrift eine kleine Vorschau mit Titel und Textanfang – du musst die aktuelle Notiz also gar nicht verlassen, um kurz nachzuschauen.'),
 
       h2('Notiz als Zeile oder Karte'),
@@ -54,6 +55,7 @@ const page: HandbuchPage = {
         [b('Gestrichelte Linie'), ' – eine Notiz ist Unterseite einer anderen.'],
       ),
       p('Je mehr Verbindungen eine Notiz hat, desto größer ist ihr Punkt – so siehst du schnell, welche Themen zentral sind.'),
+      tryIt('go:/graph', 'Deinen Graphen öffnen'),
       h3('Bedienung'),
       ul(
         'Scrollen zoomt zum Mauszeiger, Ziehen auf freier Fläche verschiebt die Ansicht. Die Knöpfe unten rechts zoomen ebenfalls; „Alles einpassen“ zeigt wieder den ganzen Graphen.',

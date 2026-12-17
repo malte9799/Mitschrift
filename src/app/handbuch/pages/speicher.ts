@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { figure, b, codeBlock, h2, h3, note, noteLink, ol, p, tip, ul, warning } from '@/app/handbuch/blocks';
+import { b, codeBlock, figure, h2, h3, note, noteLink, ol, p, tip, tryIt, ul, warning } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'speicher',
@@ -48,6 +48,8 @@ const page: HandbuchPage = {
       p('Mit ', b('Browser-Speicher'), ' im selben Menü trennst du den Ordner wieder. Die Dateien bleiben dort liegen, und Mitschrift fragt, ob die Notizen zurück in den Browser übernommen werden sollen.'),
       note('Der Browser merkt sich den Ordner. Nach einem Neustart kann es aber sein, dass er dich einmal fragt, ob Mitschrift weiter darauf zugreifen darf – dann einfach ', b('Zugriff erlauben'), '.'),
       tip('Ein Ordner in iCloud Drive, OneDrive oder Dropbox ist eine einfache Möglichkeit, Notizen automatisch zu sichern und auf mehreren Computern zu nutzen.'),
+
+      tryIt('go:/einstellungen/vault', 'Deinen Speicherort ansehen', 'In den Einstellungen unter Vault.'),
 
       h2('Dateien verwalten'),
       p('Unter ', b('Einstellungen → Dateien'), ' (oder ', b('Ablage → Dateien verwalten …'), ') siehst du alles, was du in Notizen hochgeladen hast: Bilder, PDFs, Anhänge.'),

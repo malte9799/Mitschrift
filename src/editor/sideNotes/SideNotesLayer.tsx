@@ -34,6 +34,10 @@ const STACK_GAP = 10;
 const PREFS_KEY = 'mitschrift-sidenote';
 
 /** Zuletzt gewählte Darstellung – neue Notizen übernehmen sie. */
+/** Bereich, in dessen Rändern Randnotizen stehen dürfen: der Notiz-Bildschirm oder eine Handbuch-Seite. */
+const SCREEN = '.note-screen, .handbuch-main';
+const SHEET = '.handbuch-sheet';
+
 function loadPrefs(): { style: SideNoteStyle; color: SideNoteColor } {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}');
@@ -129,12 +133,18 @@ export function SideNotesLayer({ editor }: { editor: Editor }) {
   function layout() {
     const layer = layerRef.current;
     const body = layer?.parentElement;
-    const screen = body?.closest<HTMLElement>('.note-screen');
+    const screen = body?.closest<HTMLElement>(SCREEN);
     if (!body || !screen || editor.isDestroyed) return;
     const b = body.getBoundingClientRect();
     const s = screen.getBoundingClientRect();
     const screenRight = s.left + screen.clientWidth;
-    const space = { left: b.left - s.left - GAP.left - EDGE, right: screenRight - b.right - GAP.right - EDGE };
+    // Steht der Text auf einem Blatt (Handbuch), beginnt der Rand erst hinter dessen Kante.
+    const sheet = body.closest<HTMLElement>(SHEET)?.getBoundingClientRect();
+    const gap = {
+      left: Math.max(GAP.left, sheet ? b.left - sheet.left + EDGE : 0),
+      right: Math.max(GAP.right, sheet ? sheet.right - b.right + EDGE : 0),
+    };
+    const space = { left: b.left - s.left - gap.left - EDGE, right: screenRight - b.right - gap.right - EDGE };
     const next = { left: space.left < MIN_W, right: space.right < MIN_W };
     if (next.left !== compact.left || next.right !== compact.right) {
       setCompact(next);
@@ -156,7 +166,7 @@ export function SideNotesLayer({ editor }: { editor: Editor }) {
           x = side === 'left' ? s.left - b.left + 8 : screenRight - b.left - 8 - PIN;
         } else {
           el.style.width = `${width}px`;
-          x = side === 'left' ? -GAP.left - width : b.width + GAP.right;
+          x = side === 'left' ? -gap.left - width : b.width + gap.right;
         }
         el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
         // offsetHeight erzwingt das Layout – erst danach animieren, sonst fliegt die Notiz von oben links ein.
@@ -173,7 +183,7 @@ export function SideNotesLayer({ editor }: { editor: Editor }) {
   // Neu anordnen, wenn sich Text, Fenster oder Seitenleisten ändern.
   useEffect(() => {
     const body = layerRef.current?.parentElement;
-    const screen = body?.closest<HTMLElement>('.note-screen');
+    const screen = body?.closest<HTMLElement>(SCREEN);
     let raf = 0;
     const schedule = () => {
       cancelAnimationFrame(raf);
@@ -194,7 +204,7 @@ export function SideNotesLayer({ editor }: { editor: Editor }) {
   // Doppelklick in den Rand neben dem Text legt eine Notiz an.
   useEffect(() => {
     const body = layerRef.current?.parentElement;
-    const screen = body?.closest<HTMLElement>('.note-screen');
+    const screen = body?.closest<HTMLElement>(SCREEN);
     if (!body || !screen) return;
     function onDoubleClick(e: MouseEvent) {
       const t = e.target;

@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, caption, code, h2, h3, i, kbd, lead, math, note, noteLink, ol, p, quote, t, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, caption, code, h2, h3, i, kbd, lead, mark, math, note, noteLink, ol, p, quote, t, table, tip, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'schreiben',
@@ -64,6 +64,8 @@ const page: HandbuchPage = {
       p('Absätze und Überschriften lassen sich linksbündig, zentriert (', kbd('⇧⌘E'), '), rechtsbündig (', kbd('⇧⌘R'), ') oder im Blocksatz (', kbd('⇧⌘J'), ') ausrichten – im Format-Reiter oder über ', b('Format → Ausrichtung'), '.'),
       p(b('Format → Formatierung entfernen'), ' setzt markierten Text auf schlichten Fließtext zurück.'),
 
+      p('Probier es gleich hier – dieser Text ist echt: ', mark('Markiere ein paar Wörter in diesem Satz'), ' und mach sie fett, kursiv oder bunt. Beim Verlassen der Seite ist alles wieder wie vorher.'),
+
       h2('Listen'),
       p('Mitschrift kennt drei Arten von Listen:'),
       ul(
@@ -103,6 +105,9 @@ const page: HandbuchPage = {
         [code('`code`'), code('code')],
         [code('~~weg~~'), t('weg', ['strike'])],
       ),
+
+      tip('Probier’s: Tippe in die leere Zeile unten zum Beispiel ', code('## '), ', ', code('- '), ' oder ', code('[ ] '), ' – und sieh zu, wie daraus eine Überschrift, eine Liste oder eine Aufgabe wird.'),
+      p(),
 
       h3('Markdown einfügen und kopieren'),
       p('Kopierst du Markdown-Text aus einem Chat, einem Editor oder einer ', code('.md'), '-Datei und fügst ihn mit ', kbd('⌘V'), ' ein, baut Mitschrift daraus echte Blöcke: Überschriften, Listen, Checklisten, Tabellen, Codeblöcke, Formeln (', code('$…$'), ', ', code('$$…$$'), '), Fußnoten (', code('[^1]'), ') und sogar Hinweis-Kästen im GitHub-Stil (', code('> [!NOTE]'), ', ', code('> [!TIP]'), ' …).'),

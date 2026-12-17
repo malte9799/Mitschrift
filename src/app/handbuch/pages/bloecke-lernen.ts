@@ -8,12 +8,13 @@ const page: HandbuchPage = {
   order: 32,
   section: 'blocks',
   art: 'cards',
+  demo: 'learn',
   blurb: 'Lückentext, Karteikarten und Quiz.',
   doc: () => ({
     type: 'doc',
     content: [
       p('Lückentext, Karteikarten und Quiz verwandeln deine Notizen in Übungen. Im Modus ', b('Bearbeiten'), ' legst du sie an, im Modus ', b('Lernen'), ' benutzt du sie. Wie der Lernmodus insgesamt funktioniert, erklärt das Kapitel ', noteLink('lernmodus', 'Lernmodus'), '.'),
-      note('Die Beispiele unten sind echt: Schalte oben auf „Lernen“, um sie auszuprobieren.'),
+      note('Die Beispiele unten sind echt: Tippe oben auf ', b('Lernmodus ausprobieren'), ', um sie auszuprobieren.'),
 
       h2('Lückentext'),
       p('Ein Lückentext ist kein eigener Block, sondern eine Markierung im normalen Text: Du schreibst ganz normal und machst einzelne Wörter zu Lücken.'),

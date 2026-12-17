@@ -30,8 +30,14 @@ const page: HandbuchPage = {
       h3('3. Über das Menü oder ⌘K'),
       p('In der Mac-App listet auch das Menü ', b('Einfügen'), ' alle Blöcke. Und in der Suche mit ', kbd('⌘K'), ' findest du sie unter „Blöcke einfügen“.'),
 
+      tip('Hier kannst du es direkt ausprobieren: Klick in die leere Zeile unten und tippe ', b('/'), '.'),
+      p(),
+
       h2('Blöcke verschieben'),
       p('Fährst du mit der Maus über einen Block, erscheint links daneben ein ', b('Griff'), ' (sechs Punkte). Zieh ihn nach oben oder unten – eine Linie zeigt, wo der Block landen wird. Lass los, und der Block sitzt an der neuen Stelle.'),
+
+      p('Zum Ausprobieren – bring die drei Schritte in die richtige Reihenfolge:'),
+      ol('Zuletzt: auswerten', 'Zuerst: Material bereitlegen', 'Dann: Versuch durchführen'),
 
       h2('Blöcke markieren'),
       p('Um mehrere Blöcke auf einmal zu bearbeiten, markierst du sie als Ganzes – statt nur ihren Text:'),

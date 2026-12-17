@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, code, h2, h3, kbd, note, p, table, ul } from '@/app/handbuch/blocks';
+import { b, code, h2, h3, kbd, note, p, table, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'suchen',
@@ -36,6 +36,7 @@ const page: HandbuchPage = {
         [[code('status:offen'), ', ', code('punkte:>5'), ', ', code('fällig:<heute')], ['jede Eigenschaft unter ihrem Namen – bei Zahlen und Daten mit Vergleich, ', code('leer'), ' für nicht gesetzt']],
       ),
       p('Akzente und Groß-/Kleinschreibung spielen keine Rolle: „Übung“ findest du auch mit „ubung“.'),
+      tryIt('palette', 'Suchen & Befehle öffnen', 'Probier zum Beispiel „hat:offen“ oder „geändert:woche“.'),
       h3('Gespeicherte Suchen'),
       p('Der kleine Pfeil neben der Lupe öffnet Schnellfilter wie Favoriten oder offene Aufgaben. Mit ', b('Suche speichern'), ' merkst du dir dort die aktuelle Suche unter einem Namen. Sie steht dann in der Seitenleiste unter „Gespeicherte Suchen“ – ein Klick führt sie aus, das × beim Darüberfahren löscht sie. So wird aus ', code('tag:klausur hat:offen'), ' ein Knopf „Offene Klausur-Aufgaben“.'),
 

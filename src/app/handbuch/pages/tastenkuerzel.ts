@@ -1,6 +1,6 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
 import { isMac } from '@/ui/shortcut';
-import { b, h2, kbd, note, noteLink, p, table, type InlineGroup } from '@/app/handbuch/blocks';
+import { b, h2, kbd, note, noteLink, p, table, tryIt, type InlineGroup } from '@/app/handbuch/blocks';
 
 /** Zeile „Kürzel | Aktion“; mehrere Kürzel werden mit „oder“ verbunden. */
 const row = (keys: string | string[], action: InlineGroup): InlineGroup[] => {
@@ -26,6 +26,9 @@ const page: HandbuchPage = {
           ? 'Die Kürzel sind in Mac-Schreibweise angegeben: ⌘ = Befehl, ⌥ = Option, ⌃ = Control, ⇧ = Umschalt.'
           : 'Die Kürzel sind für Windows und Linux angegeben. Auf dem Mac entspricht Strg der Befehlstaste ⌘ und Alt der Optionstaste ⌥.',
       ),
+
+      tryIt('palette', 'Suchen & Befehle öffnen', 'Zeigt jeden Befehl mit seinem Kürzel.'),
+      p('Übungsfeld: Markiere ein Wort in diesem Satz und probier ', kbd('⌘B'), ', ', kbd('⌘I'), ', ', kbd('⇧⌘L'), ' oder ', kbd('⌥⌘2'), ' aus.'),
 
       h2('Allgemein'),
       table(

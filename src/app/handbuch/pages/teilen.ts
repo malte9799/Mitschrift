@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, important, note, p, tip, ul } from '@/app/handbuch/blocks';
+import { b, h2, important, note, p, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'teilen',
@@ -29,6 +29,8 @@ const page: HandbuchPage = {
         ['Bei Links steckt der Schlüssel hinter dem „#“ im Link. Dieser Teil wird nie an den Server geschickt – behandle den Link also wie einen Schlüssel.'],
       ),
       p('Damit die Notiz bei den anderen ankommt, muss Mitschrift bei dir mit dem Vault geöffnet sein. Bist du offline, sehen andere den letzten Stand und bekommen neue Änderungen, sobald du wieder da bist.'),
+
+      tryIt('go:/geteilt', '„Mit mir geteilt“ öffnen'),
 
       h2('Jemanden entfernen'),
       important('Wenn du jemanden entfernst, erneuert Mitschrift den Schlüssel. Damit ist auch der alte Link tot – du bekommst einen neuen. Schon Gelesenes kann niemand vergessen machen.'),

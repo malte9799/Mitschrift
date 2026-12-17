@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, h2, h3, important, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, h2, h3, important, kbd, note, noteLink, ol, p, table, tip, tryIt, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'export',
@@ -30,6 +30,9 @@ const page: HandbuchPage = {
       p(b('Ablage → Drucken …'), ' oder ', kbd('⌘P'), ' öffnet den Druckdialog für die aktuelle Notiz. Das Ergebnis ist für Papier gestaltet: ohne Seitenleiste und Menüs, in gut lesbarer Schrift.'),
       h3('Seiten selbst festlegen'),
       p('Wo eine neue Seite beginnt, bestimmst du mit dem Block ', b('Seitenumbruch'), ' (über ', b('/seitenumbruch'), '). Sobald eine Notiz einen Seitenumbruch enthält, zeigt Mitschrift jede Seite als eigene Karte – du siehst also schon beim Schreiben, wie der Ausdruck aufgeteilt wird.'),
+      p('So sieht ein Seitenumbruch in der Notiz aus:'),
+      { type: 'horizontalRule', attrs: { variant: 'page' } },
+      tryIt('print', 'Diese Seite drucken', 'Zeigt den Druckdialog – auch als PDF sichern geht dort.'),
       tip('Für ein Handout: Notiz in Abschnitte gliedern, vor jedem Abschnitt einen Seitenumbruch setzen und dann als PDF sichern.'),
 
       h2('Backup'),
