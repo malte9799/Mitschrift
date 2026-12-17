@@ -26,7 +26,9 @@ import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
 import { removeSavedSearch, useSavedSearches } from '@/search/saved';
 import { TagManager } from './TagManager';
 import { InstallButton } from './InstallButton';
-import { VaultSwitcher } from './VaultSwitcher';
+import { VaultSwitcher, useCurrentVault } from './VaultSwitcher';
+import { CloudBadge } from './CloudBadge';
+import { builtinStorageName } from '@/platform';
 import { noteMenu } from './noteMenu';
 import { ReportButton } from './ReportDialog';
 import { showContextMenu } from '@/ui/contextMenu';
@@ -93,6 +95,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   }
   const navigate = useNavigate();
   const location = useLocation();
+  const vault = useCurrentVault();
   const [openIds, setOpenIds] = useState(loadOpen);
   const [dragId, setDragId] = useState<string | null>(null);
   /** Ablageziel beim Ziehen: Notiz-ID oder `root` für die oberste Ebene. */
@@ -356,9 +359,16 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
       >
         <div className="side-top">
           <div className="side-head" data-tauri-drag-region>
-            <button type="button" className="side-brand" onClick={() => go('/')} title="Alle Dokumente">
+            <button type="button" className="side-brand" onClick={() => go('/')} title={`${vault.name} – Alle Dokumente`}>
               <span className="side-logo" aria-hidden="true" />
-              <span className="side-brand-name">Mitschrift</span>
+              <span className="side-brand-name">{vault.name}</span>
+              {vault.synced ? (
+                <CloudBadge live className="side-brand-kind" />
+              ) : (
+                <span className="side-brand-kind" title={vault.kind === 'folder' ? 'Ordner auf diesem Gerät' : builtinStorageName} role="img" aria-label={vault.kind === 'folder' ? 'Ordner' : builtinStorageName}>
+                  <Icon name={vault.kind === 'folder' ? 'folder' : 'laptop'} />
+                </span>
+              )}
             </button>
             <span className="side-head-actions">
               <span className="split-btn">

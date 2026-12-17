@@ -7,10 +7,29 @@ import { activeAppVaultId, useAppVaults } from '@/storage/appVaults';
 import { useVaultList } from '@/storage/vault/vaultList';
 import { betaEnabled } from '@/sync/beta';
 import { useLinkVersion, useSyncConfig } from '@/sync';
+import { DEFAULT_APP_VAULT } from '@/storage/appVaults';
+import { builtinStorageName } from '@/platform';
 import { appVaultSpace } from '@/sync/vaultLink';
 import { openKeyDialog, openLogin } from '@/account';
 import { CloudBadge, useCloudBadge } from './CloudBadge';
 import { askMigration } from './vaultPrompts';
+
+/**
+ * Name und Art des offenen Vaults für den Kopf der Seitenleiste: Ordner → Ordnername, App-Speicher → sein Name.
+ * Der nie umbenannte Standard-App-Speicher heißt dort „Mitschrift“.
+ */
+export function useCurrentVault(): { name: string; kind: 'folder' | 'app'; synced: boolean } {
+  const state = useVaultState();
+  const appVaults = useAppVaults();
+  const link = useSyncConfig();
+  useLinkVersion();
+  const synced = betaEnabled() && !!link;
+  if (state.kind === 'folder') return { name: state.name, kind: 'folder', synced };
+  const id = activeAppVaultId();
+  const v = appVaults.find((a) => a.id === id);
+  const unnamed = !v || (id === DEFAULT_APP_VAULT && v.name === builtinStorageName);
+  return { name: unnamed ? 'Mitschrift' : v.name, kind: 'app', synced };
+}
 
 /**
  * Aktueller Vault unten in der Seitenleiste, mit Cloud-Symbol und Zustand, wenn er synchronisiert wird. Ein Klick öffnet ein Menü

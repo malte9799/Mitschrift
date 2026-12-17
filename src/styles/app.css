@@ -57,6 +57,11 @@ svg{flex:none}
   transition:background .15s;
 }
 .side-brand:hover{background:var(--hover)}
+.side-brand{min-width:0;max-width:100%}
+.side-brand-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-brand-kind{display:inline-flex;flex:none;margin-left:-3px}
+.side-brand-kind:not(.cloud-badge){color:var(--ink-faint)}
+.side-brand-kind svg{width:14px;height:14px}
 .side-logo{
   width:22px;height:22px;flex:none;
   background:var(--accent);
