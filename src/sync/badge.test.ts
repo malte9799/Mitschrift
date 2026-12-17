@@ -13,6 +13,12 @@ describe('Status neben dem Cloud-Symbol', () => {
     expect(syncBadge(st({ conn: 'off' }), 'locked').kind).toBe('locked');
     expect(syncBadge(st({ conn: 'off' }), 'signed-out').kind).toBe('locked');
   });
+  it('abgemeldet/gesperrt: als „Sync pausiert“ mit passender Abhilfe', () => {
+    expect(syncBadge(st({ conn: 'off' }), 'signed-out')).toEqual({ kind: 'locked', label: 'Sync pausiert – nicht angemeldet', fix: 'login' });
+    expect(syncBadge(st({ conn: 'denied', denied: 401 }), 'ok').fix).toBe('login');
+    expect(syncBadge(st({ conn: 'off' }), 'locked').fix).toBe('unlock');
+    expect(syncBadge(st(), 'ok').fix).toBeUndefined();
+  });
   it('pausiert, abgelehnt, Fehler', () => {
     expect(syncBadge(st({ paused: true }), 'ok').kind).toBe('paused');
     expect(syncBadge(st({ conn: 'denied', denied: 401 }), 'ok').kind).toBe('locked');

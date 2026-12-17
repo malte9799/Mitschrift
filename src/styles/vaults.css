@@ -76,9 +76,14 @@
 }
 .cloud-badge[data-state="syncing"]::after{background:var(--accent);animation:cloud-pulse 1.2s ease-in-out infinite}
 .cloud-badge[data-state="offline"]::after{background:var(--ink-faint)}
-.cloud-badge[data-state="locked"]::after,.cloud-badge[data-state="paused"]::after{background:var(--orange,#d98a1e)}
+/* Pausiert/abgemeldet: die durchgestrichene Wolke sagt es schon – kein Punkt, aber Warnfarbe. */
+.cloud-badge[data-state="locked"]::after,.cloud-badge[data-state="paused"]::after{display:none}
+.cloud-badge[data-state="locked"],.cloud-badge[data-state="paused"]{color:var(--orange,#d98a1e)}
 .cloud-badge[data-state="error"]::after{background:var(--red,#d33)}
-.cloud-badge[data-state="offline"],.cloud-badge[data-state="locked"],.cloud-badge[data-state="error"]{color:var(--ink-soft)}
+.cloud-badge[data-state="offline"],.cloud-badge[data-state="error"]{color:var(--ink-soft)}
+/* Dasselbe Symbol im Menü des Vault-Wechslers */
+.mb-badge{display:inline-grid;place-items:center;margin-left:6px;color:var(--accent)}
+.mb-badge svg{width:14px;height:14px}
 @keyframes cloud-pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.cloud-badge[data-state="syncing"]::after{animation:none}}
 .cloud-status{font-size:12.5px;color:var(--ink-soft)}
