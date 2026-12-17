@@ -318,8 +318,8 @@ brauchen trotzdem ein Konto (für Schlüsselpaar und Rolle) – Anmeldung per E-
 
 Abo endet → nichts wird gelöscht: Die Bereiche des Besitzers sind **nur noch lesbar (pausiert)**: Der Server nimmt von
 niemandem mehr Änderungen an, Mitglieder lesen weiter, auf den Geräten bleiben Änderungen in der Warteschlange
-(„Sync pausiert – Abo des Besitzers abgelaufen“). Cloud-Daten bleiben 90 Tage abrufbar (`subscription.ended_at` ist
-vermerkt, ein Löschauftrag gibt es noch nicht). Wer wieder abonniert, macht dort weiter, wo er war.
+(„Sync pausiert – Abo des Besitzers abgelaufen“). Cloud-Daten bleiben 90 Tage lesbar; danach löscht der tägliche Aufräum-Lauf
+(siehe „Aufbewahrung und Löschen“). Wer wieder abonniert, macht dort weiter, wo er war.
 
 **Umgesetzt (Phase 4, anbieter-neutral):** Tabellen `subscription` und `billing_event` (Migration `0007_billing.sql`),
 `server/src/billing/` mit `BillingProvider`, Normalisierer (idempotent über die Ereignis-ID, ältere Ereignisse nach
@@ -330,6 +330,35 @@ Einladung gehen immer.
 
 **Lizenz-Hinweis:** Das Repo ist CC-BY-NC-4.0. Als Rechteinhaber darfst du selbst verkaufen; Fremd-Beiträge
 (falls es welche gibt) prüfen, und für den Server-Code eine eigene Lizenz überlegen.
+
+## Aufbewahrung und Löschen (täglicher Aufräum-Lauf)
+
+Ein Cron Trigger (`server/wrangler.toml`, `0 3 * * *` = täglich 03:00 UTC) ruft `scheduled` im Worker auf, das
+`server/src/retention.ts` ausführt. Der Lauf ist idempotent und arbeitet in Portionen (höchstens 8 Bereiche und je Tabelle
+1000 Zeilen pro Lauf, der Rest kommt am nächsten Tag dran). Im Log steht je Lauf eine Zeile mit Zahlen (keine E-Mails, keine IDs).
+
+| Was | Wann gelöscht |
+|---|---|
+| Bereiche (Durable-Object-Speicher, dann `space`, `space_member`, `space_key`, `space_invite`, `ws_ticket`) | Besitzer hat seit **über 90 Tagen** kein gültiges Abo: `subscription.ended_at` (Status `ended`) bzw. Ende der bezahlten Laufzeit (`current_period_end`, Status `canceled`/`past_due`). Vor dem Löschen wird das Abo frisch geprüft: wer wieder aktiv ist, behält alles. Beta-Zugänge (Status `active`, kein Laufzeitende) laufen nie ab; nur ein entzogener Zugang (`grant --revoke`) zählt wie ein beendetes Abo. Das Konto bleibt. |
+| Warn-Mail an den Besitzer (Resend) | ab 14 Tage vor der Löschung, einmal je Abo-Ende (`subscription.deletion_warned_for`) |
+| `verification` (Anmeldecodes, E-Mail-Wechsel; enthalten E-Mail-Adressen) | `expiresAt` überschritten |
+| `session` | `expiresAt` überschritten |
+| `pairing`, `device_grant` | 1 Stunde nach `expires_at` (2 Minuten Gültigkeit) |
+| `space_invite` | nach `expires_at` (7 Tage; eingelöste Einladungen laufen damit ebenfalls ab), außer ein wartendes Mitglied (`pending_key`) hängt noch daran |
+| `ws_ticket` | nach `expires_at` (60 Sekunden) |
+| `rate_limit` | 24 Stunden nach `window_start` (vorher beim jeweils nächsten Aufruf, jetzt hier) |
+| `billing_event` | 90 Tage nach `received_at` |
+
+Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`,
+`subscription` (Zeile des Besitzers; wird mit dem Konto gelöscht). Mitgliedschaften und Schlüssel in fremden Bereichen
+leben so lange wie der Bereich.
+
+**Sicherungen:** Cloudflare hält für D1 Wiederherstellungspunkte („Time Travel“, laut Cloudflare bis zu 30 Tage). Für
+Durable-Object-Speicher ist die Dauer nicht geprüft. Gelöschtes kann deshalb noch eine Weile in Cloudflare-Sicherungen
+liegen; die Datenschutzerklärung sagt das so.
+
+Lokal ausprobieren: `wrangler dev --test-scheduled`, dann `curl "http://localhost:8788/__scheduled?cron=0+3+*+*+*"`
+(der Rauchtest `pnpm --filter mitschrift-sync-server smoke` macht das mit einem Bereich, dessen Abo vor 91 Tagen endete).
 
 ## 5. Account-Verwaltung (Einstellungen → „Konto“)
 
@@ -391,9 +420,7 @@ Nicht gefunden: Analytics, Fehler-Tracking (Sentry o. Ä.), Werbung, Schriften-C
 **Noch offen (Betrieb/Recht, nicht aus dem Code zu klären):**
 - Betreiber-Angaben (Name, Anschrift, E-Mail, ggf. USt-ID, zuständige Aufsichtsbehörde) und Gewerbe-/Kleinunternehmer-Frage mit Steuerberater.
 - Auftragsverarbeitungsverträge mit Cloudflare, Resend, GitHub abschließen bzw. prüfen; Stand der DPF-Zertifizierungen und Resends Versandregion prüfen.
-- Aufbewahrung von Cloudflare-Logs und D1 Time Travel (Löschen wirkt erst nach deren Ablauf vollständig).
-- 90-Tage-Löschung nach Abo-Ende: Zusage steht im Text, ein Löschauftrag fehlt noch (`subscription.ended_at` ist vermerkt).
-- Abgelaufene `verification`-Zeilen (Anmeldecodes mit E-Mail im Bezeichner): ob Better Auth sie von selbst entfernt, ist nicht geprüft.
+- Aufbewahrung von Cloudflare-Logs (Löschen wirkt in Sicherungen erst nach deren Ablauf; D1 Time Travel laut Cloudflare bis zu 30 Tage, siehe „Aufbewahrung und Löschen“; die Dauer für Durable-Object-Wiederherstellungspunkte ist hier nicht geklärt).
 - AGB/Nutzungsbedingungen, Widerruf (liegt beim MoR), Meldeweg für Missbrauch bei öffentlichen Links (E2E: Inhalte nicht prüfbar), Verbraucherstreitbeilegung (§ 36 VSBG: Hinweis nötig oder nicht?).
 - Zahlungsanbieter: Abschnitt in der Datenschutzerklärung ergänzen, sobald gewählt. Ob soziale Anmeldung (Google/Apple/GitHub/Microsoft) in Produktion aktiv ist (Secrets gesetzt), steht nicht im Code.
 - Monitoring: Cloudflare-Logs, Fehler per Sentry (Free), Backups von D1 (Time Travel). Würde Sentry eingeführt, muss die Datenschutzerklärung (und die CSP) angepasst werden.

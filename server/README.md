@@ -41,6 +41,18 @@ In `wrangler.toml` die Route `notes.maltee.dev/api/*` eintragen (Zone `maltee.de
 `/api/*` geht weiter an GitHub Pages. Für Resend die Absender-Domain verifizieren. `ALLOW_LOCAL_ORIGINS` nicht setzen.
 Neue Migrationen: Dateien in `migrations/` ablegen und `db:migrate:remote` erneut ausführen.
 
+## Täglicher Aufräum-Lauf (Cron)
+
+`wrangler.toml` hat einen Cron Trigger (`0 3 * * *`, täglich 03:00 UTC); der Worker führt dann `scheduled` aus
+(`src/retention.ts`). Er löscht Bereiche, deren Besitzer seit über 90 Tagen kein Abo mehr hat (samt Durable-Object-Speicher),
+schickt 14 Tage vorher eine Warn-Mail (Resend; ohne `RESEND_API_KEY` nur ins Log) und räumt abgelaufene `verification`-,
+`session`-, `pairing`-, `device_grant`-, `space_invite`-, `ws_ticket`-, `rate_limit`- und alte `billing_event`-Zeilen weg.
+Pro Lauf höchstens 8 Bereiche und 1000 Zeilen je Tabelle; ein zweiter Lauf findet nichts Neues. Das Log zeigt eine Zeile mit
+Zahlen. Die Cron-Zeit gilt erst nach `wrangler deploy`; die Tabelle „Aufbewahrung und Löschen“ steht in `docs/sync-konzept.md`.
+
+Lokal anstoßen: `wrangler dev --test-scheduled --port 8788`, dann `curl "http://localhost:8788/__scheduled?cron=0+3+*+*+*"`.
+Neue Migration `0008_retention.sql` (Spalte `subscription.deletion_warned_for`) mit `db:migrate:remote` einspielen, bevor der Worker deployt wird.
+
 ## Schnittstelle
 
 Anmeldung: Better Auth unter `/api/auth/*` (E-Mail-Code, Google/Apple/GitHub/Microsoft, Bearer-Token für Tauri),

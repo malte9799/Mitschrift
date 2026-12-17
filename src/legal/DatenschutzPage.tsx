@@ -142,11 +142,20 @@ export function DatenschutzPage() {
 
       <h2>7. Wie lange wir Daten speichern</h2>
       <ul>
-        <li>Anmeldecodes: 5 Minuten gültig. Kopplungs- und Entsperr-Anfragen: 2 Minuten, danach kurze Frist bis zum Aufräumen.</li>
-        <li>Sitzungen: gültig für 7 Tage ab der letzten Nutzung (Standardwert der Anmelde-Bibliothek); du kannst sie jederzeit unter Einstellungen → Konto beenden.</li>
-        <li>Zähler zur Missbrauchsabwehr: spätestens 24 Stunden.</li>
-        <li>Konto, Bereiche und Verschlüsseltes: bis du löschst. Unter Einstellungen → Konto → „Konto löschen“ entfernen wir sofort alle Zeilen zu deinem Konto und die Daten deiner eigenen Bereiche (deren Mitglieder verlieren dann den Zugriff). Aus Datenbank-Sicherungen von Cloudflare kann es noch bis zum Ablauf von deren Aufbewahrungsfrist verschwinden.</li>
-        <li>Endet ein Abo, bleiben die Bereiche 90 Tage lesbar erhalten (nichts wird sofort gelöscht); danach löschen wir sie.</li>
+        <li>Ein Aufräum-Lauf auf unserem Server läuft täglich (nachts) und löscht, was unten als abgelaufen genannt ist. Bis dahin können abgelaufene Zeilen noch bis zu einem Tag liegen bleiben; sie sind aber nicht mehr nutzbar.</li>
+        <li>Anmeldecodes (und E-Mail-Wechsel, beide mit deiner Adresse): 5 Minuten gültig, danach spätestens beim nächsten Lauf gelöscht.</li>
+        <li>Sitzungen: gültig für 7 Tage ab der letzten Nutzung (Standardwert der Anmelde-Bibliothek); du kannst sie jederzeit unter Einstellungen → Konto beenden. Abgelaufene Sitzungen löschen wir beim nächsten Lauf.</li>
+        <li>Kopplungs- und Entsperr-Anfragen (2 Minuten gültig), Einladungen (7 Tage gültig, eingelöste und abgelaufene werden gelöscht) und Verbindungs-Tickets: nach Ablauf beim nächsten Lauf (Kopplungen und Entsperr-Anfragen nach etwa einer Stunde).</li>
+        <li>Zähler zur Missbrauchsabwehr (mit IP-Adresse bzw. E-Mail-Adresse im Schlüssel): spätestens 24 Stunden, gelöscht beim nächsten Lauf.</li>
+        <li>Konto, Bereiche und Verschlüsseltes: bis du löschst. Unter Einstellungen → Konto → „Konto löschen“ entfernen wir sofort alle Zeilen zu deinem Konto und die Daten deiner eigenen Bereiche (deren Mitglieder verlieren dann den Zugriff).</li>
+        <li>
+          Endet ein Abo, wird nichts sofort gelöscht: Deine Bereiche sind pausiert, bleiben aber 90 Tage lesbar erhalten. Danach löscht der tägliche Lauf sie vollständig (verschlüsselte Inhalte, Mitglieder, Schlüssel, Einladungen); Mitglieder verlieren den Zugang, dein Konto bleibt bestehen. Etwa 14 Tage vorher schreiben wir dir eine E-Mail. Schließt du vorher wieder ein Abo ab, bleibt alles erhalten. Beta-Zugänge laufen nicht von selbst
+          ab. Pro Lauf löschen wir eine begrenzte Zahl von Bereichen; bei sehr vielen auf einmal kann sich die Löschung um einige Tage verschieben.
+        </li>
+        <li>Zahlungsereignisse, die der Zahlungsanbieter an uns meldet (nur Kennung, Anbieter, Zeitpunkt): 90 Tage.</li>
+        <li>
+          Sicherungen: Cloudflare hält für die D1-Datenbank Wiederherstellungspunkte vor („Time Travel“, laut Cloudflare bis zu 30 Tage); für die Durable Objects kann Cloudflare ebenfalls kurzzeitig Wiederherstellungspunkte vorhalten. Gelöschte Daten können deshalb noch bis zum Ablauf dieser Fristen in Sicherungen von Cloudflare liegen; wir greifen darauf nicht zu und stellen daraus nichts wieder her.
+        </li>
         <li>Rechnungs- und Zahlungsdaten: soweit gesetzliche Aufbewahrungspflichten gelten (Abschnitt 8).</li>
       </ul>
 

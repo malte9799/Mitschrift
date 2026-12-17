@@ -4,6 +4,8 @@ import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } fro
 import { createAuth, enabledProviders, originAllowed } from './auth';
 import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
 import type { Env } from './env';
+import { createMailer } from './mail';
+import { runRetention, summaryLine } from './retention';
 import { isOtpSendRequest, limitOtpRequest, otpTarget } from './otpLimit';
 import { SpaceDO } from './space';
 import { UserDO } from './userChannel';
@@ -446,5 +448,16 @@ export default {
       console.error(e);
       return withCors(json({ error: 'Serverfehler' }, 500), cors);
     }
+  },
+
+  /** Täglicher Aufräum-Lauf (Cron Trigger in wrangler.toml, Beschreibung in src/retention.ts). */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const mailer = createMailer(env);
+    ctx.waitUntil(
+      runRetention(d1Db(env.DB), { wipeSpace: (id) => spaceStub(env, id).wipe(), warn: (to, at) => mailer.sendDeletionWarning(to, at) }).then(
+        (s) => console.log(summaryLine(s)),
+        (e) => console.error('Aufräumen fehlgeschlagen', e instanceof Error ? e.message : 'Fehler'),
+      ),
+    );
   },
 };

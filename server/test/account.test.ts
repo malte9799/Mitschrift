@@ -3,7 +3,7 @@ import { accountOverview, deletionPreview } from '../src/account';
 import { rewrapRecovery, getAccountKeys } from '../src/accountKeys';
 import { cancelUserSubscription } from '../src/billing/routes';
 import { betaProvider, type BillingProvider } from '../src/billing/provider';
-import { RATE_LIMIT_KEEP_MS, rateLimit } from '../src/pairing';
+import { rateLimit } from '../src/pairing';
 import { setSocketRole, kickUser, type Socket } from '../src/protocol';
 import { SpaceStore } from '../src/store';
 import {
@@ -263,16 +263,6 @@ describe('Wiederherstellungsschlüssel auf dem Server', () => {
     t.raw.exec("DELETE FROM account_keys WHERE user_id = 'alice'");
     expect(await status(rewrapRecovery(t.db, 'alice', 'bmV1'))).toBe(404);
     expect(await status(rewrapRecovery(t.db, 'bob', 'ungültig!'))).toBe(400);
-  });
-});
-
-describe('Mengenbegrenzung aufräumen', () => {
-  it('alte Zeilen (mit IP bzw. E-Mail im Schlüssel) verschwinden beim nächsten Aufruf', async () => {
-    await rateLimit(t.db, 'otp-ip:1.2.3.4', 20, 1000, 1000);
-    await rateLimit(t.db, 'otp-ip:5.6.7.8', 20, 1000, 1000 + RATE_LIMIT_KEEP_MS - 1);
-    expect((t.raw.prepare('SELECT count(*) n FROM rate_limit').get() as { n: number }).n).toBe(2);
-    await rateLimit(t.db, 'otp-ip:9.9.9.9', 20, 1000, 1000 + RATE_LIMIT_KEEP_MS + 1);
-    expect((t.raw.prepare('SELECT key FROM rate_limit ORDER BY key').all() as { key: string }[]).map((r) => r.key)).toEqual(['otp-ip:5.6.7.8', 'otp-ip:9.9.9.9']);
   });
 });
 

@@ -11,6 +11,10 @@ routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]
 # Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth) nur per `wrangler secret put`.
 vars = { BETTER_AUTH_URL = "https://notes.maltee.dev", MAIL_FROM = "Mitschrift <anmelden@notes.maltee.dev>" }
 
+# Täglicher Aufräum-Lauf (UTC): Bereiche 90 Tage nach Abo-Ende, abgelaufene Codes, Sitzungen, Kopplungen u. a. Siehe src/retention.ts.
+[triggers]
+crons = ["0 3 * * *"]
+
 [[durable_objects.bindings]]
 name = "SPACE"
 class_name = "SpaceDO"

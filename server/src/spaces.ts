@@ -339,6 +339,11 @@ export async function setMemberRole(db: Db, spaceId: string, ownerId: string, ta
  */
 export async function deleteSpaceRows(db: Db, spaceId: string, ownerId: string): Promise<void> {
   await requireRole(db, spaceId, ownerId, 'owner');
+  await deleteSpaceRowsUnchecked(db, spaceId);
+}
+
+/** Wie `deleteSpaceRows`, aber ohne Rollenprüfung: für den täglichen Aufräum-Lauf (src/retention.ts), der im Namen des Betreibers löscht. */
+export async function deleteSpaceRowsUnchecked(db: Db, spaceId: string): Promise<void> {
   await db.batch([
     ['DELETE FROM space_invite WHERE space_id = ?', spaceId],
     ['DELETE FROM space_key WHERE space_id = ?', spaceId],

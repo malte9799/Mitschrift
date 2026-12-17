@@ -36,7 +36,7 @@ if (mig.status !== 0) {
 let log = '';
 const wr = spawn(
   'pnpm',
-  ['exec', 'wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--var', 'BETTER_AUTH_SECRET:smoke-test-secret-smoke-test-secret-123', '--var', 'ALLOW_LOCAL_ORIGINS:1', '--var', 'BILLING_CACHE_MS:200'],
+  ['exec', 'wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--test-scheduled', '--var', 'BETTER_AUTH_SECRET:smoke-test-secret-smoke-test-secret-123', '--var', 'ALLOW_LOCAL_ORIGINS:1', '--var', 'BILLING_CACHE_MS:200'],
   { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
 );
 wr.stdout.on('data', (d) => (log += d));
@@ -594,6 +594,46 @@ try {
   // Lokal (workerd) bleibt die Verbindung nach `deleteAll` im Zustand „schließt“ (2): der Server hat sie geschlossen, das Beenden des TCP-Kanals fehlt.
   check('Offene Verbindung wurde vom Server geschlossen', wsBefore.ws?.readyState >= 2, `${wsBefore.state?.closeCode} state=${wsBefore.ws?.readyState}`);
   wsBefore.ws?.close();
+
+  // ---- Aufbewahrung: Der tägliche Lauf (`/__scheduled`) löscht Bereiche, deren Besitzer seit über 90 Tagen kein Abo mehr hat ----
+  const d1 = (sql) => {
+    const r = spawnSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', sql], { cwd: root, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stdout + r.stderr);
+    return JSON.parse(r.stdout.slice(r.stdout.indexOf('[')))[0].results;
+  };
+  const runJob = async () => {
+    const before = log.length;
+    const r = await fetch(`${BASE}/__scheduled?cron=0+3+*+*+*`);
+    for (let i = 0; i < 50 && !/Aufräumen: Bereiche/.test(log.slice(before)); i++) await sleep(100);
+    return { ok: r.ok, line: /Aufräumen: Bereiche[^\n]*/.exec(log.slice(before))?.[0] ?? '' };
+  };
+  const mkSpace = async (cl, who) => {
+    const sid = K.generateSpaceId();
+    const r = await cl.req('POST', '/api/spaces', { id: sid, wrappedKey: await K.wrapSpaceSecret(who.kp.publicKey, secret, sid, 1) });
+    await cl.req('POST', `/api/spaces/${sid}/compact`, { docId: 'smoke', upToSeq: 0, data: 'Bwg=' });
+    return { sid, status: r.status };
+  };
+  check('Aufbewahrung: Otto bekommt Beta-Zugang', grantCli('otto@example.com').status === 0);
+  const old = await mkSpace(a, anna);
+  const fresh = await mkSpace(o, users.otto);
+  check('Aufbewahrung: zwei Bereiche mit Inhalt angelegt', old.status === 201 && fresh.status === 201 && (await (await a.req('GET', `/api/spaces/${old.sid}/updates?since=0`)).json()).updates.length === 1);
+  const day = 24 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  d1(`UPDATE subscription SET status = 'ended', ended_at = ${nowMs - 91 * day}, updated_at = ${nowMs} WHERE user_id = '${anna.id}'`);
+  const job1 = await runJob();
+  check('Aufbewahrung: Lauf meldet Zahlen im Log (ohne Kennungen)', job1.ok && /Bereiche gelöscht=1 /.test(job1.line) && !/@|\d{4}-\d\d-/.test(job1.line), job1.line);
+  const left = d1(`SELECT id FROM space WHERE id IN ('${old.sid}', '${fresh.sid}')`).map((r) => r.id);
+  check('Aufbewahrung: abgelaufener Bereich weg (D1), frischer bleibt', left.length === 1 && left[0] === fresh.sid && !d1(`SELECT 1 FROM space_member WHERE space_id = '${old.sid}'`).length && !d1(`SELECT 1 FROM space_key WHERE space_id = '${old.sid}'`).length, JSON.stringify(left));
+  check('Aufbewahrung: frischer Bereich behält seine Daten', (await (await o.req('GET', `/api/spaces/${fresh.sid}/updates?since=0`)).json()).updates.length === 1);
+  // Speicher im Durable Object: Zeilen in D1 probehalber wieder einsetzen; ist das Objekt geleert, kommt nichts mehr zurück.
+  d1(`INSERT INTO space (id, owner_id, created_at) VALUES ('${old.sid}', '${anna.id}', 0); INSERT INTO space_member (space_id, user_id, role, created_at) VALUES ('${old.sid}', '${anna.id}', 'owner', 0)`);
+  const probe = await a.req('GET', `/api/spaces/${old.sid}/updates?since=0`);
+  const probeBody = await probe.json();
+  // `deleteAll` entfernt auch die Tabellen; das noch laufende Objekt meldet dann 500 („no such table“), ein frisches 200 ohne Zeilen.
+  check('Aufbewahrung: Durable-Object-Speicher des alten Bereichs ist geleert', probe.status === 500 || (probe.status === 200 && probeBody.updates.length === 0), `${probe.status} ${JSON.stringify(probeBody).slice(0, 120)}`);
+  d1(`DELETE FROM space_member WHERE space_id = '${old.sid}'; DELETE FROM space WHERE id = '${old.sid}'`);
+  const job2 = await runJob();
+  check('Aufbewahrung: zweiter Lauf löscht nichts mehr', job2.ok && /Bereiche gelöscht=0 /.test(job2.line), job2.line);
 
   // Konto löschen: Außenstehende, dann die Besitzerin samt Bereich.
   check('Konto löschen (Außenstehende)', (await o.req('DELETE', '/api/account')).status === 200);
