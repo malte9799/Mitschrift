@@ -5,7 +5,11 @@ compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Nur /api/* geht an den Worker, alles andere weiter an GitHub Pages (DNS-Eintrag muss proxied sein).
-routes = [{ pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" }]
+routes = [
+  { pattern = "notes.maltee.dev/api/*", zone_name = "maltee.dev" },
+  # Freigabe-Links: App-Seite mit Status 200 (siehe sharePage in src/index.ts).
+  { pattern = "notes.maltee.dev/s/*", zone_name = "maltee.dev" },
+]
 
 # Öffentliche Einstellungen der Produktion. Lokal überschreibt server/.dev.vars diese Werte.
 # Geheimnisse (BETTER_AUTH_SECRET, RESEND_API_KEY, OAuth) nur per `wrangler secret put`.
