@@ -213,7 +213,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings
 
   const shownError = error ?? (sync.error || null);
 
-  return (
+  const panel = (
     <div className={`vm vm-${mode}`} ref={ref} role={mode === 'overlay' ? 'dialog' : undefined} aria-modal={mode === 'overlay' || undefined} aria-label="Vaults">
       <aside className="vm-list" aria-label="Deine Vaults">
         {rows.length === 0 && <p className="vm-empty">Noch keine Vaults. Erstelle rechts einen neuen oder öffne einen Ordner.</p>}
@@ -378,6 +378,14 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings
         </>
       )}
     </div>
+  );
+  // Aus der laufenden App: kleines Fenster über dem Hauptfenster; ein Klick daneben schließt es.
+  return mode === 'overlay' ? (
+    <div className="vm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close?.()}>
+      {panel}
+    </div>
+  ) : (
+    panel
   );
 }
 
