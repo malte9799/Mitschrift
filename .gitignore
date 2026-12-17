@@ -5,3 +5,6 @@ dist
 .env
 .wrangler
 .dev.vars
+
+# graphify
+graphify-out/
