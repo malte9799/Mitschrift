@@ -2,6 +2,7 @@
 #
 # Auslöser: Push auf main, der die Version in package.json ändert. Gibt es den Tag `v<version>` noch nicht,
 # legt der Workflow Tag und Release an und baut für alle Systeme. Neue Version = Version hochsetzen und mergen.
+# Von Hand gestartet baut er das Release der aktuellen Version neu (fehlende Systeme nachliefern).
 # Den Tag legt dieser Workflow selbst an: Tags, die ein Workflow mit GITHUB_TOKEN pusht, starten keine weiteren Workflows.
 name: Release
 
@@ -60,7 +61,9 @@ jobs:
 
   build:
     needs: version
-    if: needs.version.outputs.new == 'true'
+    # Von Hand gestartet (workflow_dispatch): bestehendes Release neu bauen, z. B. wenn ein System fehlgeschlagen ist.
+    # Gleichnamige Dateien ersetzt tauri-action, latest.json wird zusammengeführt.
+    if: needs.version.outputs.new == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
