@@ -251,16 +251,20 @@ const PATHS = {
       <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" />
     </>
   ),
+  /** Rechte Leiste (wie SF Symbol „sidebar.right“). */
   sidebar: (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M15 4v16" />
+      <rect x="2.5" y="4.5" width="19" height="15" rx="3.5" />
+      <path d="M14.5 4.5v15" />
+      <path d="M17 8h1.5M17 11h1.5M17 14h1.5" strokeWidth="1.6" />
     </>
   ),
+  /** Linke Leiste (wie SF Symbol „sidebar.left“). */
   menu: (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16" />
+      <rect x="2.5" y="4.5" width="19" height="15" rx="3.5" />
+      <path d="M9.5 4.5v15" />
+      <path d="M5.5 8h1.5M5.5 11h1.5M5.5 14h1.5" strokeWidth="1.6" />
     </>
   ),
   play: <path d="m7 4 13 8-13 8z" />,

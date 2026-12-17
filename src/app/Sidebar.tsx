@@ -363,7 +363,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
             <span className="side-head-actions">
               <span className="split-btn">
                 <button type="button" className="icon-btn" onClick={onToggle} aria-label="Seitenleiste ausblenden" title="Seitenleiste ausblenden">
-                  <Icon name="sidebar" />
+                  <Icon name="menu" />
                 </button>
                 <SidebarMenu />
               </span>

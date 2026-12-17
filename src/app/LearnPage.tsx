@@ -83,7 +83,7 @@ export function LearnPage() {
       <header className="note-bar graph-bar">
         <div className="note-bar-left">
           <button type="button" className="icon-btn" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}>
-            <Icon name="sidebar" />
+            <Icon name="menu" />
           </button>
           <h1 className="graph-title">Lernen</h1>
           {total && <span className="graph-stats">{plural(everything.length, 'Karte', 'Karten')}</span>}

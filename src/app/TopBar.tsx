@@ -139,7 +139,7 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
       {!sidebarOpen && (
         <span className="split-btn">
           <button type="button" className="icon-btn topbar-toggle" onClick={toggleSidebar} aria-label="Seitenleiste einblenden" title="Seitenleiste einblenden">
-            <Icon name="sidebar" />
+            <Icon name="menu" />
           </button>
           <SidebarMenu />
         </span>
