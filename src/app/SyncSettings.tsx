@@ -1,6 +1,6 @@
 import { openLogin, openKeyDialog, useKeyState, useSession } from '@/account';
 import { useVaultState, setVaultManagerOpen } from '@/storage/vault';
-import { currentLinkTarget, currentVaultName, dismissGoneNotice, useGoneNotices, useMyRole, useSyncConfig, useSyncGate, useSyncStatus } from '@/sync';
+import { currentLinkTarget, currentVaultName, dismissGoneNotice, useGoneNotices, useMyRole, useLinkError, useSyncConfig, useSyncGate, useSyncStatus } from '@/sync';
 import { CloudBadge } from './CloudBadge';
 import { useVaultSyncActions } from './vaultSyncActions';
 
@@ -14,6 +14,7 @@ export function SyncSettings() {
   const gate = useSyncGate();
   const role = useMyRole();
   const link = useSyncConfig();
+  const linkError = useLinkError();
   const keyState = useKeyState();
   const { user } = useSession();
   const gone = useGoneNotices();
@@ -66,9 +67,13 @@ export function SyncSettings() {
       </span>
       {!link ? (
         <>
-          <span role="status">Sync für diesen Vault ist aus.</span>
+          {linkError ? (
+            <span role="alert">Der Sync-Status dieses Vaults ließ sich nicht lesen. {linkError.message} Bis das geklärt ist, lässt sich der Sync hier nicht einschalten.</span>
+          ) : (
+            <span role="status">Sync für diesen Vault ist aus.</span>
+          )}
           <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
-            <button type="button" className="b-btn b-btn-primary" disabled={sync.busy || !target} onClick={() => target && void sync.turnOn(target, name)}>
+            <button type="button" className="b-btn b-btn-primary" disabled={sync.busy || !target || !!linkError} onClick={() => target && void sync.turnOn(target, name)}>
               {user ? 'Sync einschalten' : 'Anmelden und Sync einschalten'}
             </button>
             <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
