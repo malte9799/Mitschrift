@@ -423,9 +423,10 @@ button.tag-main{cursor:pointer}
 .lib-new:hover{background:var(--hover)}
 .lib-new:active{transform:scale(.94)}
 .lib-new svg{width:16px;height:16px}
-.lib-title{display:flex;align-items:baseline;gap:8px;margin:0;min-width:0;font-size:17px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
+.lib-bar2 .lib-title{display:flex;align-items:baseline;gap:8px;margin:0;min-width:0;overflow:visible;font-size:17px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
 .lib-title-count{font-size:13px;font-weight:500;color:var(--ink-faint);font-variant-numeric:tabular-nums}
 .lib-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
+.lib-menu{display:none}
 .lib-tool{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--paper-2);color:var(--ink-soft);cursor:pointer;transition:background .15s,color .15s}
 .lib-tool:hover,.lib-tool.is-open{background:var(--hover);color:var(--ink)}
 .lib-tool svg{width:16px;height:16px}
@@ -604,8 +605,14 @@ button.tag-main{cursor:pointer}
 
 @media (max-width:860px){
   .lib{padding:4px 16px 80px}
-  .lib-bar2{flex-wrap:wrap}
-  .lib-tools{flex-basis:100%;justify-content:flex-end}
+  .lib-bar2{flex-wrap:wrap;gap:8px 10px;margin-bottom:12px;padding:10px 8px}
+  .lib-menu{display:flex;margin-left:-8px}
+  .lib-bar2 .lib-title{flex:1;font-size:20px}
+  /* Neu-Knopf rechts oben, wie in Notizen-Apps auf dem Handy. */
+  .lib-new{order:3;width:40px;height:40px}
+  /* Werkzeuge in eigener Zeile über die volle Breite, Suche rechts außen. */
+  .lib-tools{order:5;flex-basis:100%;gap:6px;margin-left:0}
+  .lib-tools > :last-child{margin-left:auto}
   .lib-row-dates{display:none}
   .lib-row-link{grid-template-columns:84px minmax(0,1fr);gap:12px;padding-right:44px}
   .lib-size-s{--tile:130px}

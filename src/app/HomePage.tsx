@@ -441,6 +441,8 @@ export function HomePage() {
     <div className="lib-screen">
       <main className="lib">
         <div className="lib-bar2">
+          {/* Breit sitzt der Umschalter in der Tab-Leiste; schmal fehlt die, dann hier. */}
+          {menuButton && <span className="lib-menu">{menuButton}</span>}
           <button type="button" className="lib-new" onClick={onCreate} aria-label="Neue Notiz" title={`Neue Notiz (${formatShortcut('⌥⌘N')})`}>
             <Icon name="plus" />
           </button>
