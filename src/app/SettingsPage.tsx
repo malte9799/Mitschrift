@@ -19,7 +19,7 @@ import { LegalLinks } from '@/legal/LegalLinks';
 import { betaEnabled } from '@/sync/beta';
 import { SyncSettings } from './SyncSettings';
 import { SyncSwitch } from './SyncSwitch';
-import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
+import { folderSupported, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
@@ -28,6 +28,9 @@ import { useIsMobile } from '@/hooks/useMedia';
 import { NAV, SIDE_OVERLAY_QUERY, getSettingsActions, lastSection, sectionFromSlug, setLastSection, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery, type SectionId, type SettingsActions } from './settingsNav';
 import { useMedia } from '@/hooks/useMedia';
 import { VaultImageSetting, VaultNameSetting } from './VaultSettings';
+import { FilesView } from './FilesView';
+import { TrashView } from './TrashView';
+import { VaultManager } from './VaultManager';
 import type { LayoutContext } from './AppLayout';
 import type { ConnectorEntry } from '@/connectors/settings';
 
@@ -44,7 +47,10 @@ const SECTION_INTRO: Record<SectionId, string> = {
   learning: 'Wie oft und wie viel du wiederholst.',
   appearance: 'Design, Farben und der Cursor.',
   connectors: 'KI-Agenten und andere Programme an deine Notizen anschließen.',
-  storage: 'Den Vault sichern und Platz freigeben.',
+  storage: 'Den Vault in eine Datei sichern und wieder einspielen.',
+  files: 'Alle Bilder, PDFs und Anhänge: ansehen, herunterladen, aufräumen.',
+  trash: `Gelöschte Notizen bleiben ${TRASH_DAYS} Tage hier und lassen sich wiederherstellen.`,
+  vaults: 'Weitere Vaults anlegen, öffnen, umbenennen oder entfernen.',
   account: 'Profil, Abo, Sicherheit und Geräte.',
   shortcuts: 'Alle Tastenkürzel auf einen Blick.',
   about: 'Version, Handbuch und Rechtliches.',
@@ -60,6 +66,8 @@ interface Entry {
   control?: ReactNode;
   /** Bedienelement unter dem Text statt daneben (z. B. Kacheln). */
   wide?: boolean;
+  /** Nur das Bedienelement, ohne Titel und Hinweis (eingebettete Ansichten wie Dateien oder Papierkorb). */
+  bare?: boolean;
 }
 
 const SHORTCUTS: { group: string; items: [string, string][] }[] = [
@@ -643,8 +651,8 @@ function useEntries(actions: Actions): Entry[] {
       hint: 'Weitere Vaults anlegen, öffnen, umbenennen oder entfernen.',
       keywords: 'vaults wechseln anlegen neu öffnen entfernen verwalten',
       control: (
-        <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
-          Verwalten …
+        <button type="button" className="b-btn" onClick={() => actions.openRoute(settingsPath('vaults'))}>
+          Alle Vaults
         </button>
       ),
     },
@@ -686,30 +694,9 @@ function useEntries(actions: Actions): Entry[] {
             control: <SyncSettings />,
           },
         ]),
-    {
-      section: 'storage',
-      group: 'Aufräumen',
-      title: 'Dateien',
-      hint: 'Alle hochgeladenen Bilder, PDFs und Anhänge ansehen, herunterladen oder löschen.',
-      keywords: 'anhänge pdf bilder belegt speicherplatz dateien',
-      control: (
-        <button type="button" className="b-btn" onClick={() => actions.openRoute('/dateien')}>
-          Öffnen
-        </button>
-      ),
-    },
-    {
-      section: 'storage',
-      group: 'Aufräumen',
-      title: 'Papierkorb',
-      hint: `Gelöschte Notizen bleiben ${TRASH_DAYS} Tage dort und lassen sich wiederherstellen.`,
-      keywords: 'gelöscht wiederherstellen papierkorb',
-      control: (
-        <button type="button" className="b-btn" onClick={() => actions.openRoute('/papierkorb')}>
-          Öffnen
-        </button>
-      ),
-    },
+    { section: 'files', group: 'Dateien', title: 'Dateien', keywords: 'anhänge pdf bilder belegt speicherplatz dateien aufräumen', bare: true, control: <FilesView /> },
+    { section: 'trash', group: 'Papierkorb', title: 'Papierkorb', keywords: 'gelöscht wiederherstellen papierkorb leeren', bare: true, control: <TrashView /> },
+    { section: 'vaults', group: 'Alle Vaults', title: 'Alle Vaults', keywords: 'vaults wechseln anlegen neu öffnen entfernen verwalten cloud', bare: true, control: <VaultManager mode="settings" /> },
     // ---- Konto (nur mit eingeschaltetem Sync) ----
     ...(!betaEnabled()
       ? []
@@ -1006,13 +993,27 @@ export function SettingsPage() {
                     ))}
                   <div className="st-rows">
                     {g.items.map((e) => (
+                      e.bare && !q ? (
+                        <div key={`${e.section}-${e.title}`} className="st-embed">
+                          {e.control}
+                        </div>
+                      ) : (
                       <div key={`${e.section}-${e.title}`} className={`mb-settings-row${e.wide ? ' is-wide' : ''}`}>
                         <div className="mb-settings-text">
                           <span className="mb-settings-title">{e.title}</span>
                           {e.hint && <span className="mb-settings-hint">{e.hint}</span>}
                         </div>
-                        {e.control && <div className="mb-settings-control">{e.control}</div>}
+                        {e.bare ? (
+                          <div className="mb-settings-control">
+                            <button type="button" className="b-btn" onClick={() => pick(e.section)}>
+                              Öffnen
+                            </button>
+                          </div>
+                        ) : (
+                          e.control && <div className="mb-settings-control">{e.control}</div>
+                        )}
                       </div>
+                      )
                     ))}
                   </div>
                 </section>

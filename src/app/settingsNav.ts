@@ -5,12 +5,15 @@ import { isTauri } from '@/platform';
 
 export const SETTINGS_PATH = '/einstellungen';
 
-export type SectionId = 'vault' | 'vaultSync' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
+export type SectionId = 'vault' | 'vaultSync' | 'files' | 'trash' | 'vaults' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
 
 /** Bereich ↔ Adresse, z. B. `/einstellungen/darstellung`. */
 export const SECTION_SLUG: Record<SectionId, string> = {
   vault: 'vault',
   vaultSync: 'sync',
+  files: 'dateien',
+  trash: 'papierkorb',
+  vaults: 'vaults',
   general: 'allgemein',
   writing: 'schreiben',
   learning: 'lernen',
@@ -54,7 +57,10 @@ export const NAV: { label: string; items: { id: SectionId; label: string }[] }[]
     items: [
       { id: 'vault', label: 'Allgemein' },
       { id: 'vaultSync', label: 'Sync' },
-      { id: 'storage', label: 'Backup & Aufräumen' },
+      { id: 'storage', label: 'Backup' },
+      { id: 'files', label: 'Dateien' },
+      { id: 'trash', label: 'Papierkorb' },
+      { id: 'vaults', label: 'Alle Vaults' },
     ],
   },
   {

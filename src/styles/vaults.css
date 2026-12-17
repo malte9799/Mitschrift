@@ -103,3 +103,9 @@
 .vm-modal .vm-card{width:min(460px,100%);padding:18px 22px;background:var(--card)}
 .vm-modal h2{margin:0 0 10px;font-size:15px}
 .vm-modal .vm-actions{padding-bottom:0}
+
+/* Eingebettet in Einstellungen → Vault → Alle Vaults */
+.vm-settings{height:auto;grid-template-columns:1fr;gap:16px;background:none;font-size:14px}
+.vm-settings .vm-list{padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--paper-2);max-height:none}
+.vm-settings .vm-main{padding:0;align-items:stretch;justify-content:flex-start;gap:14px;overflow:visible}
+.vm-settings .vm-card,.vm-settings .vm-note-row{width:auto}

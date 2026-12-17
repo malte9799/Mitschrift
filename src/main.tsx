@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
-import { RouterProvider, createBrowserRouter } from 'react-router-dom';
+import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './app/AppLayout';
 import { HomePage } from './app/HomePage';
 import { NotePage } from './app/NotePage';
@@ -24,12 +24,10 @@ import { startSync, getSyncConfig, loadVaultLink, parseLink, setPendingJoin } fr
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
-import { TrashPage } from './app/TrashPage';
 import { betaEnabled, initBeta } from './sync/beta';
 import { PairPage } from './app/PairPage';
 import { ImpressumPage } from './legal/ImpressumPage';
 import { DatenschutzPage } from './legal/DatenschutzPage';
-import { FilesPage } from './app/FilesPage';
 import { SharePage } from './app/SharePage';
 import { SharedListPage, SharedViewPage } from './app/SharedPages';
 import { parseSharePath } from './sync/share';
@@ -99,8 +97,9 @@ const router = createBrowserRouter(
             { path: '/glossar', element: <GlossaryPage /> },
             { path: '/kalender', element: <CalendarPage /> },
             { path: '/lernen', element: <LearnPage /> },
-            { path: '/dateien', element: <FilesPage /> },
-            { path: '/papierkorb', element: <TrashPage /> },
+            // Dateien und Papierkorb liegen in den Einstellungen (Vault); alte Adressen führen dorthin.
+            { path: '/dateien', element: <Navigate to="/einstellungen/dateien" replace /> },
+            { path: '/papierkorb', element: <Navigate to="/einstellungen/papierkorb" replace /> },
             // Mit meinem Konto geteilt (eingeladen): Liste und Ansicht in der App.
             { path: '/geteilt', element: <SharedListPage /> },
             { path: '/geteilt/:id', element: <SharedViewPage /> },

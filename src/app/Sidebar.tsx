@@ -165,8 +165,8 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const shared = useSharedWithMe(sharedOn);
 
   const links = [
-    { path: '/dateien', label: 'Dateien', icon: 'folder' },
-    { path: '/papierkorb', label: 'Papierkorb', icon: 'trash' },
+    { path: settingsPath('files'), label: 'Dateien', icon: 'folder' },
+    { path: settingsPath('trash'), label: 'Papierkorb', icon: 'trash' },
   ] as const;
 
   const saved = useSavedSearches();
