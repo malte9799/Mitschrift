@@ -164,11 +164,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const sharedOn = betaEnabled() && !!me && keyState === 'ready';
   const shared = useSharedWithMe(sharedOn);
 
-  const links = [
-    { path: settingsPath('files'), label: 'Dateien', icon: 'folder' },
-    { path: settingsPath('trash'), label: 'Papierkorb', icon: 'trash' },
-  ] as const;
-
   const saved = useSavedSearches();
   const savedActive = location.pathname === '/' ? new URLSearchParams(location.search).get('q') : null;
   const filtered = useMemo(() => {
@@ -578,13 +573,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         )}
 
         <div className="side-foot">
-          <div className="side-links">
-            {links.map((l) => (
-              <button key={l.path} type="button" className={location.pathname.startsWith(l.path) ? 'active' : ''} aria-label={l.label} title={l.label} onClick={() => go(l.path)}>
-                <Icon name={l.icon} />
-              </button>
-            ))}
-          </div>
           <InstallButton />
           <VaultSwitcher />
           <ReportButton />

@@ -70,7 +70,7 @@ const page: HandbuchPage = {
       ),
 
       h2('Papierkorb'),
-      p('Gelöschte Notizen verschwinden nicht sofort, sondern wandern in den Papierkorb (Seitenleiste → ', b('Papierkorb-Symbol unten'), '). Dort bleiben sie 30 Tage. Innerhalb dieser Zeit kannst du sie mit einem Klick wiederherstellen; danach löscht Mitschrift sie endgültig.'),
+      p('Gelöschte Notizen verschwinden nicht sofort, sondern wandern in den Papierkorb (', b('Einstellungen → Papierkorb'), '). Dort bleiben sie 30 Tage. Innerhalb dieser Zeit kannst du sie mit einem Klick wiederherstellen; danach löscht Mitschrift sie endgültig.'),
       ul(
         ['Löschen kannst du eine Notiz über das Papierkorb-Symbol in der Seitenleiste, über ', b('Ablage → Notiz löschen …'), ' oder im Reiter ', b('Info'), ' der Block-Leiste.'],
         'Hat die Notiz Unterseiten, bleiben diese erhalten und rücken eine Ebene nach oben.',

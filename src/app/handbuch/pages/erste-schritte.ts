@@ -32,7 +32,7 @@ const page: HandbuchPage = {
         [b('Aufgaben'), ' – alle Aufgabenlisten aus deinen Notizen an einem Ort, direkt zum Abhaken.'],
         [b('Kalender'), ' – mehr dazu in ', noteLink('kalender', 'Kalender & Aufgaben'), '. Beim Überfahren erscheint der Knopf für die heutige Notiz.'],
         [b('Lernen'), ', ', b('Glossar'), ' und ', b('Handbuch'), ' – deine fälligen Karteikarten, deine Begriffe und diese Anleitung.'],
-        [b('Symbole unten'), ' – Dateien und Papierkorb.'],
+        [b('Vault-Name oben'), ' – öffnet die Einstellungen, dort findest du auch Dateien und Papierkorb.'],
         [b('Favoriten'), ' – Notizen, die du mit einem Stern markiert hast, stehen ganz oben.'],
         [b('Dokumente'), ' – deine Notizen als Baum. Unterseiten klappst du mit dem kleinen Pfeil auf und zu. Rechts neben der Überschrift filterst du nach einem Tag.'],
       ),
