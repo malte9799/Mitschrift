@@ -61,7 +61,7 @@ async function main() {
   console.log(`Mitschrift ${version} → Release ${tag} (${repo})`);
 
   // Release finden – Entwürfe gibt es nur in der Liste, nicht unter releases/tags/….
-  const release = ghJson(`repos/${repo}/releases?per_page=30`).find((r) => r.tag_name === tag);
+  const release = ghJson(`repos/${repo}/releases?per_page=30`).find((r) => r.tag_name === tag || (r.draft && r.name === `Mitschrift ${tag}`));
   if (!release) die(`Kein Release ${tag}. Erst die Version auf main mergen – der Workflow „Release“ legt es an.`);
 
   // Gebaut wird der Stand dieses Checkouts: muss der Commit des Releases sein und darf keine Änderungen haben.
