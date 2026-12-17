@@ -12,6 +12,13 @@ const PATHS = {
   ),
   chevron: <path d="M6 9l6 6 6-6" />,
   cloud: <path d="M7 19a4.5 4.5 0 0 1-.9-8.9A6 6 0 0 1 17.6 9 4.5 4.5 0 0 1 17.5 19z" />,
+  // Gleiche Wolke, durchgestrichen: Sync ist für diesen Vault an, läuft aber gerade nicht (z. B. abgemeldet).
+  'cloud-off': (
+    <>
+      <path d="M7 19a4.5 4.5 0 0 1-.9-8.9A6 6 0 0 1 17.6 9 4.5 4.5 0 0 1 17.5 19z" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
   folder: <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" />,
   noteRow: (
     <>

@@ -6,6 +6,7 @@ import { isTauri } from '@/platform';
 import { toAccelerator } from '@/platform/nativeMenu';
 import { formatShortcut } from './shortcut';
 import { pasteInto } from './clipboard';
+import { Icon, type IconName } from './Icon';
 
 /**
  * Kontextmenüs (Rechtsklick) für die ganze App.
@@ -30,6 +31,8 @@ export type CtxItem = {
   danger?: boolean;
   action?: () => void;
   submenu?: CtxEntry[];
+  /** Kleines Symbol hinter dem Text (z. B. Cloud bei synchronisierten Vaults). Im nativen Menü der App wird `label` angehängt. */
+  badge?: { icon: IconName; label: string };
   /** Systemeintrag: in der App vom Betriebssystem ausgeführt (wirkt auf das fokussierte Feld). Im Web gilt `action`, falls gesetzt. */
   system?: 'Cut' | 'Copy' | 'Paste' | 'SelectAll';
 };
@@ -85,7 +88,7 @@ async function showNative(x: number, y: number, entries: CtxEntry[]) {
       if (!isItem(e)) return { item: 'Separator' } as Opt;
       if (e.system) return { item: e.system, text: e.label } as Opt;
       if (e.submenu) return { text: e.label, enabled: !e.disabled, items: build(e.submenu) } as Opt;
-      const base = { text: e.label, enabled: !e.disabled, accelerator: toAccelerator(e.shortcut), action: () => e.action?.() };
+      const base = { text: e.badge ? `${e.label} (${e.badge.label})` : e.label, enabled: !e.disabled, accelerator: toAccelerator(e.shortcut), action: () => e.action?.() };
       return (e.checked !== undefined ? { ...base, checked: e.checked } : base) as Opt;
     });
   try {
@@ -307,7 +310,14 @@ function CtxList({ entries, depth, path, setPath }: { entries: CtxEntry[]; depth
         <span className="mb-check" aria-hidden="true">
           {item.checked ? '✓' : ''}
         </span>
-        <span className="mb-label">{item.label}</span>
+        <span className="mb-label">
+          {item.label}
+          {item.badge && (
+            <span className="mb-badge" role="img" aria-label={item.badge.label} title={item.badge.label}>
+              <Icon name={item.badge.icon} />
+            </span>
+          )}
+        </span>
         {item.shortcut && <span className="mb-shortcut">{formatShortcut(item.shortcut)}</span>}
         {item.submenu && <span className="mb-arrow" aria-hidden="true" />}
         {item.submenu && isOn && (

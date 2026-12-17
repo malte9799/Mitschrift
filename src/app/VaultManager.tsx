@@ -39,7 +39,7 @@ import {
 import { appVaultSpace } from '@/sync/vaultLink';
 import type { CloudVault } from '@/sync/cloudVaults';
 import type { LinkTarget } from '@/sync/vaultLink';
-import { CloudBadge, CloudStatusText } from './CloudBadge';
+import { CloudBadge, CloudStatusText, useCloudBadge } from './CloudBadge';
 import { useVaultSyncActions } from './vaultSyncActions';
 import { askMigration } from './vaultPrompts';
 import '@/styles/vaults.css';
@@ -92,6 +92,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
   useLinkVersion(); // Cloud-Symbole der nicht offenen Vaults nachziehen, wenn sich eine Verknüpfung ändert
   const gone = useGoneNotices();
   const linkError = useLinkError();
+  const badge = useCloudBadge();
   const pretty = useHome();
   const sync = useVaultSyncActions();
   const [view, setView] = useState<'home' | 'create'>('home');
@@ -170,7 +171,18 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
   }
 
   function rowMenu(r: VaultRow, e: React.MouseEvent) {
+    // Sync ist an, läuft aber nicht (abgemeldet/gesperrt): das Naheliegende zuerst anbieten.
+    const fix: CtxEntry[] =
+      syncOn && r.current && r.spaceId && badge.fix
+        ? [
+            badge.fix === 'login'
+              ? { label: 'Anmelden, um zu synchronisieren …', action: () => openLogin('Melde dich an, damit dieser Vault wieder synchronisiert wird.') }
+              : { label: 'Konto entsperren, um zu synchronisieren …', action: () => openKeyDialog('unlock') },
+            { type: 'separator' },
+          ]
+        : [];
     const entries: CtxEntry[] = [
+      ...fix,
       { label: 'Öffnen', disabled: r.current, action: () => openRow(r) },
       ...(r.kind === 'app' ? [{ label: 'Umbenennen …', action: () => setRenaming({ id: r.appId!, name: r.name }) } as CtxEntry] : []),
       ...(syncOn && mode === 'overlay'

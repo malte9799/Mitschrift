@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Icon } from '@/ui/Icon';
-import { showContextMenu, type CtxEntry } from '@/ui/contextMenu';
+import { showContextMenu, type CtxEntry, type CtxItem } from '@/ui/contextMenu';
 import { isTauri } from '@/platform';
 import { openAppVault, openVault, setVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
 import { activeAppVaultId, useAppVaults } from '@/storage/appVaults';
@@ -8,7 +8,8 @@ import { useVaultList } from '@/storage/vault/vaultList';
 import { betaEnabled } from '@/sync/beta';
 import { useLinkVersion, useSyncConfig } from '@/sync';
 import { appVaultSpace } from '@/sync/vaultLink';
-import { CloudBadge } from './CloudBadge';
+import { openKeyDialog, openLogin } from '@/account';
+import { CloudBadge, useCloudBadge } from './CloudBadge';
 import { askMigration } from './vaultPrompts';
 
 /**
@@ -23,6 +24,7 @@ export function VaultSwitcher() {
   const link = useSyncConfig();
   useLinkVersion();
   const ref = useRef<HTMLButtonElement>(null);
+  const badge = useCloudBadge();
   const syncOn = betaEnabled();
   if (!isTauri && !syncOn && appVaults.length < 2 && state.kind !== 'folder') return null;
 
@@ -32,11 +34,22 @@ export function VaultSwitcher() {
   const synced = syncOn && !!link;
 
   function openMenu(e: React.MouseEvent) {
-    const cloud = (spaceId: string | null | undefined) => (syncOn && spaceId ? '  ☁' : '');
+    const cloud = (spaceId: string | null | undefined): CtxItem['badge'] =>
+      syncOn && spaceId ? { icon: 'cloud', label: 'Sync an' } : undefined;
+    // Sync ist an, läuft aber nicht: den Weg dorthin gleich oben anbieten.
+    const fix: CtxEntry[] = !synced
+      ? []
+      : badge.fix === 'login'
+        ? [{ label: 'Anmelden, um zu synchronisieren …', action: () => openLogin('Melde dich an, damit dieser Vault wieder synchronisiert wird.') }, { type: 'separator' }]
+        : badge.fix === 'unlock'
+          ? [{ label: 'Konto entsperren, um zu synchronisieren …', action: () => openKeyDialog('unlock') }, { type: 'separator' }]
+          : [];
     const entries: CtxEntry[] = [
+      ...fix,
       ...appVaults.map(
         (v): CtxEntry => ({
-          label: `${v.name}${cloud(v.id === currentApp && state.kind === 'browser' ? link?.spaceId : appVaultSpace(v.id))}`,
+          label: v.name,
+          badge: cloud(v.id === currentApp && state.kind === 'browser' ? link?.spaceId : appVaultSpace(v.id)),
           checked: state.kind === 'browser' && v.id === currentApp,
           action: () => void (!(state.kind === 'browser' && v.id === currentApp) && openAppVault(v.id)),
         }),
@@ -44,7 +57,8 @@ export function VaultSwitcher() {
       ...(isTauri
         ? vaults.map(
             (v): CtxEntry => ({
-              label: `${vaultName(v.path)}${cloud(v.path === current ? link?.spaceId : v.spaceId)}`,
+              label: vaultName(v.path),
+              badge: cloud(v.path === current ? link?.spaceId : v.spaceId),
               checked: v.path === current,
               action: () => void (v.path !== current && openVault(v.path, askMigration)),
             }),

@@ -13,9 +13,14 @@ function LiveBadge({ className }: { className: string }) {
   const b = syncBadge(status, gate);
   return (
     <span className={`cloud-badge ${className}`} data-state={b.kind} title={b.label} role="img" aria-label={`Cloud: ${b.label}`}>
-      <Icon name="cloud" />
+      <Icon name={b.kind === 'locked' || b.kind === 'paused' ? 'cloud-off' : 'cloud'} />
     </span>
   );
+}
+
+/** Zustand des offenen Vaults (für Menüs: z. B. „Anmelden …“ anbieten). */
+export function useCloudBadge() {
+  return syncBadge(useSyncStatus(), useSyncGate());
 }
 
 /** Zustand als Text (neben dem Symbol, z. B. in der Vault-Verwaltung). */
