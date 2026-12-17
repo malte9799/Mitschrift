@@ -53,7 +53,7 @@ export function SyncSettings() {
                         : `Offline${pending}`;
 
   return (
-    <div style={{ display: 'grid', gap: 8, maxWidth: 460 }}>
+    <div className="st-block">
       {gone.map((n) => (
         <span key={n.at} className="mb-settings-btns" style={{ flexWrap: 'wrap', alignItems: 'center' }} role="note">
           <span>Die Cloud-Kopie von „{n.name}“ wurde gelöscht – der Vault ist nicht mehr synchronisiert. Deine Notizen sind unverändert.</span>

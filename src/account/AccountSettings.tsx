@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '@/ui/Dialog';
-import { BillingSettings } from './BillingViews';
-import { LegalLinks } from '@/legal/LegalLinks';
 import { authClient, clearToken } from './client';
 import { openKeyDialog } from './keyDialogStore';
 import { forgetKeys, useKeyState } from './keyState';
@@ -32,12 +30,67 @@ function ago(d: string | Date): string {
   return `vor ${Math.round(s / 86400)} Tagen`;
 }
 
-/** Einstellungen → „Konto“: Anmeldung, Verschlüsselung, Abo, Geräte (Sitzungen), Abmelden. Profil, Entsperr-Wege, Bereiche und Löschen sind eigene Einträge (siehe SettingsDialog). */
-export function AccountSettings() {
-  const { user, sessionId, pending, refetch } = useSession();
+/** Abmelden auf diesem Gerät: Sitzung beenden, Token und Schlüssel dieses Kontos vergessen. */
+async function signOutHere(refetch: () => Promise<unknown>) {
+  await authClient.signOut().catch(() => undefined);
+  await clearToken();
+  // Die Schlüssel dieses Kontos bleiben nicht auf einem abgemeldeten Gerät.
+  await forgetKeys().catch(() => undefined);
+  await refetch();
+}
+
+/** Einstellungen → Konto: „Anmelden“ bzw. „Abmelden“ neben dem Namen. */
+export function SignInOutButton() {
+  const { user, refetch } = useSession();
+  if (!user)
+    return (
+      <button type="button" className="b-btn b-btn-primary" onClick={() => openLogin()}>
+        Anmelden
+      </button>
+    );
+  return (
+    <button type="button" className="b-btn" onClick={() => void signOutHere(refetch)}>
+      Abmelden
+    </button>
+  );
+}
+
+/** Einstellungen → Konto → Sicherheit: Stand der Verschlüsselung in einem Satz. */
+export function encryptionText(state: ReturnType<typeof useKeyState>): string {
+  if (state === 'ready') return 'Eingerichtet und auf diesem Gerät entsperrt. Inhalte verlassen das Gerät nur verschlüsselt.';
+  if (state === 'locked') return 'Gesperrt: Dieses Gerät kennt den Schlüssel deines Kontos noch nicht.';
+  if (state === 'setup') return 'Noch nicht eingerichtet. Nötig für Sync und Teilen.';
+  return 'Wird geprüft …';
+}
+
+/** Die passende Aktion zur Verschlüsselung (einrichten oder entsperren); eingerichtet: nichts. */
+export function EncryptionAction() {
+  const state = useKeyState();
+  if (state === 'setup')
+    return (
+      <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('setup')}>
+        Einrichten
+      </button>
+    );
+  if (state === 'locked')
+    return (
+      <span className="mb-settings-btns">
+        <button type="button" className="b-btn" onClick={() => openKeyDialog('recovery')}>
+          Mit Schlüssel …
+        </button>
+        <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('unlock')}>
+          Entsperren
+        </button>
+      </span>
+    );
+  return state === 'ready' ? <span className="st-ok">Aktiv</span> : null;
+}
+
+/** Einstellungen → Konto → Geräte: angemeldete Geräte (Sitzungen), einzeln oder überall abmelden. */
+export function DevicesSettings() {
+  const { user, sessionId, refetch } = useSession();
   const [devices, setDevices] = useState<DeviceSession[] | null>(null);
   const [error, setError] = useState('');
-  const keyState = useKeyState();
 
   const load = useCallback(async () => {
     const { data, error: err } = await authClient.listSessions();
@@ -51,34 +104,8 @@ export function AccountSettings() {
     else setDevices(null);
   }, [userId, load]);
 
-  if (pending) return <span className="mb-settings-value">Lädt …</span>;
-  if (!user) {
-    return (
-      <div style={{ display: 'grid', gap: 8, maxWidth: 420 }}>
-        <span className="mb-settings-value">Nicht angemeldet. Ohne Konto bleibt alles lokal auf diesem Gerät.</span>
-        <span className="mb-settings-btns">
-          <button type="button" className="b-btn b-btn-primary" onClick={() => openLogin()}>
-            Anmelden
-          </button>
-        </span>
-      </div>
-    );
-  }
-
-  async function localSignOut() {
-    await clearToken();
-    // Die Schlüssel dieses Kontos bleiben nicht auf einem abgemeldeten Gerät.
-    await forgetKeys().catch(() => undefined);
-    await refetch();
-  }
-
-  async function signOut() {
-    await authClient.signOut();
-    await localSignOut();
-  }
-
   async function revoke(d: DeviceSession) {
-    if (d.id === sessionId) return signOut();
+    if (d.id === sessionId) return signOutHere(refetch);
     await authClient.revokeSession({ token: d.token });
     await load();
   }
@@ -86,49 +113,19 @@ export function AccountSettings() {
   async function signOutEverywhere() {
     if (!(await confirmDialog('Auf allen Geräten abmelden, auch auf diesem?', { confirmLabel: 'Überall abmelden' }))) return;
     await authClient.revokeSessions();
-    await localSignOut();
+    await signOutHere(refetch);
   }
 
   return (
-    <div style={{ display: 'grid', gap: 12, maxWidth: 460 }}>
-      <div>
-        <div>{user.name || user.email}</div>
-        {user.name && <span className="mb-settings-value">{user.email}</span>}
-        <div className="mb-settings-value">
-          <LegalLinks newTab />
-        </div>
-      </div>
-      <div style={{ display: 'grid', gap: 6 }} aria-label="Verschlüsselung">
-        <span>
-          Verschlüsselung:{' '}
-          {keyState === 'ready' ? 'eingerichtet' : keyState === 'locked' ? 'gesperrt (dieses Gerät kennt den Schlüssel noch nicht)' : keyState === 'setup' ? 'noch nicht eingerichtet' : '…'}
-        </span>
-        <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
-          {keyState === 'setup' && (
-            <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('setup')}>
-              Verschlüsselung einrichten
-            </button>
-          )}
-          {keyState === 'locked' && (
-            <>
-              <button type="button" className="b-btn b-btn-primary" onClick={() => openKeyDialog('unlock')}>
-                Entsperren
-              </button>
-              <button type="button" className="b-btn" onClick={() => openKeyDialog('recovery')}>
-                Mit Wiederherstellungsschlüssel entsperren
-              </button>
-            </>
-          )}
-        </span>
-      </div>
-      <BillingSettings userId={user.id} />
-      <div style={{ display: 'grid', gap: 6 }} role="list" aria-label="Geräte">
+    <div className="st-block">
+      <div className="st-list" role="list" aria-label="Geräte">
+        {devices === null && !error && <span className="mb-settings-value">Lädt …</span>}
         {devices?.map((d) => (
-          <div key={d.id} role="listitem" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-            <span>
+          <div key={d.id} className="st-item" role="listitem">
+            <span className="st-item-text">
               {describeAgent(d.userAgent)}
-              {d.id === sessionId ? ' (dieses Gerät)' : ''}
-              <span className="mb-settings-value"> · {ago(d.updatedAt)}</span>
+              {d.id === sessionId && <span className="st-tag">Dieses Gerät</span>}
+              <span className="mb-settings-value">Zuletzt aktiv {ago(d.updatedAt)}</span>
             </span>
             <button type="button" className="b-btn" onClick={() => void revoke(d)}>
               Abmelden
@@ -136,11 +133,13 @@ export function AccountSettings() {
           </div>
         ))}
       </div>
-      <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
-        <button type="button" className="b-btn" onClick={() => void signOutEverywhere()}>
-          Überall abmelden
-        </button>
-      </span>
+      {devices && devices.length > 1 && (
+        <span className="mb-settings-btns">
+          <button type="button" className="b-btn" onClick={() => void signOutEverywhere()}>
+            Überall abmelden …
+          </button>
+        </span>
+      )}
       {error && <span role="alert">{error}</span>}
     </div>
   );

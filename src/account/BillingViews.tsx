@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ApiError } from './client';
-import { PRICES, describeBilling, openBillingPage, useBilling, useCheckoutReturn, type Plan } from './billing';
+import { PRICES, openBillingPage, useBilling, useCheckoutReturn, type Plan } from './billing';
 
 /** Konto → „Abo“: Plan und Stand, Abschließen und Verwalten (solange es nur den Beta-Zugang gibt, ist Abschließen gesperrt). */
 export function BillingSettings({ userId }: { userId: string }) {
@@ -12,15 +12,14 @@ export function BillingSettings({ userId }: { userId: string }) {
     void openBillingPage(kind, plan).catch((e) => setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.'));
 
   return (
-    <div style={{ display: 'grid', gap: 6 }} aria-label="Abo">
-      <span>Abo: {info ? describeBilling(info) : '…'}</span>
+    <div className="st-block" aria-label="Abo">
       {back === 'done' && <span role="status">Danke – dein Abo ist aktiv.</span>}
       {back === 'waiting' && <span role="status">Danke! Wir warten auf die Bestätigung der Zahlung …</span>}
       {back === 'late' && <span role="status">Zahlung eingegangen, Freischaltung dauert noch einen Moment. Die Seite aktualisiert sich nicht von selbst: Lade sie in einer Minute neu.</span>}
       {info && !info.active && info.status !== 'none' && (
         <span className="mb-settings-value">Deine Vaults in der Cloud sind pausiert: Alle können weiter lesen, aber niemand kann Änderungen speichern. Mit einem Abo geht es sofort weiter. Ohne Abo werden sie nach 90 Tagen endgültig gelöscht.</span>
       )}
-      <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
+      <span className="mb-settings-btns">
         {info && !info.active && (
           <>
             <button type="button" className="b-btn b-btn-primary" disabled={!info.checkoutAvailable} onClick={() => go('checkout', 'yearly')}>
@@ -39,7 +38,7 @@ export function BillingSettings({ userId }: { userId: string }) {
       </span>
       {info && !info.active && (
         <span className="mb-settings-value">
-          {PRICES.monthly} € im Monat oder {PRICES.yearly} € im Jahr (zwei Monate geschenkt). Damit syncst du deine eigenen Vaults und teilst Notizen und Ordner; mitarbeiten, wenn andere dich einladen, geht auch ohne Abo.
+          {PRICES.monthly} € im Monat oder {PRICES.yearly} € im Jahr (zwei Monate geschenkt). Damit syncst du deine eigenen Vaults und teilst Notizen und Ordner. Mitarbeiten, wenn andere dich einladen, geht auch ohne Abo.
         </span>
       )}
       {info && !info.active && !info.checkoutAvailable && <span className="mb-settings-value">Das Bezahlen ist noch nicht freigeschaltet. Bis dahin gibt es Zugänge auf Einladung (Beta).</span>}

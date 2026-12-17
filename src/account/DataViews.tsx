@@ -19,12 +19,12 @@ export function deletionWarning(p: DeletionPreview): string {
   return lines.join('\n');
 }
 
-/** Einstellungen → Konto → Daten: Export (das vorhandene Backup) und Konto löschen (DSGVO). */
-export function DataSettings({ onBackup }: { onBackup: () => void }) {
+/** Einstellungen → Konto → Konto löschen (DSGVO): nennt vorher alles, was verschwindet. */
+export function DeleteAccountButton() {
   const { user, refetch } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!user) return <span className="mb-settings-value">Bitte anmelden.</span>;
+  if (!user) return null;
 
   async function deleteAccount() {
     setError('');
@@ -52,26 +52,11 @@ export function DataSettings({ onBackup }: { onBackup: () => void }) {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 12, maxWidth: 460 }} aria-label="Daten">
-      <div style={{ display: 'grid', gap: 6 }}>
-        <span>Alles exportieren</span>
-        <span className="mb-settings-value">Deine Notizen liegen auf deinen Geräten. Das Backup enthält alles als eine Datei, ohne Konto und ohne Server.</span>
-        <span className="mb-settings-btns">
-          <button type="button" className="b-btn" onClick={onBackup}>
-            Backup sichern …
-          </button>
-        </span>
-      </div>
-      <div style={{ display: 'grid', gap: 6 }}>
-        <span>Konto löschen</span>
-        <span className="mb-settings-value">Löscht dein Konto und alles, was der Server von dir hat. Die Cloud-Kopien deiner Vaults und deine Freigaben werden gelöscht, das Abo wird gekündigt. Notizen auf deinen Geräten bleiben.</span>
-        <span className="mb-settings-btns">
-          <button type="button" className="b-btn b-btn-danger" disabled={busy} onClick={() => void deleteAccount()}>
-            {busy ? 'Lösche …' : 'Konto löschen …'}
-          </button>
-        </span>
-      </div>
+    <span className="st-inline">
       {error && <span role="alert">{error}</span>}
-    </div>
+      <button type="button" className="b-btn b-btn-danger" disabled={busy} onClick={() => void deleteAccount()}>
+        {busy ? 'Lösche …' : 'Konto löschen …'}
+      </button>
+    </span>
   );
 }

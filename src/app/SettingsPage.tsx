@@ -5,14 +5,15 @@ import { codeThemeMeta, useCodeTheme, type CodeTheme } from './codeTheme';
 import { ZOOM_STEPS, setZoom, useDocZoom } from './docZoom';
 import { setHighlight, useHighlight } from '@/glossary/store';
 import { blinkCaret } from '@/editor/caretBlink';
-import { CARET_STYLES, type CaretStyle, DOC_FONTS, FONT_SIZES, LINE_HEIGHTS, PAGE_WIDTHS, resetPrefs, setPref, usePrefs, type DocFont, type FontSize, type LineHeight, type PageWidth } from './prefs';
+import { ACCENTS, CARET_STYLES, setPrefs, type CaretStyle, DOC_FONTS, FONT_SIZES, LINE_HEIGHTS, PAGE_WIDTHS, resetPrefs, setPref, usePrefs, type DocFont, type FontSize, type LineHeight, type PageWidth } from './prefs';
 import { getFocus, subscribeFocus, toggleFocusDim, toggleFocusTypewriter } from './focusMode';
 import { loadLearnPrefs, saveLearnPrefs, type LearnPrefs } from '@/learn/store';
 import { TRASH_DAYS } from './actions';
 import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
-import { AccountSettings, DataSettings, ProfileSettings, SecuritySettings, useSession } from '@/account';
+import { BillingSettings, DeleteAccountButton, DevicesSettings, EmailSetting, EncryptionAction, NameSetting, PasskeySettings, SignInOutButton, encryptionText, openKeyDialog, useBilling, useKeyState, useSession } from '@/account';
+import { describeBilling } from '@/account/billing';
 import { SpacesSettings } from './SpacesSettings';
 import { LegalLinks } from '@/legal/LegalLinks';
 import { betaEnabled } from '@/sync/beta';
@@ -59,13 +60,13 @@ const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
 const SECTION_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))) as Record<SectionId, string>;
 /** Ein Satz unter der Bereichsüberschrift. */
 const SECTION_INTRO: Record<SectionId, string> = {
-  general: 'Dokument-Zoom, Glossar und der Einstieg.',
+  general: 'Zoom, Seitenleiste und der Einstieg.',
   writing: 'Wie Text in Notizen aussieht und sich schreibt.',
   learning: 'Wie oft und wie viel du wiederholst.',
-  appearance: 'Farben, Bedienung und der Cursor.',
+  appearance: 'Design, Farben und der Cursor.',
   connectors: 'KI-Agenten und andere Programme an deine Notizen anschließen.',
   storage: 'Wo deine Notizen liegen und wie du sie sicherst.',
-  account: 'Anmeldung, Verschlüsselung, Geräte und Abo.',
+  account: 'Profil, Abo, Sicherheit und Geräte.',
   shortcuts: 'Alle Tastenkürzel auf einen Blick.',
   about: 'Version, Handbuch und Rechtliches.',
 };
@@ -194,6 +195,58 @@ function CaretPreview() {
   );
 }
 
+/**
+ * Blinken als ein Regler mit zwei Griffen auf einem Blink-Takt: links endet die sichtbare Phase,
+ * rechts beginnt der nächste Takt. Liegen beide übereinander, blinkt der Cursor nicht.
+ */
+const BLINK_MAX = 3000;
+function BlinkSlider() {
+  const { caretOn, caretOff } = usePrefs();
+  const end = caretOn + caretOff;
+  const pct = (v: number) => `${(v / BLINK_MAX) * 100}%`;
+  const setOn = (v: number) => {
+    const on = Math.max(100, Math.min(1500, v, end));
+    setPrefs({ caretOn: on, caretOff: Math.min(1500, end - on) });
+  };
+  const setEnd = (v: number) => setPrefs({ caretOff: Math.max(0, Math.min(1500, v - caretOn)) });
+  return (
+    <span className="st-blink">
+      <span className="st-dual" style={{ ['--a' as string]: pct(caretOn), ['--b' as string]: pct(end) }}>
+        <span className="st-dual-track" aria-hidden="true" />
+        <input type="range" min={0} max={BLINK_MAX} step={10} value={caretOn} onChange={(e) => setOn(Number(e.target.value))} aria-label="Sichtbar" aria-valuetext={`${caretOn} ms sichtbar`} />
+        <input type="range" min={0} max={BLINK_MAX} step={10} value={end} onChange={(e) => setEnd(Number(e.target.value))} aria-label="Unsichtbar bis" aria-valuetext={`${caretOff} ms unsichtbar`} />
+      </span>
+      <span className="st-blink-legend">
+        <span>
+          <i className="is-on" /> {caretOn} ms an
+        </span>
+        <span>
+          <i /> {caretOff ? `${caretOff} ms aus` : 'blinkt nicht'}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** Akzentfarbe: „Palette“ (Standard), Vorgaben und eigener Farbwähler. */
+function AccentPicker() {
+  const { accent } = usePrefs();
+  const custom = !!accent && !ACCENTS.some((a) => a.color.toLowerCase() === accent.toLowerCase());
+  return (
+    <div className="st-swatches" role="radiogroup" aria-label="Akzentfarbe">
+      <button type="button" role="radio" aria-checked={!accent} className="st-swatch is-palette" title="Wie die Farbpalette" onClick={() => setPref('accent', '')}>
+        <span>Auto</span>
+      </button>
+      {ACCENTS.map((a) => (
+        <button key={a.color} type="button" role="radio" aria-checked={accent.toLowerCase() === a.color.toLowerCase()} className="st-swatch" style={{ background: a.color }} title={a.label} aria-label={a.label} onClick={() => setPref('accent', a.color)} />
+      ))}
+      <label className={`st-swatch is-custom${custom ? ' is-on' : ''}`} title="Eigene Farbe" style={custom ? { background: accent } : undefined}>
+        <input type="color" aria-label="Eigene Akzentfarbe" value={accent || '#5B5BD6'} onChange={(e) => setPref('accent', e.target.value)} />
+      </label>
+    </div>
+  );
+}
+
 function useEntries(actions: Actions): Entry[] {
   const zoom = useDocZoom();
   const highlight = useHighlight();
@@ -201,6 +254,8 @@ function useEntries(actions: Actions): Entry[] {
   const { theme: codeTheme, setCodeTheme } = useCodeTheme();
   const vault = useVaultState();
   const account = useSession();
+  const keyState = useKeyState();
+  const billing = useBilling(account.user?.id);
   const [status, setStatus] = useState<StorageStatus | null>(null);
   const [denied, setDenied] = useState(false);
   const [connectors, setConnectors] = useState<ConnectorEntry[]>([]);
@@ -250,7 +305,7 @@ function useEntries(actions: Actions): Entry[] {
       section: 'general',
       group: 'Dokument',
       title: 'Dokument-Zoom',
-      hint: 'Skaliert Notizen und Handbuch, nicht die Leisten.',
+      hint: 'Vergrößert Notizen und Handbuch, die Leisten bleiben gleich. Auch mit ⌘+ und ⌘−.',
       keywords: 'größe skalieren zoom',
       control: (
         <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
@@ -264,17 +319,17 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'general',
-      group: 'Dokument',
-      title: 'Begriffe hervorheben',
-      hint: 'Glossar-Begriffe im Text unterstreichen.',
-      keywords: 'glossar',
-      control: <input type="checkbox" role="switch" checked={highlight} onChange={(e) => setHighlight(e.target.checked)} />,
+      group: 'Seitenleiste',
+      title: 'Kompakte Notizliste',
+      hint: 'Nur Titel und Tags, ohne Textvorschau.',
+      keywords: 'seitenleiste vorschau liste',
+      control: toggle(prefs.compactList, (v) => setPref('compactList', v)),
     },
     {
       section: 'general',
       group: 'Einstieg',
       title: 'Willkommens-Notiz',
-      hint: 'Die Einführungsnotiz erneut öffnen.',
+      hint: 'Die Einführung vom ersten Start noch einmal öffnen.',
       keywords: 'einführung start hilfe',
       control: (
         <button type="button" className="b-btn" onClick={actions.openWelcome}>
@@ -286,7 +341,7 @@ function useEntries(actions: Actions): Entry[] {
       section: 'general',
       group: 'Zurücksetzen',
       title: 'Darstellung zurücksetzen',
-      hint: 'Setzt Zoom, Seitenbreite, Schrift, Cursor, Fokus-Optionen und Animationen auf die Standardwerte. Notizen bleiben unberührt.',
+      hint: 'Zoom, Seitenbreite, Schrift, Akzentfarbe, Cursor, Fokus-Modus und Animationen zurück auf Standard. Notizen bleiben, wie sie sind.',
       keywords: 'standard reset',
       control: (
         <button
@@ -332,7 +387,7 @@ function useEntries(actions: Actions): Entry[] {
       section: 'writing',
       group: 'Schrift',
       title: 'Schriftgröße',
-      hint: 'Grundgröße des Fließtexts. Der Dokument-Zoom skaliert zusätzlich alles.',
+      hint: 'Grundgröße des Fließtexts. Der Dokument-Zoom kommt noch dazu.',
       keywords: 'größe text',
       control: seg<FontSize>('Schriftgröße', prefs.fontSize, FONT_SIZES, (v) => setPref('fontSize', v)),
     },
@@ -345,17 +400,25 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'writing',
-      group: 'Schreiben',
+      group: 'Hilfen',
       title: 'Rechtschreibprüfung',
-      hint: 'Unterkringelt Tippfehler mit der Prüfung deines Systems.',
+      hint: 'Unterkringelt Tippfehler, mit der Prüfung deines Systems.',
       keywords: 'tippfehler korrektur spellcheck',
       control: toggle(prefs.spellcheck, (v) => setPref('spellcheck', v)),
     },
     {
       section: 'writing',
+      group: 'Hilfen',
+      title: 'Begriffe hervorheben',
+      hint: 'Unterstreicht Begriffe aus dem Glossar im Text. Ein Klick zeigt die Erklärung.',
+      keywords: 'glossar',
+      control: <input type="checkbox" role="switch" checked={highlight} onChange={(e) => setHighlight(e.target.checked)} />,
+    },
+    {
+      section: 'writing',
       group: 'Fokus-Modus',
       title: 'Aktuellen Absatz hervorheben',
-      hint: 'Alles außer dem Absatz mit dem Cursor wird abgedunkelt.',
+      hint: 'Im Fokus-Modus tritt alles außer dem Absatz mit dem Cursor zurück.',
       keywords: 'abdunkeln konzentration',
       control: toggle(focus.dim, toggleFocusDim),
     },
@@ -363,7 +426,7 @@ function useEntries(actions: Actions): Entry[] {
       section: 'writing',
       group: 'Fokus-Modus',
       title: 'Schreibmaschinen-Modus',
-      hint: 'Die Zeile mit dem Cursor bleibt in der Mitte des Fensters.',
+      hint: 'Im Fokus-Modus bleibt die Zeile mit dem Cursor in der Fenstermitte.',
       keywords: 'typewriter mitte',
       control: toggle(focus.typewriter, toggleFocusTypewriter),
     },
@@ -372,7 +435,7 @@ function useEntries(actions: Actions): Entry[] {
       section: 'learning',
       group: 'Wiederholen',
       title: 'Gewünschte Behaltensquote',
-      hint: 'Wie viele Karten du beim Wiederholen noch wissen willst. Höher heißt häufigere Wiederholungen.',
+      hint: 'Wie viele Karten du beim Wiederholen noch wissen willst. Höher heißt: öfter wiederholen.',
       keywords: 'fsrs retention abstand karteikarten',
       control: (
         <select value={Math.round(learn.retention * 100)} onChange={(e) => updateLearn({ retention: Number(e.target.value) / 100 })}>
@@ -394,9 +457,9 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'learning',
-      group: 'Lernen',
-      title: 'Karten wiederholen',
-      hint: 'Zur Wiederholung mit dem Lernplan.',
+      group: 'Lernplan',
+      title: 'Lernplan',
+      hint: 'Fällige Karten wiederholen und den Plan bis zur Klausur ansehen.',
       keywords: 'lernplan klausur',
       control: (
         <button type="button" className="b-btn" onClick={() => actions.openRoute('/lernen')}>
@@ -406,9 +469,9 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'appearance',
-      group: 'Darstellung',
+      group: 'Farben',
       title: 'Design',
-      hint: 'Hell, dunkel oder passend zum System.',
+      hint: 'Hell, dunkel oder wie das System.',
       keywords: 'theme hell dunkel automatisch system',
       wide: true,
       control: (
@@ -422,9 +485,9 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'appearance',
-      group: 'Darstellung',
+      group: 'Farben',
       title: 'Farbpalette',
-      hint: 'Eigenständige Farbwelten statt Hell/Dunkel. Sie bringen ihre eigene Akzentfarbe mit.',
+      hint: 'Eigenständige Farbwelten statt Hell/Dunkel, jede mit eigener Akzentfarbe.',
       keywords: 'mist linen sepia graphite slate midnight theme akzent akzentfarbe farbe',
       wide: true,
       control: (
@@ -438,9 +501,18 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'appearance',
-      group: 'Code',
+      group: 'Farben',
+      title: 'Akzentfarbe',
+      hint: 'Für Auswahl, Links, Schalter und den Cursor. „Auto“ nimmt die Farbe des Designs.',
+      keywords: 'akzent farbe orange blau grün rot pink highlight',
+      wide: true,
+      control: <AccentPicker />,
+    },
+    {
+      section: 'appearance',
+      group: 'Farben',
       title: 'Code-Theme',
-      hint: 'Farben für Syntax-Highlighting in Codeblöcken.',
+      hint: 'Farben für Code in Codeblöcken.',
       keywords: 'syntax highlighting farben',
       control: (
         <select value={codeTheme} onChange={(e) => setCodeTheme(e.target.value as CodeTheme)}>
@@ -454,43 +526,27 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'appearance',
-      group: 'Bedienung',
+      group: 'Bewegung',
       title: 'Animationen reduzieren',
-      hint: 'Blendet Übergänge und Einblend-Effekte aus – ruhiger und ressourcenschonender.',
+      hint: 'Schaltet Übergänge und Einblend-Effekte ab. Ruhiger und schont den Akku.',
       keywords: 'bewegung motion barrierefreiheit',
       control: toggle(prefs.reduceMotion, (v) => setPref('reduceMotion', v)),
     },
     {
       section: 'appearance',
-      group: 'Bedienung',
-      title: 'Kompakte Notizliste',
-      hint: 'Zeigt in der Seitenleiste nur Titel und Tags, ohne Textvorschau.',
-      keywords: 'seitenleiste vorschau liste',
-      control: toggle(prefs.compactList, (v) => setPref('compactList', v)),
-    },
-    {
-      section: 'appearance',
       group: 'Cursor',
       title: 'Vorschau',
-      hint: 'Gilt für den Text in Notizen, mit Maus oder Trackpad.',
+      hint: 'So sieht der Cursor in Notizen mit den Werten unten aus.',
       keywords: 'cursor caret schreibmarke',
       control: <CaretPreview />,
     },
     {
       section: 'appearance',
       group: 'Cursor',
-      title: 'Sichtbar',
-      hint: 'Wie lange der Cursor beim Blinken zu sehen ist.',
-      keywords: 'cursor caret tempo blinken an geschwindigkeit',
-      control: range('Cursor sichtbar', prefs.caretOn, 100, 1500, 10, 'ms', (v) => setPref('caretOn', v)),
-    },
-    {
-      section: 'appearance',
-      group: 'Cursor',
-      title: 'Unsichtbar',
-      hint: 'Wie lange er verschwindet. Bei 0 blinkt er nicht.',
-      keywords: 'cursor caret tempo blinken aus geschwindigkeit',
-      control: range('Cursor unsichtbar', prefs.caretOff, 0, 1500, 10, 'ms', (v) => setPref('caretOff', v)),
+      title: 'Blinken',
+      hint: 'Linker Griff: wie lange der Cursor zu sehen ist. Rechter Griff: wann er wieder erscheint. Übereinander: kein Blinken.',
+      keywords: 'cursor caret tempo blinken sichtbar unsichtbar geschwindigkeit an aus',
+      control: <BlinkSlider />,
     },
     {
       section: 'appearance',
@@ -503,7 +559,7 @@ function useEntries(actions: Actions): Entry[] {
       section: 'appearance',
       group: 'Cursor',
       title: 'Farbe',
-      hint: prefs.caretColor ? 'Eigene Farbe.' : 'Folgt der Akzentfarbe des Designs.',
+      hint: prefs.caretColor ? 'Eigene Farbe für den Cursor.' : 'Folgt der Akzentfarbe.',
       keywords: 'cursor caret farbe',
       control: (
         <span className="mb-range">
@@ -523,85 +579,55 @@ function useEntries(actions: Actions): Entry[] {
       keywords: 'cursor caret breite stärke',
       control: range('Cursor-Dicke', prefs.caretWidth, 1, 6, 0.5, 'px', (v) => setPref('caretWidth', v)),
     },
+    // ---- Speicher & Backup ----
     {
       section: 'storage',
       group: 'Speicherort',
-      title: 'Speicherort',
-      hint: vault.kind === 'folder' ? `${isTauri ? 'Vault' : 'Ordner'} „${vault.name}“ – jede Notiz liegt dort als Datei.` : builtinStorageName,
-      keywords: 'ordner vault dateien',
+      title: vault.kind === 'folder' ? (isTauri ? `Vault „${vault.name}“` : `Ordner „${vault.name}“`) : 'Im Browser',
+      hint: vault.kind === 'folder' ? 'Jede Notiz liegt dort als eigene Datei, lesbar auch ohne Mitschrift.' : `${builtinStorageName}. Ein Ordner als Speicherort ist sicherer und lässt sich mit anderen Programmen öffnen.`,
+      keywords: 'speicherort ordner vault dateien',
       control: isTauri ? (
         <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
           Vaults verwalten …
         </button>
       ) : (
         <span className="mb-settings-btns">
-          <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
-            Vaults verwalten …
-          </button>
           {vault.kind === 'folder' && (
             <button type="button" className="b-btn" onClick={actions.unlinkFolder}>
               Trennen
             </button>
           )}
-          <button type="button" className="b-btn" onClick={actions.pickFolder} disabled={!folderSupported} title={folderSupported ? undefined : 'Nur in Chrome/Edge'}>
+          <button type="button" className="b-btn" onClick={actions.pickFolder} disabled={!folderSupported} title={folderSupported ? undefined : 'Nur in Chrome und Edge'}>
             {vault.kind === 'folder' ? 'Anderer Ordner …' : 'Ordner wählen …'}
           </button>
         </span>
       ),
     },
-    {
-      section: 'storage' as const,
-      group: 'Sync',
-      title: 'Sync (experimentell)',
-      hint: 'Konto, Ende-zu-Ende-verschlüsselter Sync zwischen Geräten und Teilen – Beta. Aus: Konto und Sync sind ausgeblendet, deine Notizen bleiben lokal.',
-      keywords: 'sync konto beta experimentell synchronisieren teilen cloud datenschutz',
-      control: <SyncSwitch onNavigate={actions.openRoute} />,
-    },
-    ...(!betaEnabled() ? [] : [{
-      section: 'account' as const,
-      group: 'Konto',
-      title: 'Konto',
-      hint: 'Anmeldung per E-Mail-Code oder Google, Apple, GitHub, Microsoft. Nötig für Sync und Teilen; lokal arbeitest du auch ohne Konto.',
-      keywords: 'konto anmelden login abmelden geräte sitzungen löschen account verschlüsselung wiederherstellungsschlüssel entsperren koppeln',
-      control: <AccountSettings />,
-    },
-    ...(!account.user ? [] : [
-      { section: 'account' as const, group: 'Profil', title: 'Profil', hint: 'Anzeigename und E-Mail-Adresse.', keywords: 'name e-mail adresse ändern profil', control: <ProfileSettings /> },
-      { section: 'account' as const, group: 'Entsperr-Wege', title: 'Entsperr-Wege', hint: 'Wiederherstellungsschlüssel, Passkeys und Freigabe auf einem anderen Gerät.', keywords: 'wiederherstellungsschlüssel passkey sicherheit neu erzeugen gerät hinzufügen', control: <SecuritySettings /> },
-      { section: 'account' as const, group: 'Speicher in der Cloud', title: 'Speicher in der Cloud', hint: 'Belegter Platz deiner synchronisierten Vaults und Abo.', keywords: 'cloud vaults speicher platz abo löschen bereiche', control: <SpacesSettings /> },
-      { section: 'account' as const, group: 'Daten', title: 'Daten & Konto löschen', hint: 'Alles exportieren oder das Konto samt Serverdaten löschen.', keywords: 'export löschen dsgvo konto', control: <DataSettings onBackup={actions.backup} /> },
-    ]),
-    {
-      section: 'storage' as const,
-      group: 'Sync für diesen Vault',
-      title: 'Sync für diesen Vault',
-      hint: 'Den offenen Vault Ende-zu-Ende-verschlüsselt zwischen deinen Geräten abgleichen. Ein-/ausschalten geht je Vault; der Server sieht keine Inhalte und keine Namen.',
-      keywords: 'sync synchronisieren geräte cloud vault ausschalten einschalten',
-      control: <SyncSettings />,
-    }]),
     // In der App liegt der eingebaute Speicher im App-Ordner – dort löscht niemand bei Platzmangel.
-    ...(status && !isTauri
+    ...(status && !isTauri && vault.kind !== 'folder'
       ? [
           {
             section: 'storage' as const,
             group: 'Speicherort',
-            title: 'Schutz vor automatischem Löschen',
+            title: 'Vor dem Löschen schützen',
             hint:
               (status.persisted
-                ? 'Geschützt – der Browser löscht die Notizen nicht von selbst.'
+                ? 'Geschützt: Der Browser löscht die Notizen nicht von selbst.'
                 : status.persisted === null
                 ? 'Dieser Browser kann den Speicher nicht schützen.'
                 : denied
-                ? 'Der Browser hat abgelehnt. Er gewährt den Schutz meist erst, wenn Mitschrift als App installiert oder häufig genutzt wird. Sicherer: einen Ordner als Speicherort wählen oder regelmäßig ein Backup sichern.'
-                : 'Nicht geschützt – der Browser darf bei Platzmangel löschen. Einen Ordner als Speicherort zu wählen oder Backups zu sichern schützt zuverlässig.') +
+                ? 'Der Browser hat abgelehnt. Meist klappt es erst, wenn Mitschrift installiert ist oder oft genutzt wird. Bis dahin helfen ein Ordner als Speicherort oder regelmäßige Backups.'
+                : 'Nicht geschützt: Bei Platzmangel darf der Browser die Notizen löschen.') +
               (status.usage != null ? ` Belegt: ${formatBytes(status.usage)}.` : ''),
             control:
               status.persisted === false ? (
                 <button type="button" className="b-btn" onClick={() => void protect()}>
                   Schutz anfordern
                 </button>
+              ) : status.persisted ? (
+                <span className="st-ok">Geschützt</span>
               ) : undefined,
-            keywords: 'speicherplatz persistent',
+            keywords: 'speicherplatz persistent schutz',
           },
         ]
       : []),
@@ -609,8 +635,8 @@ function useEntries(actions: Actions): Entry[] {
       section: 'storage',
       group: 'Backup',
       title: 'Backup',
-      hint: lastBackup ? `Letztes Backup: ${new Date(lastBackup).toLocaleDateString('de-DE')}.` : 'Noch kein Backup gesichert.',
-      keywords: 'sichern einspielen wiederherstellen export',
+      hint: `Alle Notizen, Dateien und Lernstände in einer Datei. ${lastBackup ? `Zuletzt gesichert am ${new Date(lastBackup).toLocaleDateString('de-DE')}.` : 'Noch keins gesichert.'}`,
+      keywords: 'sichern einspielen wiederherstellen export exportieren',
       control: (
         <span className="mb-settings-btns">
           <button type="button" className="b-btn" onClick={actions.restore}>
@@ -624,10 +650,31 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'storage',
-      group: 'Dateien',
-      title: 'Dateien & Speicherplatz',
-      hint: 'Alle hochgeladenen Dateien ansehen, herunterladen oder aufräumen.',
-      keywords: 'anhänge pdf bilder belegt',
+      group: 'Sync',
+      title: 'Sync (experimentell)',
+      hint: 'Ende-zu-Ende-verschlüsselt zwischen deinen Geräten abgleichen und Notizen teilen. Braucht ein Konto. Ausgeschaltet bleibt alles lokal, Konto und Sync sind dann ausgeblendet.',
+      keywords: 'sync konto beta experimentell synchronisieren teilen cloud datenschutz',
+      control: <SyncSwitch onNavigate={actions.openRoute} />,
+    },
+    ...(!betaEnabled()
+      ? []
+      : [
+          {
+            section: 'storage' as const,
+            group: 'Sync',
+            title: 'Sync für diesen Vault',
+            hint: 'Den offenen Vault zwischen deinen Geräten abgleichen. Ein- und ausschalten geht je Vault; der Server sieht keine Inhalte und keine Namen.',
+            keywords: 'sync synchronisieren geräte cloud vault ausschalten einschalten',
+            wide: true,
+            control: <SyncSettings />,
+          },
+        ]),
+    {
+      section: 'storage',
+      group: 'Aufräumen',
+      title: 'Dateien',
+      hint: 'Alle hochgeladenen Bilder, PDFs und Anhänge ansehen, herunterladen oder löschen.',
+      keywords: 'anhänge pdf bilder belegt speicherplatz dateien',
       control: (
         <button type="button" className="b-btn" onClick={() => actions.openRoute('/dateien')}>
           Öffnen
@@ -636,16 +683,99 @@ function useEntries(actions: Actions): Entry[] {
     },
     {
       section: 'storage',
-      group: 'Dateien',
+      group: 'Aufräumen',
       title: 'Papierkorb',
-      hint: `Gelöschte Notizen bleiben ${TRASH_DAYS} Tage im Papierkorb und lassen sich wiederherstellen.`,
-      keywords: 'gelöscht wiederherstellen',
+      hint: `Gelöschte Notizen bleiben ${TRASH_DAYS} Tage dort und lassen sich wiederherstellen.`,
+      keywords: 'gelöscht wiederherstellen papierkorb',
       control: (
         <button type="button" className="b-btn" onClick={() => actions.openRoute('/papierkorb')}>
           Öffnen
         </button>
       ),
     },
+    // ---- Konto (nur mit eingeschaltetem Sync) ----
+    ...(!betaEnabled()
+      ? []
+      : !account.user
+      ? [
+          {
+            section: 'account' as const,
+            group: 'Konto',
+            title: account.pending ? 'Lädt …' : 'Nicht angemeldet',
+            hint: 'Ein Konto brauchst du für Sync und Teilen. Anmelden geht mit E-Mail-Code oder mit Google, Apple, GitHub oder Microsoft. Ohne Konto bleibt alles auf diesem Gerät.',
+            keywords: 'konto anmelden login account',
+            control: account.pending ? undefined : <SignInOutButton />,
+          },
+        ]
+      : [
+          {
+            section: 'account' as const,
+            group: 'Konto',
+            title: account.user.name || account.user.email,
+            hint: account.user.name ? account.user.email : 'Angemeldet',
+            keywords: 'konto abmelden account',
+            control: <SignInOutButton />,
+          },
+          { section: 'account' as const, group: 'Profil', title: 'Anzeigename', hint: 'Sehen die Personen, mit denen du teilst.', keywords: 'name profil', control: <NameSetting /> },
+          { section: 'account' as const, group: 'Profil', title: 'E-Mail-Adresse', hint: account.user.email, keywords: 'e-mail adresse ändern profil', control: <EmailSetting /> },
+          {
+            section: 'account' as const,
+            group: 'Abo',
+            title: billing ? describeBilling(billing) : 'Abo',
+            hint: billing?.active ? 'Sync für deine Vaults und Teilen von Notizen und Ordnern.' : undefined,
+            keywords: 'abo bezahlen preis kündigen rechnung plan',
+            wide: !billing?.active,
+            control: <BillingSettings userId={account.user.id} />,
+          },
+          { section: 'account' as const, group: 'Sicherheit', title: 'Verschlüsselung', hint: encryptionText(keyState), keywords: 'verschlüsselung entsperren einrichten schlüssel', control: <EncryptionAction /> },
+          ...(keyState !== 'ready'
+            ? []
+            : [
+                {
+                  section: 'account' as const,
+                  group: 'Sicherheit',
+                  title: 'Wiederherstellungsschlüssel',
+                  hint: 'Der Weg zurück, wenn alle Geräte weg sind. Wir kennen ihn nicht. Ein neuer macht den alten sofort ungültig, Notizen und Vaults bleiben.',
+                  keywords: 'wiederherstellungsschlüssel recovery neu erzeugen',
+                  control: (
+                    <button type="button" className="b-btn" onClick={() => openKeyDialog('regenerate')}>
+                      Neu erzeugen …
+                    </button>
+                  ),
+                },
+                {
+                  section: 'account' as const,
+                  group: 'Sicherheit',
+                  title: 'Neues Gerät freigeben',
+                  hint: 'Dieses Gerät gibt ein anderes frei, per Bestätigung oder QR-Code.',
+                  keywords: 'gerät hinzufügen koppeln qr freigabe',
+                  control: (
+                    <button type="button" className="b-btn" onClick={() => openKeyDialog('approve')}>
+                      Gerät hinzufügen …
+                    </button>
+                  ),
+                },
+                {
+                  section: 'account' as const,
+                  group: 'Sicherheit',
+                  title: 'Passkeys',
+                  hint: 'Ein neues Gerät per Face ID oder Touch ID entsperren, ohne Wiederherstellungsschlüssel.',
+                  keywords: 'passkey face id touch id entsperren',
+                  wide: true,
+                  control: <PasskeySettings />,
+                },
+              ]),
+          { section: 'account' as const, group: 'Geräte', title: 'Angemeldete Geräte', hint: 'Wo dein Konto gerade angemeldet ist.', keywords: 'geräte sitzungen abmelden', wide: true, control: <DevicesSettings /> },
+          { section: 'account' as const, group: 'Cloud', title: 'Speicher in der Cloud', hint: 'Belegter Platz deiner synchronisierten Vaults.', keywords: 'cloud vaults speicher platz abo löschen bereiche', wide: true, control: <SpacesSettings /> },
+          {
+            section: 'account' as const,
+            group: 'Löschen',
+            title: 'Konto löschen',
+            hint: 'Löscht das Konto und alles, was der Server von dir hat, auch die Cloud-Kopien deiner Vaults und deine Freigaben. Das Abo wird gekündigt. Notizen auf deinen Geräten bleiben.',
+            keywords: 'löschen dsgvo konto entfernen',
+            control: <DeleteAccountButton />,
+          },
+        ]),
     ...SHORTCUTS.flatMap((g) =>
       g.items.map(([title, keys]) => ({
         section: 'shortcuts' as const,

@@ -104,7 +104,7 @@ export function PairShow({ onDone }: { onDone: () => void }) {
 
   return (
     <div style={{ display: 'grid', gap: 10, justifyItems: 'center', textAlign: 'center' }}>
-      <p style={{ margin: 0 }}>Öffne auf einem Gerät, auf dem du angemeldet und entsperrt bist, Einstellungen → Konto → „Neues Gerät koppeln“ und scanne diesen Code – oder öffne den Link mit der Kamera-App.</p>
+      <p style={{ margin: 0 }}>Öffne auf einem Gerät, auf dem du angemeldet und entsperrt bist, Einstellungen → Konto → „Neues Gerät freigeben“ und scanne diesen Code – oder öffne den Link mit der Kamera-App.</p>
       {qr && !expired && <img src={qr} width={232} height={232} alt="QR-Code zum Koppeln" style={{ background: '#fff', borderRadius: 8 }} />}
       {code && !expired && (
         <p style={{ margin: 0 }}>
