@@ -52,17 +52,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.v.outputs.tag }}
-        run: |
-          # --generate-notes hängt die Liste der seit dem letzten Release gemergten PRs an (für „Neuigkeiten dieser Version“ in der App).
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "Mitschrift $TAG" --generate-notes --notes-file - <<'NOTES'
-          Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
-
-          **macOS:** Die App ist nicht von Apple beglaubigt. Beim ersten Start im Finder mit Rechtsklick → „Öffnen“ starten, oder in den Systemeinstellungen unter „Datenschutz & Sicherheit“ → „Trotzdem öffnen“.
-          **Windows:** Bei der SmartScreen-Warnung „Weitere Informationen“ → „Trotzdem ausführen“.
-
-          Installierte Apps ab Version 0.3.0 aktualisieren sich selbst.
-          Die Web-App gibt es weiterhin unter https://notes.maltee.dev
-          NOTES
+        # Text kommt im Job „notes“ nach den Builds: tauri-action überschreibt ihn beim Hochladen sonst mit leerem Text.
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "Mitschrift $TAG" --notes "Wird gebaut …"
 
   build:
     needs: version
@@ -120,3 +111,30 @@ jobs:
           args: ${{ matrix.args }}
           # latest.json fürs Auto-Update der installierten Apps (Standard, hier ausdrücklich).
           includeUpdaterJson: true
+
+  # Release-Text erst nach den Builds setzen (siehe oben). Läuft auch, wenn ein System fehlgeschlagen ist,
+  # und beim Neubau von Hand – „Neuigkeiten dieser Version“ in der App zeigt diesen Text.
+  notes:
+    needs: [version, build]
+    if: always() && github.ref == 'refs/heads/main' && (needs.version.outputs.new == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release-Text setzen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          # Liste der seit dem letzten Release gemergten PRs (wie „Generate release notes“ auf GitHub).
+          changes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" -q .body)"
+          cat > notes.md <<NOTES
+          Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
+
+          **macOS:** Die App ist nicht von Apple beglaubigt. Beim ersten Start im Finder mit Rechtsklick → „Öffnen“ starten, oder in den Systemeinstellungen unter „Datenschutz & Sicherheit“ → „Trotzdem öffnen“.
+          **Windows:** Bei der SmartScreen-Warnung „Weitere Informationen“ → „Trotzdem ausführen“.
+
+          Installierte Apps ab Version 0.3.0 aktualisieren sich selbst.
+          Die Web-App gibt es weiterhin unter https://notes.maltee.dev
+
+          $changes
+          NOTES
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
