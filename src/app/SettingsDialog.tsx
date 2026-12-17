@@ -503,6 +503,9 @@ function useEntries(actions: SettingsActions): Entry[] {
         </button>
       ) : (
         <span className="mb-settings-btns">
+          <button type="button" className="b-btn" onClick={() => setVaultManagerOpen(true)}>
+            Vaults verwalten …
+          </button>
           {vault.kind === 'folder' && (
             <button type="button" className="b-btn" onClick={actions.unlinkFolder}>
               Trennen
@@ -533,15 +536,15 @@ function useEntries(actions: SettingsActions): Entry[] {
     ...(!account.user ? [] : [
       { section: 'account' as const, group: 'Profil', title: 'Profil', hint: 'Anzeigename und E-Mail-Adresse.', keywords: 'name e-mail adresse ändern profil', control: <ProfileSettings /> },
       { section: 'account' as const, group: 'Entsperr-Wege', title: 'Entsperr-Wege', hint: 'Wiederherstellungsschlüssel, Passkeys und Freigabe auf einem anderen Gerät.', keywords: 'wiederherstellungsschlüssel passkey sicherheit neu erzeugen gerät hinzufügen', control: <SecuritySettings /> },
-      { section: 'account' as const, group: 'Bereiche & Speicher', title: 'Bereiche & Speicher', hint: 'Eigene und geteilte Bereiche, Mitglieder, Rollen und belegter Platz.', keywords: 'bereiche mitglieder rollen verlassen löschen speicher platz', control: <SpacesSettings /> },
+      { section: 'account' as const, group: 'Speicher in der Cloud', title: 'Speicher in der Cloud', hint: 'Belegter Platz deiner synchronisierten Vaults und Abo.', keywords: 'cloud vaults speicher platz abo löschen bereiche', control: <SpacesSettings /> },
       { section: 'account' as const, group: 'Daten', title: 'Daten & Konto löschen', hint: 'Alles exportieren oder das Konto samt Serverdaten löschen.', keywords: 'export löschen dsgvo konto', control: <DataSettings onBackup={actions.backup} /> },
     ]),
     {
       section: 'storage' as const,
-      group: 'Sync (Prototyp)',
-      title: 'Sync (Prototyp)',
-      hint: 'Notizen Ende-zu-Ende-verschlüsselt zwischen Geräten abgleichen. Die Schlüssel liegen nur verpackt auf dem Server, er sieht keine Inhalte. Zum Erstellen und Beitreten brauchst du ein Konto mit eingerichteter Verschlüsselung.',
-      keywords: 'sync synchronisieren geräte teilen zusammenarbeiten cloud',
+      group: 'Sync für diesen Vault',
+      title: 'Sync für diesen Vault',
+      hint: 'Den offenen Vault Ende-zu-Ende-verschlüsselt zwischen deinen Geräten abgleichen. Ein-/ausschalten geht je Vault; der Server sieht keine Inhalte und keine Namen.',
+      keywords: 'sync synchronisieren geräte cloud vault ausschalten einschalten',
       control: <SyncSettings />,
     }]),
     // In der App liegt der eingebaute Speicher im App-Ordner – dort löscht niemand bei Platzmangel.

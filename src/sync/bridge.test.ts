@@ -2,11 +2,13 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { idbAdapter } from '@/storage/idbAdapter';
-import { createApplier } from './bridge';
+import { createApplier as realApplier } from './bridge';
 import type { NoteMeta, SyncEngine } from './engine';
 
 // emitExternalChange meldet über window-Events; in Node reicht ein EventTarget.
 (globalThis as { window?: unknown }).window ??= new EventTarget();
+
+const createApplier = (e: () => SyncEngine) => realApplier(e, () => idbAdapter);
 
 const OLD = Date.UTC(2025, 0, 1);
 

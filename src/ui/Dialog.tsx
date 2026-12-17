@@ -8,7 +8,9 @@ interface DialogRequest {
   confirmLabel: string;
   cancelLabel: string | null;
   danger: boolean;
-  resolve: (ok: boolean) => void;
+  /** Mehrere Antworten statt Ja/Nein (siehe `choiceDialog`); `resolve` bekommt dann den Wert der gewählten Antwort. */
+  choices?: { value: string; label: string; danger?: boolean }[];
+  resolve: (ok: boolean | string) => void;
 }
 
 let current: DialogRequest | null = null;
@@ -17,12 +19,12 @@ const listeners = new Set<() => void>();
 function show(req: Omit<DialogRequest, 'resolve'>) {
   current?.resolve(false);
   return new Promise<boolean>((resolve) => {
-    current = { ...req, resolve };
+    current = { ...req, resolve: (v) => resolve(v === true) };
     listeners.forEach((l) => l());
   });
 }
 
-function close(ok: boolean) {
+function close(ok: boolean | string) {
   const req = current;
   current = null;
   listeners.forEach((l) => l());
@@ -31,6 +33,22 @@ function close(ok: boolean) {
 
 export function confirmDialog(message: string, opts: { confirmLabel?: string; cancelLabel?: string; danger?: boolean } = {}) {
   return show({ message, confirmLabel: opts.confirmLabel ?? 'OK', cancelLabel: opts.cancelLabel ?? 'Abbrechen', danger: opts.danger ?? false });
+}
+
+/** Frage mit mehreren Antworten (jede ein Knopf, untereinander). Liefert den Wert der gewählten Antwort, `null` bei Abbrechen. */
+export function choiceDialog<T extends string>(message: string, choices: { value: T; label: string; danger?: boolean }[], opts: { cancelLabel?: string } = {}): Promise<T | null> {
+  current?.resolve(false);
+  return new Promise<T | null>((resolve) => {
+    current = {
+      message,
+      confirmLabel: '',
+      cancelLabel: opts.cancelLabel ?? 'Abbrechen',
+      danger: true,
+      choices,
+      resolve: (v) => resolve(typeof v === 'string' ? (v as T) : null),
+    };
+    listeners.forEach((l) => l());
+  });
 }
 
 export function alertDialog(message: string) {
@@ -52,7 +70,7 @@ export function DialogHost() {
   const textId = useId();
 
   // Fokus-Falle; bei Löschen & Co. startet der Fokus auf „Abbrechen“, damit Enter nichts Zerstörerisches auslöst.
-  useFocusTrap(dialogRef, !!req, () => (req?.danger ? cancelRef.current : null) ?? confirmRef.current, req);
+  useFocusTrap(dialogRef, !!req, () => (req?.danger ? cancelRef.current : null) ?? confirmRef.current ?? cancelRef.current, req);
 
   useEffect(() => {
     if (!req) return;
@@ -85,20 +103,27 @@ export function DialogHost() {
             transition={{ type: 'spring', bounce: 0.25, duration: 0.35 }}
           >
             <p id={textId} style={{ whiteSpace: 'pre-line' }}>{req.message}</p>
-            <div className="dialog-actions">
+            <div className={`dialog-actions${req.choices ? ' dialog-choices' : ''}`}>
+              {req.choices?.map((c) => (
+                <button key={c.value} type="button" className={`b-btn ${c.danger ? 'b-btn-danger' : 'b-btn-primary'}`} onClick={() => close(c.value)}>
+                  {c.label}
+                </button>
+              ))}
               {req.cancelLabel && (
                 <button ref={cancelRef} type="button" className="b-btn" onClick={() => close(false)}>
                   {req.cancelLabel}
                 </button>
               )}
-              <button
-                ref={confirmRef}
-                type="button"
-                className={`b-btn ${req.danger ? 'b-btn-danger' : 'b-btn-primary'}`}
-                onClick={() => close(true)}
-              >
-                {req.confirmLabel}
-              </button>
+              {!req.choices && (
+                <button
+                  ref={confirmRef}
+                  type="button"
+                  className={`b-btn ${req.danger ? 'b-btn-danger' : 'b-btn-primary'}`}
+                  onClick={() => close(true)}
+                >
+                  {req.confirmLabel}
+                </button>
+              )}
             </div>
           </motion.div>
         </motion.div>

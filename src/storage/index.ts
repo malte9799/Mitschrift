@@ -34,6 +34,11 @@ export function setActiveStorage(adapter: StorageAdapter) {
   active = adapter;
 }
 
+/** Der aktive Speicher ohne Sync-Hooks – für den Sync selbst, der Änderungen anderer Geräte direkt einspielt (kein Echo). */
+export function getActiveAdapter(): StorageAdapter {
+  return active;
+}
+
 /** Einhängepunkte für den Sync (src/sync): lokale Änderungen an Notizen werden gemeldet, nie blockiert. */
 export interface SyncHooks {
   afterCreate(note: Note): void;

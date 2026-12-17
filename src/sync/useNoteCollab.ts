@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
-import { idbAdapter } from '@/storage/idbAdapter';
+import { getActiveAdapter } from '@/storage';
 import { getEngine, startSync, syncConfigured } from '.';
 
 export interface NoteCollab {
@@ -26,7 +26,7 @@ export function useNoteCollab(id: string): NoteCollab | null | undefined {
       await engine.ready;
       // Noch nicht hochgeladene Notiz jetzt anlegen – sonst begänne der Editor leer und das spätere Seeding verdoppelte den Text.
       if (!engine.hasNote(id)) {
-        const note = await idbAdapter.getNote(id);
+        const note = await getActiveAdapter().getNote(id);
         if (note) await engine.seedNotes([note], false);
       }
       const open = await engine.openNote(id);

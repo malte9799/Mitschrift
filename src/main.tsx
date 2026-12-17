@@ -17,7 +17,7 @@ import { initAppUpdates } from './app/appUpdate';
 import { isTauri } from './platform';
 import { initStorage } from './storage/vault';
 import { currentUser, openLogin } from './account';
-import { startSync, getSyncConfig, parseLink, setPendingJoin } from './sync';
+import { startSync, getSyncConfig, loadVaultLink, parseLink, setPendingJoin } from './sync';
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
@@ -115,7 +115,7 @@ function offerJoinFromHash(kind: string) {
   const c = location.hash.startsWith('#sync=') ? parseLink(location.hash) : null;
   if (!c) return;
   history.replaceState(null, '', location.pathname + location.search);
-  if (!betaEnabled() || kind !== 'browser' || getSyncConfig()?.spaceId === c.spaceId) return;
+  if (!betaEnabled() || (kind !== 'browser' && kind !== 'folder') || getSyncConfig()?.spaceId === c.spaceId) return;
   if (confirm('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.')) {
     setPendingJoin(c);
     void currentUser().then((u) => u || openLogin('Melde dich an, um dem Bereich beizutreten.'), () => openLogin('Melde dich an, um dem Bereich beizutreten.'));
@@ -131,12 +131,14 @@ if (shareId) {
   );
 } else
   initStorage()
-  .then((state) => {
+  .then(async (state) => {
+    // Sync ist eine Option je Vault: erst klären, ob der offene Vault verknüpft ist (Marker im Ordner bzw. Zuordnung des App-Speichers).
+    await loadVaultLink();
     offerJoinFromHash(state.kind);
     void startSync();
     // App: kein Vault gewählt oder nicht erreichbar → Vault-Verwaltung als Startbildschirm (wie Obsidian).
     if (state.kind === 'picker' || (isTauri && state.kind === 'error')) root.render(<VaultManager mode="startup" />);
-    else if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={renderApp} />);
+    else if (state.kind === 'needs-permission' || state.kind === 'error') root.render(<VaultGate onReady={() => void loadVaultLink().then(() => (void startSync(), renderApp()))} />);
     else renderApp();
   })
   .catch((err: unknown) => {

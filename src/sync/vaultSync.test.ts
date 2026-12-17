@@ -1,0 +1,319 @@
+import 'fake-indexeddb/auto';
+import '@/test/browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
+import { Schema } from '@tiptap/pm/model';
+import { FakeServer } from '../../server/test/fakeServer';
+import { installFolderWatchEnv, type MemoryStorage } from '@/test/env';
+import { createIdbAdapter } from '@/storage/idbAdapter';
+import { createAppVault, dbNameFor, resetAppVaultCache } from '@/storage/appVaults';
+import { openFolderAdapter, type FolderAdapter } from '@/storage/vault/folderAdapter';
+import { memoryFs, newMemoryFolder } from '@/storage/vault/memoryFs';
+import type { Note, StorageAdapter } from '@/storage/types';
+import { KeyRing, generateSecret } from './crypto';
+import { SyncDb } from './db';
+import { FIELD } from './engine';
+import { disableFor, enableFor, type SwitchDeps } from './switch';
+import { HttpStatusError, type ConnectionHandlers, type Transport } from './transport';
+import { readLink, writeLink } from './vaultLink';
+import { createVaultSync, type VaultSync } from './vaultSync';
+
+// Der Markdown-Spiegel (Editor-Module) ist hier nicht Thema und braucht ein DOM.
+vi.mock('@/storage/vault/mirror', () => ({ buildMirror: async () => '' }));
+
+const schema = new Schema({
+  nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*', toDOM: () => ['p', 0] }, text: {} },
+});
+const doc = (...lines: string[]) => JSON.stringify({ type: 'doc', content: lines.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) });
+const textsOf = (json: string) => (json ? (JSON.parse(json).content as { content?: { text: string }[] }[]).map((p) => p.content?.[0]?.text ?? '').join('|') : '');
+
+async function until(cond: () => boolean | Promise<boolean>, ms = 4000) {
+  const t = Date.now();
+  while (!(await cond())) {
+    if (Date.now() - t > ms) throw new Error('Zeit abgelaufen');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+const running: VaultSync[] = [];
+let dbSeq = 0;
+
+interface Device {
+  vs: VaultSync;
+  adapter: StorageAdapter;
+}
+
+/** Ein Gerät: geöffneter Vault (`adapter`) mit laufendem Sync gegen den (Fake-)Server. */
+async function device(server: FakeServer, ring: KeyRing, adapter: StorageAdapter, transport?: Transport): Promise<Device> {
+  const vs = createVaultSync({
+    keys: ring,
+    db: await SyncDb.open(`vs-test-${dbSeq++}`),
+    transport: transport ?? server.client().transport,
+    adapter: () => adapter,
+    schema: () => schema,
+    backoff: [10],
+  });
+  running.push(vs);
+  await vs.start();
+  return { vs, adapter };
+}
+
+/** Lokale Änderung in der App (wie `storage.updateNote`): Speicher ändern und dem Sync melden. */
+async function appUpdate(d: Device, id: string, patch: Partial<Note>) {
+  const note = await d.adapter.updateNote(id, patch);
+  d.vs.hooks.afterUpdate(note!, patch);
+}
+
+const synced = (d: Device) => d.vs.engine.getStatus().conn === 'online' && d.vs.engine.getStatus().pending === 0 && !d.vs.engine.getStatus().seeding;
+
+let ring: KeyRing;
+let server: FakeServer;
+beforeEach(async () => {
+  (localStorage as MemoryStorage).clear();
+  resetAppVaultCache();
+  installFolderWatchEnv();
+  ring = await KeyRing.fromSecrets({ 1: generateSecret() });
+  server = new FakeServer();
+});
+afterEach(() => {
+  while (running.length) running.pop()!.stop();
+});
+
+/** Ordner-Vault mit Beobachtung wie im echten Betrieb (die Umgebung meldet Änderungen). */
+async function folderVault(fs = memoryFs(newMemoryFolder(), 'Schule')) {
+  const adapter: FolderAdapter = await openFolderAdapter(fs);
+  const stopWatching = adapter.watch();
+  return { fs, adapter, stopWatching };
+}
+
+async function findNoteFile(fs: ReturnType<typeof memoryFs>, id: string) {
+  for (const [path, f] of fs.folder.files) {
+    if (!path.startsWith('.mitschrift/notizen/')) continue;
+    const data = JSON.parse(await f.text.text()) as Record<string, unknown>;
+    if (data.id === id) return { path, data };
+  }
+  return null;
+}
+
+describe('Sync eines Ordner-Vaults mit einem App-Speicher-Vault auf einem anderen Gerät', () => {
+  it('Einschalten in A, aus der Cloud in B öffnen, Änderungen laufen in beide Richtungen', async () => {
+    const a = await folderVault();
+    const n1 = await a.adapter.createNote({ title: 'Mathe', content: doc('Ableitung') });
+    const n2 = await a.adapter.createNote({ title: 'Physik', content: doc('Kraft', 'Masse') });
+    const A = await device(server, ring, a.adapter);
+    await until(() => synced(A));
+
+    // B: neuer, leerer App-Speicher-Vault mit eigener Datenbank, verknüpft mit demselben Bereich.
+    const info = createAppVault('Schule (Cloud)');
+    const b = createIdbAdapter(dbNameFor(info.id));
+    const B = await device(server, ring, b);
+    await until(async () => (await b.listNotes()).length === 2);
+    const mathe = await b.getNote(n1.id);
+    expect(mathe?.title).toBe('Mathe');
+    expect(textsOf(mathe!.content)).toBe('Ableitung');
+    expect(textsOf((await b.getNote(n2.id))!.content)).toBe('Kraft|Masse');
+    expect(mathe?.updatedAt).toBe(n1.updatedAt); // Zeitstempel des anderen Geräts, nicht „jetzt“
+
+    // B ändert den Titel (Hook) und den Inhalt (Editor am Y.Doc); A bekommt beides in den Ordner.
+    await appUpdate(B, n1.id, { title: 'Analysis' });
+    const open = await B.vs.engine.openNote(n1.id);
+    const p = new Y.XmlElement('paragraph');
+    p.insert(0, [new Y.XmlText('Integral')]);
+    open.doc.getXmlFragment(FIELD).push([p]);
+    open.release();
+    await until(async () => (await a.adapter.getNote(n1.id))?.title === 'Analysis' && textsOf((await a.adapter.getNote(n1.id))!.content) === 'Ableitung|Integral');
+    const file = await findNoteFile(a.fs, n1.id);
+    expect(file?.data.title).toBe('Analysis');
+    expect(file?.path).toContain('Analysis'); // Dateiname folgt dem Titel
+    a.stopWatching();
+  });
+
+  it('Änderungen von außen im Ordner (anderer Editor) fließen in den Sync: ändern, anlegen, umbenennen, löschen', async () => {
+    const a = await folderVault();
+    const n1 = await a.adapter.createNote({ title: 'Eins', content: doc('alt') });
+    const A = await device(server, ring, a.adapter);
+    await until(() => synced(A));
+    const b = createIdbAdapter(dbNameFor(createAppVault('B').id));
+    await device(server, ring, b);
+    await until(async () => !!(await b.getNote(n1.id)));
+
+    // 1) Inhalt der Datei in einem anderen Editor geändert (mit neuer Bearbeitungszeit).
+    const f1 = (await findNoteFile(a.fs, n1.id))!;
+    a.fs.edit(f1.path, JSON.stringify({ ...f1.data, content: JSON.parse(doc('neu von außen')), updatedAt: n1.updatedAt + 5000 }));
+    await until(async () => textsOf((await b.getNote(n1.id))!.content) === 'neu von außen');
+    expect((await b.getNote(n1.id))?.updatedAt).toBe(n1.updatedAt + 5000);
+
+    // 2) Titel von außen geändert, Bearbeitungszeit unverändert (Handarbeit): kommt trotzdem an.
+    const f2 = (await findNoteFile(a.fs, n1.id))!;
+    a.fs.edit(f2.path, JSON.stringify({ ...f2.data, title: 'Zwei', content: JSON.parse(doc('von Hand')) }));
+    await until(async () => (await b.getNote(n1.id))?.title === 'Zwei' && textsOf((await b.getNote(n1.id))!.content) === 'von Hand');
+
+    // 3) Neue Notiz-Datei von außen angelegt (z. B. von einem Sync-Dienst gebracht).
+    const created = { format: 'mitschrift-note', version: 1, id: 'extern-1', title: 'Neu', folder: null, parentId: null, tags: [], starred: false, createdAt: 10, updatedAt: 20, content: JSON.parse(doc('Hallo')) };
+    a.fs.edit('.mitschrift/notizen/Neu.mitschrift.json', JSON.stringify(created));
+    await until(async () => !!(await b.getNote('extern-1')));
+    expect(textsOf((await b.getNote('extern-1'))!.content)).toBe('Hallo');
+
+    // 4) Datei von außen gelöscht: auf dem anderen Gerät ist die Notiz weg (Papierkorb).
+    const f4 = (await findNoteFile(a.fs, n1.id))!;
+    a.fs.erase(f4.path);
+    await until(async () => !(await b.getNote(n1.id)));
+    expect((await b.listTrash()).some((t) => t.id === n1.id)).toBe(true);
+    // Die andere Notiz ist unberührt.
+    expect(await b.getNote('extern-1')).toBeDefined();
+    a.stopWatching();
+  });
+
+  it('beim Start: Notizen, die bei geschlossener App von außen entstanden sind, gehen in den Sync', async () => {
+    const folder = newMemoryFolder();
+    const a1 = await folderVault(memoryFs(folder, 'V'));
+    const old = await a1.adapter.createNote({ title: 'Alt', content: doc('x') });
+    const A1 = await device(server, ring, a1.adapter);
+    await until(() => synced(A1));
+    A1.vs.stop();
+    a1.stopWatching();
+    // App zu: neue Datei im Ordner, vorhandene mit neuerer Zeit geändert.
+    const fs2 = memoryFs(folder, 'V');
+    const f = (await findNoteFile(fs2, old.id))!;
+    fs2.edit(f.path, JSON.stringify({ ...f.data, content: JSON.parse(doc('geändert')), updatedAt: old.updatedAt + 1000 }));
+    fs2.edit('.mitschrift/notizen/Dazu.mitschrift.json', JSON.stringify({ format: 'mitschrift-note', version: 1, id: 'dazu', title: 'Dazu', folder: null, parentId: null, tags: [], starred: false, createdAt: 1, updatedAt: 2, content: JSON.parse(doc('neu')) }));
+    const a2 = await folderVault(fs2);
+    await device(server, ring, a2.adapter);
+    const b = createIdbAdapter(dbNameFor(createAppVault('B').id));
+    await device(server, ring, b);
+    await until(async () => textsOf((await b.getNote(old.id))?.content ?? '') === 'geändert' && textsOf((await b.getNote('dazu'))?.content ?? '') === 'neu');
+    a2.stopWatching();
+  });
+
+  it('Löschen und Wiederherstellen in der App gehen durch den Ordner-Adapter', async () => {
+    const a = await folderVault();
+    const n = await a.adapter.createNote({ title: 'Weg', content: doc('x') });
+    const A = await device(server, ring, a.adapter);
+    await until(() => synced(A));
+    const b = createIdbAdapter(dbNameFor(createAppVault('B').id));
+    const B = await device(server, ring, b);
+    await until(async () => !!(await b.getNote(n.id)));
+    await b.deleteNote(n.id);
+    B.vs.hooks.afterDelete(n.id);
+    await until(async () => !(await a.adapter.getNote(n.id)));
+    expect((await a.adapter.listTrash()).some((t) => t.id === n.id)).toBe(true);
+    const back = await b.restoreNote(n.id);
+    B.vs.hooks.afterRestore(back!);
+    await until(async () => !!(await a.adapter.getNote(n.id)));
+    a.stopWatching();
+  });
+});
+
+describe('Sync ausschalten: Cloud-Kopie behalten oder löschen', () => {
+  /** Server-Zustand und lokale Daten, gegen die `switch.ts` arbeitet. */
+  function deps() {
+    const calls: string[] = [];
+    const state = { spaces: new Set<string>(), failDelete: false };
+    const d: SwitchDeps = {
+      async createSpace(name) {
+        const id = `space-${state.spaces.size + 1}`;
+        state.spaces.add(id);
+        calls.push(`create:${name}`);
+        return id;
+      },
+      async deleteSpace(id) {
+        if (state.failDelete) throw new Error('offline');
+        state.spaces.delete(id);
+        calls.push(`delete:${id}`);
+      },
+      async destroyLocal(id) {
+        calls.push(`destroyLocal:${id}`);
+      },
+    };
+    return { d, calls, state };
+  }
+
+  it('behalten: Gerät trennt sich, die Cloud-Kopie bleibt und andere Geräte syncen weiter; lokale Notizen bleiben', async () => {
+    const { d, calls, state } = deps();
+    const a = await folderVault();
+    const target = { kind: 'folder' as const, adapter: a.adapter };
+    const c = await enableFor(d, target, 'Schule');
+    expect(await readLink(target)).toEqual(c);
+    await expect(enableFor(d, target, 'Schule')).rejects.toThrow(); // schon an
+    const n = await a.adapter.createNote({ title: 'Bleibt', content: doc('lokal') });
+    const A = await device(server, ring, a.adapter);
+    await until(() => synced(A));
+    const b = createIdbAdapter(dbNameFor(createAppVault('B').id));
+    const B = await device(server, ring, b);
+    await until(async () => !!(await b.getNote(n.id)));
+
+    await disableFor(d, target, 'keep', () => A.vs.stop());
+    expect(await readLink(target)).toBeNull();
+    expect(state.spaces.has(c.spaceId)).toBe(true);
+    expect(calls).toEqual(['create:Schule', `destroyLocal:${c.spaceId}`]); // kein Aufruf zum Löschen auf dem Server
+    expect(await a.adapter.getNote(n.id)).toBeDefined();
+
+    // B arbeitet weiter, A bekommt nichts mehr.
+    await appUpdate(B, n.id, { title: 'Nur B' });
+    await until(() => synced(B));
+    await new Promise((r) => setTimeout(r, 150));
+    expect((await a.adapter.getNote(n.id))?.title).toBe('Bleibt');
+    a.stopWatching();
+  });
+
+  it('löschen: der Bereich wird auf dem Server gelöscht; scheitert das, bleibt alles verbunden', async () => {
+    const { d, calls, state } = deps();
+    const target = { kind: 'app' as const, id: 'v-1' };
+    const c = await enableFor(d, target, 'Cloud');
+    state.failDelete = true;
+    await expect(disableFor(d, target, 'delete')).rejects.toThrow('offline');
+    expect(await readLink(target)).toEqual(c);
+    expect(state.spaces.has(c.spaceId)).toBe(true);
+    state.failDelete = false;
+    await disableFor(d, target, 'delete');
+    expect(state.spaces.size).toBe(0);
+    expect(await readLink(target)).toBeNull();
+    expect(calls.slice(-2)).toEqual([`delete:${c.spaceId}`, `destroyLocal:${c.spaceId}`]);
+    // Nicht verknüpft: nichts zu tun.
+    expect(await disableFor(d, target, 'delete')).toBeNull();
+  });
+
+  it('anderes Gerät: nach „löschen“ meldet der Server 410, der Vault wird lokal getrennt und die Notizen bleiben', async () => {
+    const { d, state } = deps();
+    // Gerät B (App-Speicher) ist mit dem Bereich verbunden und hat Notizen.
+    const target = { kind: 'app' as const, id: 'b-vault' };
+    const c = await enableFor(d, target, 'Cloud');
+    const b = createIdbAdapter('b-gone-db');
+    const n = await b.createNote({ title: 'Meine Notiz', content: doc('wichtig') });
+    // Der Server hat den Bereich gelöscht: jede Anfrage bekommt 410.
+    const net = server.client();
+    const gone: Transport = {
+      async fetchUpdates() {
+        throw new HttpStatusError(410);
+      },
+      async compact() {
+        throw new HttpStatusError(410);
+      },
+      connect(h: ConnectionHandlers) {
+        setTimeout(() => h.onDenied(410), 0);
+        return { send() {}, close() {} };
+      },
+    };
+    void net;
+    const B = await device(server, ring, b, gone);
+    await until(() => B.vs.engine.getStatus().denied === 410);
+    expect(B.vs.engine.getStatus().conn).toBe('denied');
+    // Das tut `handleGone` (index.ts): lokal trennen wie „behalten“, ohne den Server zu fragen.
+    state.spaces.add(c.spaceId);
+    await disableFor(d, target, 'keep', () => B.vs.stop());
+    expect(await readLink(target)).toBeNull();
+    expect((await b.getNote(n.id))?.title).toBe('Meine Notiz');
+    expect(textsOf((await b.getNote(n.id))!.content)).toBe('wichtig');
+  });
+
+  it('Verknüpfung per Zuordnung: Einschalten auf Vault A ändert Vault B nicht', async () => {
+    const { d } = deps();
+    const t1 = { kind: 'app' as const, id: 'x' };
+    const t2 = { kind: 'app' as const, id: 'y' };
+    await enableFor(d, t1, 'X');
+    expect(await readLink(t2)).toBeNull();
+    await writeLink(t2, { spaceId: 'fremd' });
+    await disableFor(d, t1, 'keep');
+    expect((await readLink(t2))?.spaceId).toBe('fremd');
+  });
+});

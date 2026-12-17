@@ -16,7 +16,7 @@ export interface ConnectionHandlers {
   onOpen(): void;
   onMessage(text: string): void;
   onClose(): void;
-  /** Server verweigert den Zugang (401 nicht angemeldet, 403 kein Mitglied) – nicht endlos wiederholen. */
+  /** Server verweigert den Zugang (401 nicht angemeldet, 403 kein Mitglied, 410 Bereich gelöscht) – nicht endlos wiederholen. */
   onDenied(status: number): void;
 }
 
@@ -33,7 +33,8 @@ export class HttpStatusError extends Error {
   }
 }
 
-export const isDenied = (e: unknown): e is HttpStatusError => e instanceof HttpStatusError && (e.status === 401 || e.status === 403);
+/** 401 nicht angemeldet · 403 kein Mitglied · 410 der Bereich wurde gelöscht (der Vault ist nicht mehr synchronisiert). */
+export const isDenied = (e: unknown): e is HttpStatusError => e instanceof HttpStatusError && (e.status === 401 || e.status === 403 || e.status === 410);
 
 /** Adresse der Produktion – so erreicht die App den Server, und so sehen Links aus, die sie teilt (nie `tauri://`). */
 export const PROD_ORIGIN = 'https://notes.maltee.dev';

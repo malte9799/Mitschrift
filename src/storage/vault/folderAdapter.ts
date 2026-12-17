@@ -29,6 +29,8 @@ const FILES_DIR = 'Anhänge';
 const NOTES_DIR = `${META_DIR}/notizen`;
 const VERSIONS_DIR = `${META_DIR}/verlauf`;
 const versionsPath = (noteId: string) => `${VERSIONS_DIR}/${noteId.replace(/[^\w-]/g, '_')}.json`;
+/** Verknüpfung dieses Ordners mit einem Sync-Bereich: `{ "spaceId": "…" }`. Liegt im Ordner, überlebt also Umbenennen und Verschieben. */
+export const SYNC_LINK_PATH = `${META_DIR}/sync.json`;
 const notePath = (stem: string) => `${NOTES_DIR}/${stem}${NOTE_EXT}`;
 
 const META = {
@@ -80,6 +82,10 @@ export interface FolderAdapter extends StorageAdapter {
   mirrorNames(): Set<string>;
   /** IDs der gespeicherten Anhänge. */
   fileIds(): string[];
+  /** Bereich, mit dem dieser Ordner synchronisiert wird (`.mitschrift/sync.json`); `null` ohne Sync. */
+  readSyncLink(): Promise<{ spaceId: string } | null>;
+  /** Setzt oder (mit `null`) entfernt die Verknüpfung. */
+  writeSyncLink(link: { spaceId: string } | null): Promise<void>;
   /** Hält den Abgleich mit dem Ordner an (`true`) oder lässt ihn wieder zu – während eines Imports. */
   holdScan(on: boolean): void;
 }
@@ -696,6 +702,18 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       return note;
     },
 
+    async putSynced(id, patch) {
+      const prev = notes.get(id);
+      if (!prev) return undefined;
+      const next = { ...prev, ...patch, id };
+      notes.set(id, next);
+      await persistNote(next);
+      return next;
+    },
+
+    readSyncLink: () => readSyncLinkFile(fs),
+    writeSyncLink: (link) => writeSyncLinkFile(fs, link),
+
     async updateNote(id, patch: NotePatch) {
       const prev = notes.get(id);
       if (!prev) return undefined;
@@ -1088,4 +1106,26 @@ export async function folderHasVault(fs: VaultFs) {
     if (entry.name === META_DIR || (entry.kind === 'file' && entry.name.endsWith(NOTE_EXT))) return true;
   }
   return false;
+}
+
+/** Sind im Ordner keine Dateien außer Betriebssystem-Krümeln (`.DS_Store` …)? Nur dort lässt sich ein Cloud-Vault anlegen. */
+export async function folderIsEmpty(fs: VaultFs) {
+  const junk = new Set(['.ds_store', 'thumbs.db', 'desktop.ini', '.localized']);
+  return (await fs.list('')).every((e) => junk.has(e.name.toLowerCase()));
+}
+
+/** Sync-Verknüpfung eines Ordners lesen, ohne ihn als Vault zu öffnen (z. B. für Vaults, die gerade nicht offen sind). */
+export async function readSyncLinkFile(fs: VaultFs): Promise<{ spaceId: string } | null> {
+  try {
+    const f = await fs.read(SYNC_LINK_PATH);
+    const data = f ? (JSON.parse(await f.blob.text()) as { spaceId?: unknown }) : null;
+    return typeof data?.spaceId === 'string' && data.spaceId ? { spaceId: data.spaceId } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeSyncLinkFile(fs: VaultFs, link: { spaceId: string } | null): Promise<void> {
+  if (link) await fs.write(SYNC_LINK_PATH, `${JSON.stringify({ spaceId: link.spaceId }, null, 2)}\n`);
+  else await fs.remove(SYNC_LINK_PATH);
 }

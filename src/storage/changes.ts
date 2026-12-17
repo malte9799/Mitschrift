@@ -10,6 +10,8 @@ export interface ExternalChange {
   properties?: boolean;
   /** Lernstände der Karteikarten (fehlt = unverändert). */
   reviews?: boolean;
+  /** `sync`: Die Änderung kommt vom Sync selbst (anderes Gerät) – der Sync reicht sie nicht noch einmal weiter. */
+  source?: 'sync';
 }
 
 const EXTERNAL_CHANGE_EVENT = 'mitschrift:external-change';

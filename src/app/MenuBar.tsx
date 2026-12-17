@@ -337,6 +337,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
             { label: builtinStorageName, checked: vault.kind === 'browser', action: () => void unlinkFolder() },
             ...(vault.kind === 'folder' ? [{ label: `Ordner „${vault.name}“`, checked: true, action: () => undefined }] : []),
             SEP,
+            { label: 'Vaults verwalten …', shortcut: '⇧⌘O', bind: true, action: () => setVaultManagerOpen(true) },
             folderSupported
               ? { label: vault.kind === 'folder' ? 'Anderen Ordner wählen …' : 'Ordner wählen …', action: () => void pickFolder() }
               : { label: 'Ordner wählen (nur Chrome/Edge)', disabled: true },
@@ -689,7 +690,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const dialogs = (
     <>
       <AboutDialog open={about} onClose={() => setAbout(false)} />
-      {isTauri && managerOpen && <VaultManager mode="overlay" />}
+      {managerOpen && <VaultManager mode="overlay" />}
       <ContextMenuHost />
       <ReportDialogHost />
       <ShareDialogHost />

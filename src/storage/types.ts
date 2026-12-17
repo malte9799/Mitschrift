@@ -159,6 +159,11 @@ export interface StorageAdapter {
   getNote(id: string): Promise<Note | undefined>;
   createNote(init?: NotePatch): Promise<Note>;
   updateNote(id: string, patch: NotePatch): Promise<Note | undefined>;
+  /**
+   * Nur für den Sync: Änderungen eines anderen Geräts übernehmen, mit dessen Zeitstempel (`updateNote` setzt immer „jetzt“,
+   * dann sähe jede abgeglichene Notiz frisch bearbeitet aus). Ruft keine Sync-Hooks auf, wenn man den Adapter direkt nutzt.
+   */
+  putSynced?(id: string, patch: Partial<Note>): Promise<Note | undefined>;
   /** Verschiebt die Notiz in den Papierkorb; ihre Unterseiten rücken eine Ebene nach oben. */
   deleteNote(id: string): Promise<void>;
   /** Notizen im Papierkorb, zuletzt gelöschte zuerst. */

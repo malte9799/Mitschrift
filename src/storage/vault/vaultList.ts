@@ -7,6 +7,8 @@ import { useSyncExternalStore } from 'react';
 export interface VaultEntry {
   path: string;
   lastOpened: number;
+  /** Sync-Bereich dieses Vaults (Cloud-Symbol in der Liste); die maßgebliche Verknüpfung liegt im Ordner (`.mitschrift/sync.json`). */
+  spaceId?: string;
 }
 
 const KEY = 'mitschrift.vaults';
@@ -48,8 +50,17 @@ export function useVaultList() {
 }
 
 /** Vault (neu) in die Liste aufnehmen bzw. als zuletzt geöffnet markieren. */
-export function rememberVault(path: string) {
-  write([{ path, lastOpened: Date.now() }, ...read().filter((v) => v.path !== path)]);
+export function rememberVault(path: string, spaceId?: string | null) {
+  const prev = read().find((v) => v.path === path);
+  const space = spaceId === undefined ? prev?.spaceId : (spaceId ?? undefined);
+  write([{ path, lastOpened: Date.now(), ...(space ? { spaceId: space } : {}) }, ...read().filter((v) => v.path !== path)]);
+}
+
+/** Merkt (oder löscht mit `null`) den Sync-Bereich eines Vaults in der Liste, ohne ihn als „zuletzt geöffnet“ zu markieren. */
+export function setVaultSpace(path: string, spaceId: string | null) {
+  const list = read();
+  if (!list.some((v) => v.path === path)) return;
+  write(list.map((v) => (v.path === path ? { path: v.path, lastOpened: v.lastOpened, ...(spaceId ? { spaceId } : {}) } : v)));
 }
 
 /** Nur aus der Liste nehmen – der Ordner selbst bleibt unverändert. */
