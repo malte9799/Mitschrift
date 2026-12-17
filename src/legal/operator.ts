@@ -26,14 +26,14 @@ export interface Operator {
 }
 
 export const OPERATOR: Operator = {
-  name: '[Name eintragen]',
-  street: '[Straße und Hausnummer eintragen]',
-  city: '[PLZ und Ort eintragen]',
-  email: '[E-Mail-Adresse eintragen]',
+  name: 'Malte Hilpert',
+  street: 'Gallentiner Chaussee 3',
+  city: 'Bad Kleinen',
+  email: 'hilpertmalte@gmail.com',
   phone: null,
   responsible: null,
   vatId: null,
-  authority: '[Zuständige Datenschutz-Aufsichtsbehörde eintragen]',
+  authority: 'Der Landesbeauftragte für Datenschutz und Informationsfreiheit Mecklenburg-Vorpommern, Werderstraße 74a, 19055 Schwerin',
 };
 
 /** Ein Platzhalter ist ein Text in eckigen Klammern, der „eintragen“ enthält. */
