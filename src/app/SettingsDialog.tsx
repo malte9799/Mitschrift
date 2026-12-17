@@ -17,6 +17,7 @@ import { SpacesSettings } from './SpacesSettings';
 import { LegalLinks } from '@/legal/LegalLinks';
 import { betaEnabled } from '@/sync/beta';
 import { SyncSettings } from './SyncSettings';
+import { SyncSwitch } from './SyncSwitch';
 import { folderSupported, setVaultManagerOpen, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
@@ -512,6 +513,14 @@ function useEntries(actions: SettingsActions): Entry[] {
           </button>
         </span>
       ),
+    },
+    {
+      section: 'storage' as const,
+      group: 'Sync',
+      title: 'Sync (experimentell)',
+      hint: 'Konto, Ende-zu-Ende-verschlüsselter Sync zwischen Geräten und Teilen – Beta. Aus: Konto und Sync sind ausgeblendet, deine Notizen bleiben lokal.',
+      keywords: 'sync konto beta experimentell synchronisieren teilen cloud datenschutz',
+      control: <SyncSwitch onNavigate={actions.openRoute} />,
     },
     ...(!betaEnabled() ? [] : [{
       section: 'account' as const,

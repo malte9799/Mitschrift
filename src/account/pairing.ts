@@ -1,5 +1,7 @@
 import { fromBase64Url, toBase64Url } from '@/sync/crypto';
 import { generateKeyPair, openSealed, pairingCode, seal, type KeyPair } from '@/sync/keys';
+import { isTauri } from '@/platform';
+import { linkOrigin } from '@/sync/transport';
 import { ApiError, api, apiOrigin, authClient, storeToken } from './client';
 import { exportAmk, refreshKeyState, unlockWithAmk } from './keyState';
 
@@ -16,7 +18,7 @@ export interface PairingRequest {
   keys: KeyPair;
 }
 
-export const pairingLink = (requestId: string, pk: string) => `${apiOrigin}/koppeln#r=${requestId}&pk=${pk}`;
+export const pairingLink = (requestId: string, pk: string) => `${linkOrigin(isTauri, { origin: apiOrigin })}/koppeln#r=${requestId}&pk=${pk}`;
 
 export async function startPairing(): Promise<PairingRequest> {
   const keys = generateKeyPair();
@@ -47,7 +49,7 @@ export async function claimPairing(req: PairingRequest): Promise<void> {
   });
   if (!res.ok) throw new ApiError(res.status, 'Die Kopplung ist abgelaufen oder schon benutzt.');
   const token = res.headers.get('set-auth-token');
-  if (token) storeToken(token);
+  if (token) await storeToken(token);
   const { userId, sealedAmk } = (await res.json()) as { userId: string; sealedAmk: string };
   const amk = await openSealed(req.keys.privateKey, fromBase64Url(sealedAmk), `pairing:${req.requestId}`);
   await unlockWithAmk(userId, amk);

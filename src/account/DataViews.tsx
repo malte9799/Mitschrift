@@ -43,7 +43,7 @@ export function DataSettings({ onBackup }: { onBackup: () => void }) {
       return setError(e instanceof ApiError ? e.message : 'Das Konto konnte nicht gelöscht werden.');
     }
     await authClient.signOut().catch(() => undefined);
-    clearToken();
+    await clearToken();
     await forgetKeys().catch(() => undefined);
     await refetch();
     setBusy(false);

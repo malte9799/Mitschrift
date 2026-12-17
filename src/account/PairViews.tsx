@@ -415,6 +415,36 @@ export function AddDevice({ onDone }: { onDone: () => void }) {
   );
 }
 
+/**
+ * Neues Gerät ohne Kamera-App-Link (Desktop-App: dort öffnet ein gescannter Link den Browser, nicht die App):
+ * den Link des QR-Codes vom anderen Gerät einfügen und genauso beitreten.
+ */
+export function OfferPaste({ onDone }: { onDone: () => void }) {
+  const [text, setText] = useState('');
+  const [link, setLink] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  if (link) return <OfferJoin hash={link} onDone={onDone} />;
+  return (
+    <form
+      style={{ display: 'grid', gap: 6 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (parseOfferLink(text)) setLink(text);
+        else setError('Das ist kein Link aus dem QR-Code des anderen Geräts (…/koppeln#o=…).');
+      }}
+    >
+      <span className="mb-settings-value">Kein Scan möglich? Auf dem anderen Gerät „Link kopieren“ wählen und hier einfügen:</span>
+      <span className="mb-settings-btns">
+        <input style={{ flex: 1, minWidth: 0 }} value={text} onChange={(e) => (setText(e.target.value), setError(''))} placeholder="Link einfügen (…/koppeln#o=…)" aria-label="Link aus dem QR-Code" autoComplete="off" />
+        <button type="submit" className="b-btn" disabled={!text.trim()}>
+          Beitreten
+        </button>
+      </span>
+      {error && <span role="alert">{error}</span>}
+    </form>
+  );
+}
+
 /** Neues Gerät hat `/koppeln#o=…&pk=…` geöffnet (Kamera-App): beitreten, Code zeigen, auf die Bestätigung warten, entsperren. Keine Anmeldung nötig. */
 export function OfferJoin({ hash, onDone }: { hash: string; onDone: () => void }) {
   const [joined, setJoined] = useState<Joined | null>(null);

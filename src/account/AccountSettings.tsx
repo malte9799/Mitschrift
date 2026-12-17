@@ -66,7 +66,7 @@ export function AccountSettings() {
   }
 
   async function localSignOut() {
-    clearToken();
+    await clearToken();
     // Die Schlüssel dieses Kontos bleiben nicht auf einem abgemeldeten Gerät.
     await forgetKeys().catch(() => undefined);
     await refetch();

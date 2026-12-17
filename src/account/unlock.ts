@@ -13,6 +13,8 @@ import {
   verifyOfferJoinMac,
   type KeyPair,
 } from '@/sync/keys';
+import { isTauri } from '@/platform';
+import { linkOrigin } from '@/sync/transport';
 import { ApiError, api, apiOrigin, authClient, storeToken } from './client';
 import { exportAmk, refreshKeyState, unlockWithAmk } from './keyState';
 import { currentUser } from './useSession';
@@ -234,7 +236,7 @@ export interface Offer {
   secret: Uint8Array;
 }
 
-export const offerLink = (id: string, pk: string, secret: string) => `${apiOrigin}/koppeln#o=${id}&pk=${pk}&s=${secret}`;
+export const offerLink = (id: string, pk: string, secret: string) => `${linkOrigin(isTauri, { origin: apiOrigin })}/koppeln#o=${id}&pk=${pk}&s=${secret}`;
 
 export async function createOffer(): Promise<Offer> {
   const keys = generateKeyPair();
@@ -354,7 +356,7 @@ export async function claimJoined(j: Joined): Promise<void> {
   });
   if (!res.ok) throw new ApiError(res.status, 'Das Angebot ist abgelaufen oder schon benutzt.');
   const token = res.headers.get('set-auth-token');
-  if (token) storeToken(token);
+  if (token) await storeToken(token);
   const { userId, sealedAmk } = (await res.json()) as { userId: string; sealedAmk: string };
   await unlockWithAmk(userId, await openSealed(j.keys.privateKey, fromBase64Url(sealedAmk), aad(j.id)));
   authClient.$store.notify('$sessionSignal');

@@ -5,7 +5,7 @@ import { closeKeyDialog, keyDialogState, openKeyDialog, subscribeKeyDialog } fro
 import { extractRecoveryKey } from '@/sync/keys';
 import { finishSetup, prepareSetup, regenerateRecoveryKey, unlockWithRecovery, type PendingSetup } from './keyState';
 import { ApiError } from './client';
-import { AddDevice, PairShow } from './PairViews';
+import { AddDevice, OfferPaste, PairShow } from './PairViews';
 import { passkeySupport } from './passkey';
 import { AddPasskeyButton } from './PasskeyViews';
 import { LockedScreen } from './UnlockViews';
@@ -189,7 +189,12 @@ export function KeyDialog() {
                 <span className="mb-settings-value">{error || 'Erzeuge Schlüssel …'}</span>
               ))}
 
-            {mode === 'pair' && <PairShow onDone={closeKeyDialog} />}
+            {mode === 'pair' && (
+              <>
+                <PairShow onDone={closeKeyDialog} />
+                <OfferPaste onDone={closeKeyDialog} />
+              </>
+            )}
             {mode === 'approve' && <AddDevice onDone={closeKeyDialog} />}
             {mode === 'unlock' && <LockedScreen onDone={closeKeyDialog} />}
 

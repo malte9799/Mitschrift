@@ -35,9 +35,28 @@ export class HttpStatusError extends Error {
 
 export const isDenied = (e: unknown): e is HttpStatusError => e instanceof HttpStatusError && (e.status === 401 || e.status === 403);
 
-/** Basis-URL der API: im Browser dieselbe Domain, in der App die feste Adresse. */
-export function apiBase(isApp: boolean, loc: { protocol: string; host: string } = location): { http: string; ws: string } {
-  if (isApp) return { http: 'https://notes.maltee.dev', ws: 'wss://notes.maltee.dev' };
+/** Adresse der Produktion – so erreicht die App den Server, und so sehen Links aus, die sie teilt (nie `tauri://`). */
+export const PROD_ORIGIN = 'https://notes.maltee.dev';
+
+/** Ursprung für Links, die man weitergibt (Einladung, Freigabe, Kopplung): in der App immer die Produktion, nie `tauri://`. */
+export const linkOrigin = (isApp: boolean, loc: { origin: string } = location) => (isApp ? PROD_ORIGIN : loc.origin);
+
+/**
+ * Basis-URL der API: im Browser dieselbe Domain, in der App die feste Adresse. Entwicklungs-Builds der App reden nie mit der Produktion,
+ * sondern mit dem lokalen Worker (`VITE_SYNC_API`, Vorgabe `http://localhost:8787`), damit beim Testen keine echten Konten entstehen.
+ */
+export function apiBase(
+  isApp: boolean,
+  loc: { protocol: string; host: string } = location,
+  env: { DEV?: boolean; VITE_SYNC_API?: string } = import.meta.env,
+): { http: string; ws: string } {
+  if (isApp) {
+    if (env.DEV) {
+      const http = (env.VITE_SYNC_API || 'http://localhost:8787').replace(/\/+$/, '');
+      return { http, ws: http.replace(/^http/, 'ws') };
+    }
+    return { http: PROD_ORIGIN, ws: PROD_ORIGIN.replace(/^http/, 'ws') };
+  }
   return { http: '', ws: `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}` };
 }
 
