@@ -1,6 +1,6 @@
 [package]
 name = "mitschrift"
-version = "1.1.0"
+version = "1.1.1"
 description = "Mitschrift – Notizen mit Lern-Blöcken"
 authors = ["Malte Hilpert"]
 license = "CC-BY-NC-4.0"
