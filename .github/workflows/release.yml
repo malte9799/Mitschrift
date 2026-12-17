@@ -138,6 +138,33 @@ jobs:
             exit 1
           fi
 
+      # Das Zertifikat ist selbst signiert. Tauri sucht die Identität mit `security find-identity -v`, das nur vertraute
+      # Zertifikate listet – auf dem frischen Runner bricht der Build dann mit „failed to resolve signing identity“ ab.
+      # Darum importieren wir es selbst und geben Tauri den SHA-1-Fingerabdruck: Den nimmt codesign ohne Vertrauensprüfung.
+      - name: Zertifikat in eigenen Schlüsselbund
+        if: matrix.system == 'mac'
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kcpw="$(uuidgen)"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          printf '%s' "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security find-identity -p codesigning "$kc"
+          hash="$(security find-identity -p codesigning "$kc" | awk '/Mitschrift Code Signing/ { print $2; exit }')"
+          if [ -z "$hash" ]; then
+            echo "::error::Identität „Mitschrift Code Signing“ nicht im importierten Zertifikat gefunden."
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$hash" >> "$GITHUB_ENV"
+
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -163,11 +190,8 @@ jobs:
           # Schlüssel lokal unter ~/.tauri/mitschrift.key – geht er verloren, können installierte Apps keine Updates mehr annehmen.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-          # macOS: Tauri importiert das Zertifikat in einen eigenen Schlüsselbund und signiert damit. Das Zertifikat darf
-          # nie wechseln, sonst gelten die Freigaben der Nutzer nicht mehr (siehe scripts/release-mac.mjs).
-          APPLE_CERTIFICATE: ${{ matrix.system == 'mac' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ matrix.system == 'mac' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ matrix.system == 'mac' && 'Mitschrift Code Signing' || '' }}
+          # macOS: signiert mit dem Fingerabdruck aus dem Schritt „Zertifikat in eigenen Schlüsselbund“ (APPLE_SIGNING_IDENTITY
+          # steht dafür in GITHUB_ENV). Das Zertifikat darf nie wechseln, sonst gelten die Freigaben der Nutzer nicht mehr.
         with:
           releaseId: ${{ needs.prepare.outputs.id }}
           args: ${{ matrix.args }}
