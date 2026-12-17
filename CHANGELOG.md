@@ -2,6 +2,28 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## 1.1.0
+
+Eine neu gebaute Block-Leiste und ein Handbuch, das jede Funktion vorführt.
+
+### Block-Leiste
+- **Einfügen** neu sortiert: Blöcke stehen in Gruppen (Text, Struktur & Daten, Medien, Diagramme, Lernen, Überarbeiten). Verwandte Blöcke – etwa die fünf Hinweis-Kästen oder die Trennlinien – teilen sich eine Karte mit kleinen Vorschaubildern.
+- Alle Vorschaubilder neu gezeichnet, passend zu jedem Farbschema.
+- Suche oben in der Leiste: Enter fügt den ersten Treffer ein, Esc leert sie. Darunter die zuletzt benutzten Blöcke. Gruppen lassen sich einklappen.
+- **Format** neu aufgebaut: Abschnitte für Absatzstil, Text, Absatz, Textfarbe und Marker. Fett, Kursiv & Co. als klare Zeichen, dazu „Formatierung entfernen“.
+
+### Handbuch
+- Jede Seite zeigt, was sie beschreibt: echte Randnotizen und Kommentare im Rand, die Seite als Präsentation, Aufgaben mit Datum, Karteikarten, Quiz, Zuordnen und Reihenfolge zum Durchspielen.
+- Knöpfe „Ausprobieren“ öffnen die echte Funktion – Suche, Schnellerfassung, Fokus-Modus, Drucken, Kalender, Graph oder die passenden Einstellungen. Selbst ändern sie nichts.
+- Die Leiste oben ist weg. Lernmodus und Präsentieren starten mit einem Knopf auf der Seite, der beim Scrollen stehen bleibt – genau wie die Navigation links.
+- Die Beispiele handeln jetzt von Geschichte statt Biologie.
+
+### Behoben
+- Der Reiter „Info“ in der Block-Leiste wird nicht mehr abgeschnitten.
+
+### Hinter den Kulissen
+- Die Mac-App wird jetzt direkt auf GitHub gebaut und mit dem festen Zertifikat signiert. Ein Release erscheint erst, wenn alle Systeme fertig sind.
+
 ## 1.0.1
 
 - **macOS:** Fragt das System nach dem Schlüsselbund („Mitschrift-WebCrypto-Hauptschlüssel“), erklärt die App das jetzt in einem Hinweis. Bei Ablehnung warnt sie, dass Konto und Sync auf diesem Gerät aus bleiben. Die Notizen sind davon nicht betroffen.
