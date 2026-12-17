@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from 'react';
+import { isTauri } from '@/platform';
+
 /** Einstellungen als eigene Seite: Pfade der Bereiche, Rückweg und die Aktionen, die das Menü bereitstellt. */
 
 export const SETTINGS_PATH = '/einstellungen';
@@ -40,3 +43,57 @@ export function rememberReturn(path: string) {
   if (!isSettingsPath(path)) returnTo = path;
 }
 export const settingsReturn = () => returnTo;
+
+/** Bereiche der Einstellungen in Gruppen – die Navigation steht am Desktop in der linken Seitenleiste. */
+export const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
+  {
+    label: 'Präferenzen',
+    items: [
+      { id: 'general', label: 'Allgemein' },
+      { id: 'writing', label: 'Schreiben' },
+      { id: 'learning', label: 'Lernen' },
+      { id: 'appearance', label: 'Erscheinungsbild' },
+    ],
+  },
+  ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren' }] }] : []),
+  {
+    label: 'Daten',
+    items: [
+      { id: 'storage', label: 'Speicher & Backup' },
+      { id: 'account', label: 'Konto' },
+    ],
+  },
+  {
+    label: 'Hilfe',
+    items: [
+      { id: 'shortcuts', label: 'Tastenkürzel' },
+      { id: 'about', label: 'Über Mitschrift' },
+    ],
+  },
+];
+
+/** Zuletzt offener Bereich (am Desktop öffnet `/einstellungen` dort). */
+let last: SectionId = 'general';
+export const lastSection = () => last;
+export const setLastSection = (id: SectionId) => void (last = id);
+
+/** Suchtext der Einstellungen – Eingabe in der Seitenleiste, Ergebnisse auf der Seite. */
+let query = '';
+const listeners = new Set<() => void>();
+export function setSettingsQuery(next: string) {
+  if (next === query) return;
+  query = next;
+  listeners.forEach((l) => l());
+}
+export function useSettingsQuery() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => query,
+  );
+}
+
+/** Ab dieser Breite liegt die Seitenleiste über dem Inhalt (siehe app.css) – dann bleibt die Navigation auf der Seite. */
+export const SIDE_OVERLAY_QUERY = '(max-width: 860px)';

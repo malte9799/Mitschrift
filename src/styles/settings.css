@@ -5,6 +5,9 @@
 .st-inner{max-width:1080px;margin:0 auto;padding:44px 40px 96px}
 .st-head h1{margin:0 0 30px;font-size:27px;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
 .st-body{display:grid;grid-template-columns:210px minmax(0,1fr);gap:56px;align-items:start}
+/* Navigation in der Seitenleiste: hier nur der Bereich. */
+.st-page.is-nav-side .st-inner{max-width:760px}
+.st-page.is-nav-side .st-body{grid-template-columns:minmax(0,1fr)}
 
 /* Linke Spalte */
 .st-nav{position:sticky;top:20px;display:flex;flex-direction:column;gap:20px}

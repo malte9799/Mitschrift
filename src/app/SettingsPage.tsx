@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { themeMeta, useTheme, type Theme } from './theme';
 import { codeThemeMeta, useCodeTheme, type CodeTheme } from './codeTheme';
 import { ZOOM_STEPS, setZoom, useDocZoom } from './docZoom';
@@ -25,38 +25,14 @@ import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
 import { version as APP_VERSION } from '../../package.json';
 import { useIsMobile } from '@/hooks/useMedia';
-import { getSettingsActions, sectionFromSlug, settingsPath, settingsReturn, type SectionId, type SettingsActions } from './settingsNav';
+import { NAV, SIDE_OVERLAY_QUERY, getSettingsActions, lastSection, sectionFromSlug, setLastSection, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery, type SectionId, type SettingsActions } from './settingsNav';
+import { useMedia } from '@/hooks/useMedia';
+import type { LayoutContext } from './AppLayout';
 import type { ConnectorEntry } from '@/connectors/settings';
 
 /** Menü-Aktionen plus Navigation innerhalb der App. */
 type Actions = SettingsActions & { openRoute: (path: string) => void };
 
-const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
-  {
-    label: 'Präferenzen',
-    items: [
-      { id: 'general', label: 'Allgemein' },
-      { id: 'writing', label: 'Schreiben' },
-      { id: 'learning', label: 'Lernen' },
-      { id: 'appearance', label: 'Erscheinungsbild' },
-    ],
-  },
-  ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren' }] }] : []),
-  {
-    label: 'Daten',
-    items: [
-      { id: 'storage', label: 'Speicher & Backup' },
-      { id: 'account', label: 'Konto' },
-    ],
-  },
-  {
-    label: 'Hilfe',
-    items: [
-      { id: 'shortcuts', label: 'Tastenkürzel' },
-      { id: 'about', label: 'Über Mitschrift' },
-    ],
-  },
-];
 const SECTION_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))) as Record<SectionId, string>;
 /** Ein Satz unter der Bereichsüberschrift. */
 const SECTION_INTRO: Record<SectionId, string> = {
@@ -132,7 +108,6 @@ function formatBytes(n: number) {
 
 
 /** Zuletzt besuchten Bereich merken, solange die App offen ist. */
-let lastSection: SectionId = 'general';
 
 /** Vorschaufarben der Designs (Papier, Schrift, Akzent), wie in tokens.css. */
 const THEME_SWATCH: Partial<Record<Theme, [string, string, string]>> = {
@@ -862,8 +837,13 @@ export function SettingsPage() {
   const mobile = useIsMobile();
   const fromUrl = sectionFromSlug(slug);
   // Auf dem Handy zeigt `/einstellungen` erst die Liste, am Desktop gleich den zuletzt offenen Bereich.
-  const section: SectionId | null = fromUrl ?? (mobile ? null : lastSection);
-  const [query, setQuery] = useState('');
+  const section: SectionId | null = fromUrl ?? (mobile ? null : lastSection());
+  const query = useSettingsQuery();
+  const setQuery = setSettingsQuery;
+  // Am Desktop mit offener Seitenleiste stehen Suche und Bereiche dort (siehe Sidebar), nicht auf der Seite.
+  const { sidebarOpen } = useOutletContext<LayoutContext>();
+  const overlay = useMedia(SIDE_OVERLAY_QUERY);
+  const navInSide = sidebarOpen && !overlay;
   const searchRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -883,9 +863,11 @@ export function SettingsPage() {
 
   useEffect(() => {
     document.title = 'Einstellungen – Mitschrift';
+    // Suche beim Verlassen der Einstellungen vergessen.
+    return () => setSettingsQuery('');
   }, []);
   useEffect(() => {
-    if (fromUrl) lastSection = fromUrl;
+    if (fromUrl) setLastSection(fromUrl);
     mainRef.current?.scrollTo({ top: 0 });
   }, [fromUrl]);
 
@@ -949,15 +931,15 @@ export function SettingsPage() {
 
   const showMain = !mobile || section || q;
   return (
-    <div className={`mb-settings st-page${mobile ? ' is-mobile' : ''}`}>
+    <div className={`mb-settings st-page${mobile ? ' is-mobile' : ''}${navInSide ? ' is-nav-side' : ''}`}>
       <div className="st-inner">
-        {(!mobile || !section || q) && (
+        {!navInSide && (!mobile || !section || q) && (
           <header className="st-head">
             <h1>Einstellungen</h1>
           </header>
         )}
         <div className="st-body">
-          {(!mobile || (!section && !q) || q) && nav}
+          {!navInSide && (!mobile || (!section && !q) || q) && nav}
           {showMain && (
             <main ref={mainRef} className="st-main">
               {mobile && section && !q && (

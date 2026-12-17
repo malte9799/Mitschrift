@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@/blocks/collection/Popover';
 import { builtinTemplates, userTemplates } from './templates';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -29,6 +29,9 @@ import { InstallButton } from './InstallButton';
 import { VaultSwitcher, useCurrentVault } from './VaultSwitcher';
 import { CloudBadge } from './CloudBadge';
 import { builtinStorageName } from '@/platform';
+import { SettingsSideNav } from './SettingsSideNav';
+import { SIDE_OVERLAY_QUERY, isSettingsPath, settingsPath, settingsReturn } from './settingsNav';
+import { useMedia } from '@/hooks/useMedia';
 import { noteMenu } from './noteMenu';
 import { ReportButton } from './ReportDialog';
 import { showContextMenu } from '@/ui/contextMenu';
@@ -96,6 +99,13 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const vault = useCurrentVault();
+  // Am Desktop schiebt sich die Leiste in den Einstellungen waagerecht zu deren Bereichen.
+  const overlay = useMedia(SIDE_OVERLAY_QUERY);
+  const inSettings = !overlay && isSettingsPath(location.pathname);
+  const asideRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    asideRef.current?.scrollTo({ top: 0 });
+  }, [inSettings]);
   const [openIds, setOpenIds] = useState(loadOpen);
   const [dragId, setDragId] = useState<string | null>(null);
   /** Ablageziel beim Ziehen: Notiz-ID oder `root` für die oberste Ebene. */
@@ -157,7 +167,6 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const links = [
     { path: '/dateien', label: 'Dateien', icon: 'folder' },
     { path: '/papierkorb', label: 'Papierkorb', icon: 'trash' },
-    { path: '/einstellungen', label: `Einstellungen (${formatShortcut('⌘,')})`, icon: 'gear' },
   ] as const;
 
   const saved = useSavedSearches();
@@ -353,13 +362,19 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         {open && <motion.div className="side-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
       </AnimatePresence>
       <aside
+        ref={asideRef}
         className={`side${open ? ' is-open' : ''}`}
         aria-label="Notizen"
         aria-hidden={!open}
       >
         <div className="side-top">
           <div className="side-head" data-tauri-drag-region>
-            <button type="button" className="side-brand" onClick={() => go('/')} title={`${vault.name} – Alle Dokumente`}>
+            <button
+              type="button"
+              className="side-brand"
+              onClick={() => go(isSettingsPath(location.pathname) ? settingsReturn() : settingsPath())}
+              title={`${vault.name} – Einstellungen (${formatShortcut('⌘,')})`}
+            >
               <span className="side-logo" aria-hidden="true" />
               <span className="side-brand-name">{vault.name}</span>
               {vault.synced ? (
@@ -382,6 +397,8 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
 
         </div>
 
+        <div className={`side-slide${inSettings ? ' is-settings' : ''}`}>
+        <div className="side-panel side-panel-main" {...inert(inSettings)}>
         <div className="side-menu" role="navigation" aria-label="Bereiche">
           {item('Neues Dokument', 'plus', false, () => void onCreate(), {
             label: 'Neues Dokument aus Vorlage',
@@ -572,7 +589,15 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
           <VaultSwitcher />
           <ReportButton />
         </div>
+        </div>
+        <div className="side-panel side-panel-settings" {...inert(!inSettings)}>
+          <SettingsSideNav />
+        </div>
+        </div>
       </aside>
     </>
   );
 }
+
+/** Nicht sichtbares Feld der Leiste: weder fokussierbar noch für Screenreader (React 18 kennt `inert` noch nicht als Prop). */
+const inert = (on: boolean) => (on ? ({ inert: '' } as object) : {});
