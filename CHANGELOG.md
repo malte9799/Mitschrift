@@ -2,7 +2,7 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
-## 1.1.0
+## 1.1.1
 
 Eine neu gebaute Block-Leiste und ein Handbuch, das jede Funktion vorführt.
 
