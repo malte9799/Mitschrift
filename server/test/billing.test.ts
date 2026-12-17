@@ -182,8 +182,8 @@ describe('Endpunkte', () => {
 
   it('Checkout und Portal: 501, solange es nur Beta gibt', async () => {
     const user = { id: 'owner', email: 'owner@example.com' };
-    expect(await billingCheckout(env, user, { plan: 'monthly' }, 'http://x').then(() => 0, (e: HttpError) => e.status)).toBe(501);
-    expect(await billingCheckout(env, user, { plan: 'gratis' }, 'http://x').then(() => 0, (e: HttpError) => e.status)).toBe(400);
+    expect(await billingCheckout(t.db, env, user, { plan: 'monthly' }, 'http://x').then(() => 0, (e: HttpError) => e.status)).toBe(501);
+    expect(await billingCheckout(t.db, env, user, { plan: 'gratis' }, 'http://x').then(() => 0, (e: HttpError) => e.status)).toBe(400);
     expect(await billingPortal(t.db, env, user).then(() => 0, (e: HttpError) => e.status)).toBe(501);
     expect(await betaProvider.createCheckout(user, 'monthly', '/').then(() => 0, (e: HttpError) => e.code)).toBe('no_provider');
   });

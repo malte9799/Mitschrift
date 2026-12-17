@@ -84,7 +84,7 @@ Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
   - Stand fürs neue Gerät: `GET /api/unlock/:id/poll` mit `X-Poll-Secret` → `{status: pending|approved|rejected|expired, approverKey?, approverCommit?, approverNonce?}`.
 - Nutzer-Kanal: `POST /api/user/ticket` → Einmal-Ticket (60 s); `GET /api/user/ws?ticket=…` – WebSocket zum Durable Object `UserDO` des Kontos (EU-Jurisdiktion, Hibernation). Hinweise: `{t:'unlock', op:'request'|'joined'|'resolved', id}`, ohne Geheimnisse. Schlägt `jurisdiction('eu')` fehl, wirft der Worker (nie stillschweigend ein Namespace außerhalb der EU); nur mit `ALLOW_LOCAL_ORIGINS=1` (lokale Entwicklung, workerd kennt keine Jurisdiktionen) gilt der normale Namespace.
 - Passkeys (WebAuthn PRF, nur eigene Zeilen): `GET /api/passkeys` → `{passkeys: [{credentialId, salt, wrappedAmk, label, createdAt}]}`; `POST /api/passkeys` `{credentialId, salt, wrappedAmk, label}` (höchstens 10, 409 bei doppelt); `DELETE /api/passkeys/:credentialId`.
-- Abo (siehe unten): `GET /api/billing` → `{plan, status, active, provider, currentPeriodEnd, cancelAtPeriodEnd, endedAt, checkoutAvailable, portalAvailable}`; `POST /api/billing/checkout` `{plan: 'monthly'|'yearly'}` und `POST /api/billing/portal` → `{url}` (501 `no_provider`, solange es nur `beta` gibt); `POST /api/billing/webhook/:provider` (ohne Anmeldung, Signatur prüft der Anbieter; Anbieter ohne Webhooks oder unbekannte: 404).
+- Abo (siehe unten): `GET /api/billing` → `{plan, status, active, provider, currentPeriodEnd, cancelAtPeriodEnd, endedAt, checkoutAvailable, portalAvailable}`; `POST /api/billing/checkout` `{plan: 'monthly'|'yearly'}` und `POST /api/billing/portal` → `{url}` (501 `no_provider`, solange `POLAR_ACCESS_TOKEN` fehlt und es nur `beta` gibt; Checkout 409 `already_subscribed`, Portal 404 `no_customer`); `POST /api/billing/webhook/:provider` (ohne Anmeldung, Signatur prüft der Anbieter; Anbieter ohne Webhooks oder unbekannte: 404).
 - Pausierte Bereiche (Abo des Besitzers abgelaufen): `{t:'update'}` wird mit `{t:'error', id, code:'paused', message}` abgelehnt, `POST …/compact` mit 402; beim Verbinden kommt `{t:'notice', kind:'paused'}`. Lesen (`updates`, WebSocket-Empfang), Präsenz und Beitreten bleiben möglich.
 - `DELETE /api/account` – Konto löschen: Abo beim Anbieter beenden (`BillingProvider.cancelSubscription`, Beta: nichts; Fehler brechen ab), Daten der eigenen Bereiche im Durable Object, alle D1-Zeilen des Kontos (siehe `deleteAccountData`), Austragen aus fremden Bereichen (Rotation vorgemerkt).
 - `GET /api/account/overview` – alle Bereiche des Kontos mit Rolle, Besitzer, Mitgliedern und (nur eigene) `usage {bytes, rows}` aus dem Durable Object, dazu `totalBytes`. `GET /api/account/deletion-preview` – eigene Bereiche mit den anderen Mitgliedern und Zahl der fremden Mitgliedschaften.
@@ -133,9 +133,36 @@ darf Bereiche anlegen und einladen. Ohne Abo darf man weiter in eingeladenen Ber
 Endet das Abo des Besitzers, ist sein Bereich für alle nur noch lesbar; die Prüfung wird je Bereich 60 s im Durable
 Object zwischengespeichert (`BILLING_CACHE_MS` nur für den Rauchtest), das Aufheben dauert also bis zu einer Minute.
 
-### Einen echten Zahlungsanbieter ergänzen
+### Polar einrichten (Zahlungsanbieter, Merchant of Record)
+
+Polar ist aktiv, sobald `POLAR_ACCESS_TOKEN` gesetzt ist; ohne Token bleibt alles beim Beta-Zugang (Checkout 501). Beta-Zugänge laufen daneben weiter.
+Code: `src/billing/polar.ts` (nur `fetch` und WebCrypto, kein SDK). API-Version `2026-10` (die neueste, für die Polar das Schema veröffentlicht) ist im Code (`POLAR_API_VERSION`, Kopf `Polar-Version`) und im Webhook-Endpunkt festgenagelt.
+
+**Im Polar-Dashboard** (Sandbox: sandbox.polar.sh, Produktion: polar.sh):
+1. Produkte für Monat (3 €) und Jahr (30 €) als Abo anlegen; ihre IDs stehen in `wrangler.toml` (`POLAR_PRODUCT_MONTHLY`, `POLAR_PRODUCT_YEARLY`).
+2. Organisation-Zugriffstoken (Settings → Developers) mit den Rechten `checkouts:write`, `customer_sessions:write`, `subscriptions:write` anlegen.
+3. Webhook-Endpunkt (Settings → Webhooks): URL `https://notes.maltee.dev/api/billing/webhook/polar`, Format **Raw**, API-Version **2026-10**, Ereignisse:
+   `subscription.created`, `subscription.updated`, `subscription.active`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due`, `subscription.revoked`, `subscription.cycled`, `subscription.paused`, `subscription.resumed`.
+   Das angezeigte Geheimnis (`whsec_…`) wird unverändert gespeichert, ohne eigene Kodierung (der Code probiert die Standard-Webhooks-Form und die ältere Form).
+4. Kundenportal in Polar aktivieren (für „Abo verwalten“).
+
+**Geheimnisse setzen** (Produktion):
+
+```sh
+cd server
+pnpm exec wrangler secret put POLAR_ACCESS_TOKEN
+pnpm exec wrangler secret put POLAR_WEBHOOK_SECRET
+```
+
+Lokal stehen sie in `server/.dev.vars` (siehe `.dev.vars.example`).
+
+**Sandbox oder Produktion wechseln:** Token, Webhook-Geheimnis, Produkt-IDs und `POLAR_SERVER` gehören immer zur selben Umgebung. Zum Wechsel in `wrangler.toml` `POLAR_SERVER` (`sandbox` oder `production`) und die beiden Produkt-IDs ändern, beide Secrets neu setzen, deployen. In der Sandbox gibt es einen eigenen Webhook-Endpunkt mit eigenem Geheimnis.
+
+**Ablauf:** Checkout legt mit `external_customer_id` = Konto-ID und der E-Mail des Kontos eine Sitzung an und leitet nach der Zahlung auf `BETTER_AUTH_URL/?beta=sync&abo=ok`. Die App fragt dann bis zu 30 s `GET /api/billing` ab, bis der Webhook das Abo freigeschaltet hat. Webhook-Ereignisse werden nach Status gedeutet (`active`/`trialing` aktiv; `past_due`/`paused` nicht berechtigt, als `past_due` gespeichert; `cancel_at_period_end` = gekündigt, aktiv bis Laufzeitende; `revoked`/`ended_at`/`canceled`/`unpaid` beendet; `incomplete*` ignoriert). Konto per `external_id` zugeordnet, Plan per Produkt-ID; unbekannte Konten und Produkte werden mit 200 quittiert und ignoriert. Konto löschen widerruft das Polar-Abo sofort (`DELETE /v1/subscriptions/{id}`). Mehrwertsteuer und Rechnungen übernimmt Polar als Verkäufer.
+
+### Einen weiteren Zahlungsanbieter ergänzen
 
 1. `src/billing/<anbieter>.ts` mit `BillingProvider` (`src/billing/provider.ts`): `createCheckout` (Checkout-Link mit der Konto-ID als Referenz), `portalUrl`, `verifyWebhook` (Signatur prüfen, bei Fehler `HttpError` werfen, sonst ein `NormalizedEvent` liefern oder `null` für unwichtige Ereignisse); `checkoutAvailable` und `acceptsWebhooks` auf `true`.
-2. In `PROVIDERS` eintragen und `BILLING_PROVIDER=<anbieter>` setzen; Secrets per `wrangler secret put`.
+2. In `getProvider`/`activeProvider` (`src/billing/provider.ts`) eintragen; Secrets per `wrangler secret put`.
 3. Der Webhook `POST /api/billing/webhook/<anbieter>` ruft `applyEvent` auf (`src/billing/events.ts`): idempotent über die Ereignis-ID, ältere Ereignisse (`occurredAt`) überschreiben keine neueren. Ereignisse: `created`, `updated`, `canceled` (läuft bis `currentPeriodEnd`), `ended` (setzt `ended_at`).
 4. Bestehende Beta-Konten bleiben aktiv, bis sie per `--revoke` oder ein Anbieter-Ereignis geändert werden.

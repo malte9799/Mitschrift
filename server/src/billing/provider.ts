@@ -1,5 +1,6 @@
 import type { Env } from '../env';
 import { HttpError } from '../spaces';
+import { polarProvider } from './polar';
 import type { SubStatus } from './entitlement';
 
 export interface BillingUser {
@@ -36,7 +37,8 @@ export interface BillingProvider {
   checkoutAvailable: boolean;
   /** Nimmt der Anbieter Webhooks entgegen? Sonst antwortet `/api/billing/webhook/:provider` mit 404. */
   acceptsWebhooks: boolean;
-  createCheckout(user: BillingUser, plan: string, returnUrl: string): Promise<string>;
+  /** `successUrl`: wohin der Anbieter nach der Zahlung zurückleitet. */
+  createCheckout(user: BillingUser, plan: string, successUrl: string): Promise<string>;
   portalUrl(user: BillingUser): Promise<string>;
   /**
    * Das Abo sofort beim Anbieter beenden (beim Löschen des Kontos), damit nichts weiter abgebucht wird. Wirft bei Fehlern;
@@ -65,10 +67,12 @@ export const betaProvider: BillingProvider = {
   },
 };
 
-/** Alle bekannten Anbieter. Einen echten ergänzt man hier (und setzt `BILLING_PROVIDER`). */
-const PROVIDERS: Record<string, BillingProvider> = { beta: betaProvider };
+/** Anbieter nach Name. Polar braucht die Einstellungen aus `env`; ohne `POLAR_ACCESS_TOKEN` gibt es ihn nicht. */
+export const getProvider = (name: string, env?: Partial<Env>): BillingProvider | undefined => {
+  if (name === 'beta') return betaProvider;
+  if (name === 'polar' && env?.POLAR_ACCESS_TOKEN) return polarProvider(env);
+  return undefined;
+};
 
-export const getProvider = (name: string): BillingProvider | undefined => (Object.hasOwn(PROVIDERS, name) ? PROVIDERS[name] : undefined);
-
-/** Der Anbieter, über den neue Abos laufen (`BILLING_PROVIDER`, Standard `beta`). */
-export const activeProvider = (env: Pick<Env, 'BILLING_PROVIDER'>): BillingProvider => getProvider(env.BILLING_PROVIDER ?? 'beta') ?? betaProvider;
+/** Der Anbieter, über den neue Abos laufen: Polar, sobald `POLAR_ACCESS_TOKEN` gesetzt ist, sonst `beta` (kein Geld, Zugang von Hand). */
+export const activeProvider = (env: Partial<Env>): BillingProvider => (env.POLAR_ACCESS_TOKEN ? polarProvider(env) : betaProvider);

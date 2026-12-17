@@ -113,7 +113,7 @@ export function DatenschutzPage() {
           <strong>Bereiche und Mitglieder:</strong> welche Bereiche es gibt, wer Mitglied ist und mit welcher Rolle, Einladungen (nur als Prüfwert), Zeitpunkte. Mitglieder eines Bereichs sehen sich gegenseitig mit E-Mail-Adresse und Namen.
         </li>
         <li>
-          <strong>Abo:</strong> Status, Plan, Laufzeit. Eine Zahlungsabwicklung gibt es noch nicht (Abschnitt 8).
+          <strong>Abo:</strong> Status, Plan, Laufzeit und die Kennungen deines Abos bei unserem Zahlungsanbieter (Abschnitt 8).
         </li>
       </ul>
       <h3>Was der Server sehen kann und was nicht</h3>
@@ -148,9 +148,12 @@ export function DatenschutzPage() {
         <li>
           <strong>GitHub</strong>: Hosting der Web-App, Downloads und Updates der Desktop-App.
         </li>
+        <li>
+          <strong>Polar</strong>: Verkäufer und Zahlungsabwicklung bei einem Abo (Abschnitt 8).
+        </li>
       </ul>
       <p>
-        Cloudflare, Resend und GitHub sind US-Unternehmen. Eine Übermittlung in die USA stützen die Anbieter nach eigenen Angaben auf das EU-US Data Privacy Framework (Angemessenheitsbeschluss der EU-Kommission) und/oder auf EU-Standardvertragsklauseln. Wir verlassen uns auf diese Angaben und prüfen sie vor
+        Cloudflare, Resend, GitHub und Polar sind US-Unternehmen. Eine Übermittlung in die USA stützen die Anbieter nach eigenen Angaben auf das EU-US Data Privacy Framework (Angemessenheitsbeschluss der EU-Kommission) und/oder auf EU-Standardvertragsklauseln. Wir verlassen uns auf diese Angaben und prüfen sie vor
         dem Start des Dienstes erneut. Mit den Anbietern bestehen oder werden Verträge zur Auftragsverarbeitung geschlossen (Art. 28 DSGVO), soweit sie für uns Daten verarbeiten.
       </p>
 
@@ -175,8 +178,12 @@ export function DatenschutzPage() {
 
       <h2>8. Zahlungen</h2>
       <p>
-        Ein kostenpflichtiges Abo gibt es zurzeit nicht; Zugang zum Sync gibt es während der Beta auf Einladung. Sobald ein Zahlungsanbieter gewählt ist, ergänzen wir hier Name, Zweck, Datenempfang und Rechtsgrundlage (Art. 6 Abs. 1 lit. b und c DSGVO). Bis dahin
-        werden keine Zahlungsdaten verarbeitet.
+        Ein Abo für Konto und Sync bezahlst du über <strong>Polar</strong> (Polar Software, Inc., USA). Polar ist dabei der Verkäufer (Merchant of Record): Du schließt den Kauf mit Polar ab, und Polar verarbeitet deine Zahlungsdaten, Rechnungsadresse und E-Mail-Adresse
+        als eigener Verantwortlicher; seine Datenschutzerklärung steht auf polar.sh/legal/privacy. Wir geben Polar nur deine Konto-Kennung und E-Mail-Adresse mit, damit der Kauf deinem Konto zugeordnet wird und du im Kundenportal dein Abo verwalten kannst.
+      </p>
+      <p>
+        Von Polar erhalten wir nur Status, Plan, Laufzeitende und Kennungen deines Abos, keine Zahlungs- oder Adressdaten. Die Zahlungsmeldungen (nur Kennung, Anbieter, Zeitpunkt) löschen wir nach 90 Tagen (Abschnitt 7).
+        Rechtsgrundlage: Vertrag (Art. 6 Abs. 1 lit. b DSGVO). Polar ist ein US-Unternehmen; für die Übermittlung in die USA gilt der Hinweis in Abschnitt 6 entsprechend.
       </p>
 
       <h2>9. Deine Rechte</h2>
@@ -190,7 +197,7 @@ export function DatenschutzPage() {
       <p>Die Angabe der E-Mail-Adresse ist nur nötig, wenn du ein Konto willst; ohne sie nutzt du Mitschrift lokal wie gewohnt. Automatisierte Entscheidungen oder Profiling gibt es nicht.</p>
 
       <h2>10. Änderungen</h2>
-      <p>Wenn sich am Dienst etwas ändert (z. B. ein Zahlungsanbieter dazukommt), passen wir diese Erklärung an.</p>
+      <p>Wenn sich am Dienst etwas ändert (z. B. ein weiterer Anbieter dazukommt), passen wir diese Erklärung an.</p>
     </LegalPage>
   );
 }

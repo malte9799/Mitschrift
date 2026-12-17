@@ -185,7 +185,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
 
   // Webhook eines Zahlungsanbieters: ohne Anmeldung, geprüft wird die Signatur des Anbieters.
   const bw = /^\/api\/billing\/webhook\/([a-z0-9_-]{1,32})$/.exec(path);
-  if (bw && req.method === 'POST') return json(await billingWebhook(db, bw[1], req));
+  if (bw && req.method === 'POST') return json(await billingWebhook(db, bw[1], req, env));
 
   // Kopplung (ohne Anmeldung): neue Anfrage (je IP begrenzt) und Stand abfragen. Abholen übernimmt das Plugin `/api/auth/pairing/claim`.
   if (path === '/api/pairing' && req.method === 'POST') {
@@ -236,7 +236,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (path === '/api/account' && req.method === 'DELETE') {
     // 1. Abo beim Anbieter beenden (scheitert das, bleibt alles, wie es ist), 2. Daten der eigenen Bereiche aus den Durable Objects,
     // 3. alle Zeilen in D1, 4. aus fremden Bereichen austragen (offene Verbindungen schließen, Besitzer-Geräte rotieren den Schlüssel).
-    await cancelUserSubscription(db, user.id);
+    await cancelUserSubscription(db, user.id, env);
     const owned = await ownedSpaceIds(db, user.id);
     const joined = (await userSpaces(db, user.id)).filter((s) => !owned.includes(s.id)).map((s) => s.id);
     await Promise.all((await shareIdsOfAccount(db, user.id)).map((id) => shareStub(env, id).wipe()));
@@ -274,7 +274,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
 
   // Abo: eigener Stand, Checkout und Kundenportal (solange es nur den Beta-Zugang gibt: 501).
   if (path === '/api/billing' && req.method === 'GET') return json(await billingInfo(db, env, user.id));
-  if (path === '/api/billing/checkout' && req.method === 'POST') return json(await billingCheckout(env, user, await readJson(req), url.origin));
+  if (path === '/api/billing/checkout' && req.method === 'POST') return json(await billingCheckout(db, env, user, await readJson(req), url.origin));
   if (path === '/api/billing/portal' && req.method === 'POST') return json(await billingPortal(db, env, user));
 
   // Nutzer-Kanal: Ticket holen.

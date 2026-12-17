@@ -18,10 +18,15 @@ export interface Env {
   MAIL_FROM?: string;
   /** `1`: Anfragen von localhost-Seiten (Vite-Entwicklung) zulassen. Nie in Produktion setzen. */
   ALLOW_LOCAL_ORIGINS?: string;
-  /** Zahlungsanbieter für neue Abos (siehe `src/billing/provider.ts`); Standard `beta` (kein Geld, Zugang von Hand). */
-  BILLING_PROVIDER?: string;
   /** Wie lange ein Bereich seine Abo-Prüfung zwischenspeichert (ms, Standard 60 000); nur für den Rauchtest kürzer. */
   BILLING_CACHE_MS?: string;
+  /** Polar (Zahlungsanbieter): aktiv, sobald `POLAR_ACCESS_TOKEN` gesetzt ist. Beide Geheimnisse nur per `wrangler secret put`. */
+  POLAR_ACCESS_TOKEN?: string;
+  POLAR_WEBHOOK_SECRET?: string;
+  /** `production` (Standard) oder `sandbox` (sandbox-api.polar.sh). Muss zu Token, Webhook-Geheimnis und Produkt-IDs passen. */
+  POLAR_SERVER?: string;
+  POLAR_PRODUCT_MONTHLY?: string;
+  POLAR_PRODUCT_YEARLY?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APPLE_CLIENT_ID?: string;

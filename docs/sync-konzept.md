@@ -49,7 +49,7 @@ Grobe Kosten (gegenprüfen):
 | Ab den ersten zahlenden Nutzern | Workers Paid (enthält großzügige Kontingente) | ~5 $/Monat |
 | Danach | wächst fast nur mit R2-Speicher (Bilder/Dateien) | Cent-Beträge je Nutzer |
 
-Ein Abo von 2–3 €/Monat deckt das bei Weitem; der größte Kostenblock sind die Gebühren des Zahlungsanbieters.
+Das Abo (3 €/Monat, 30 €/Jahr) deckt das bei Weitem; der größte Kostenblock sind die Gebühren des Zahlungsanbieters.
 
 ## 1. Accounts & Login
 
@@ -335,7 +335,7 @@ Kundenportal des Anbieters.
 |---|---|
 | Ohne Konto / ohne Abo | alles lokal wie heute |
 | Mit Konto, ohne Abo | in Bereiche, zu denen man eingeladen wurde, **mitarbeiten** (lesen und bearbeiten, je nach Rolle), Link-Freigaben öffnen. Eigene Notizen syncen nicht. |
-| Mit Abo (~2,50 €/Monat oder ~24 €/Jahr, Preis offen) | eigene Notizen zwischen Geräten syncen, Bereiche anlegen und **teilen**, Link-Freigaben erstellen, z. B. 10 GB Dateien |
+| Mit Abo (**3 €/Monat oder 30 €/Jahr** – zehn Monate zahlen, zwölf nutzen; entschieden) | eigene Notizen zwischen Geräten syncen, Bereiche anlegen und **teilen**, Link-Freigaben erstellen, z. B. 10 GB Dateien |
 | Später: Team | pro Person, gemeinsame Verwaltung |
 
 Speicher und Kosten eines geteilten Bereichs zählen beim Besitzer (der zahlt). Mitarbeiter ohne Abo
@@ -345,6 +345,11 @@ Abo endet → nichts wird gelöscht: Die Bereiche des Besitzers sind **nur noch 
 niemandem mehr Änderungen an, Mitglieder lesen weiter, auf den Geräten bleiben Änderungen in der Warteschlange
 („Sync pausiert – Abo des Besitzers abgelaufen“). Cloud-Daten bleiben 90 Tage lesbar; danach löscht der tägliche Aufräum-Lauf
 (siehe „Aufbewahrung und Löschen“). Wer wieder abonniert, macht dort weiter, wo er war.
+
+**Polar umgesetzt:** `server/src/billing/polar.ts` (ohne SDK): Checkout (`POST /v1/checkouts/`, `external_customer_id` = Konto-ID, Rücksprung `/?beta=sync&abo=ok`),
+Kundenportal (`/v1/customer-sessions/`), Widerruf beim Löschen des Kontos (`DELETE /v1/subscriptions/{id}`), Webhook `POST /api/billing/webhook/polar` mit
+Standard-Webhooks-Signatur (HMAC-SHA256, ±5 Minuten) und Abbildung der `subscription.*`-Ereignisse auf `subscription`. Aktiv, sobald `POLAR_ACCESS_TOKEN` gesetzt ist;
+Einrichtung und Wechsel Sandbox/Produktion: `server/README.md`. Polar ist Verkäufer (Merchant of Record) und kümmert sich um Steuern und Rechnungen.
 
 **Umgesetzt (Phase 4, anbieter-neutral):** Tabellen `subscription` und `billing_event` (Migration `0007_billing.sql`),
 `server/src/billing/` mit `BillingProvider`, Normalisierer (idempotent über die Ereignis-ID, ältere Ereignisse nach
@@ -460,7 +465,7 @@ Nicht gefunden: Analytics, Fehler-Tracking (Sentry o. Ä.), Werbung, Schriften-C
 | 2 | **Schlüssel**: Konto-Schlüssel, Wiederherstellungsschlüssel, QR-Kopplung (Login + Schlüssel), Bereichs-Schlüssel mit Version, Einladungen ohne Schlüssel, Entfernen mit Rotation – **gebaut** (Freigabe auf anderem Gerät und Passkey/PRF zum Entsperren: Phase 2b, gebaut) | 1 Woche |
 | 3 | **Sync eigener Geräte**: Y.Doc je Notiz, Index-Doc, DO-Log, Outbox, Migration, Dateien nach R2 | 2–3 Wochen |
 | 4b | **Konto-Verwaltung**: Profil (Name, E-Mail mit Code), Entsperr-Wege, Bereiche/Rollen/Verlassen/Löschen, Speicherzähler, vollständiges Konto-Löschen – **gebaut** | – |
-| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); echter Anbieter, Checkout und Portal offen; Rechtstexte als Entwurf gebaut (Betreiber-Angaben fehlen noch) | 1 Woche |
+| 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); Polar (Checkout, Portal, Webhook) gebaut, Betrieb noch offen; Rechtstexte als Entwurf gebaut (Betreiber-Angaben fehlen noch) | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor – **gebaut**; Link-Freigabe (lesen/bearbeiten ohne Konto, Widerruf, Vermittlung über Mitglieder-Geräte) – **gebaut** | 2 Wochen |
 | 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
 
@@ -472,7 +477,7 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 
 | Frage | Stand |
 |---|---|
-| Zahlungsanbieter | später; Code bleibt anbieter-neutral (`BillingProvider`) |
+| Zahlungsanbieter | Polar (Merchant of Record); Code bleibt anbieter-neutral (`BillingProvider`) |
 | Kostenloser Sync | nein. Teilen braucht Abo, Mitarbeiten nicht. |
 | Wiederherstellung | Passkey (PRF) als Standard + Wiederherstellungsschlüssel für alle; Passphrase optional; Vertrauensperson später. Gebaut sind der Wiederherstellungsschlüssel (Pflicht beim Einrichten), die QR-Kopplung (beide Richtungen), die Freigabe auf einem anderen Gerät und der Passkey (PRF) zum Entsperren. |
 | Domain | `notes.maltee.dev/api/*` per Worker-Route (DNS-Eintrag muss proxied sein) |
@@ -485,4 +490,4 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Freigabe neuer Mitglieder | Nur Besitzer-Geräte (Bearbeiter später), automatisch nach Prüfung des Einladungs-Nachweises |
 | WebSocket-Auth | Einmal-Ticket (60 s) per `POST …/ticket`, gleich für Web und Tauri |
 | Abo-Prüfung (Phase 4, gebaut) | `entitlement(db, userId)`: aktiv bei Status `active`/`trialing` oder `canceled` vor `current_period_end`; Beta-Zugang zählt als aktiv. Erzwungen in `canCreateSpace` (403 `subscription_required`), beim Erstellen von Einladungen und im `SpaceDO` beim Schreiben (`update` und `compact` werden abgelehnt, `{t:'error', code:'paused'}` bzw. 402; beim Verbinden `{t:'notice', kind:'paused'}`). Lesen, Aufholen und Beitreten bleiben frei. Besitzer ohne Abo → Bereich pausiert, nichts wird gelöscht. |
-| Preis | offen |
+| Preis | 3 €/Monat oder 30 €/Jahr (Konstante `PRICES` in `src/account/billing.ts`; beim Zahlungsanbieter gleich anlegen). Empfehlung Anbieter: Polar (Merchant of Record) |

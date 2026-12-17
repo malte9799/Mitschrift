@@ -29,6 +29,7 @@ import { onExternalChange } from '@/storage/changes';
 import { HistoryDialog } from '@/editor/history/HistoryDialog';
 import type { PMNode } from '@/export/model';
 import { Presentation, buildSlides, slideAt } from './Presentation';
+import { canShareLinks, openShareDialog } from './ShareDialog';
 
 const PANEL_KEY = 'mitschrift-panel-open';
 
@@ -302,6 +303,12 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               {Math.round(docZoom * 100)} %
             </button>
           )}
+          {/* Link-Freigabe: sichtbar dort, wo man „Teilen“ sucht (nur mit Beta-Schalter). */}
+          {canShareLinks() && !secondary && (
+            <button type="button" className="share-btn desk-only" onClick={() => openShareDialog(note)} title="Notiz per Link teilen">
+              <Icon name="link" /> Teilen
+            </button>
+          )}
           <button type="button" className="icon-btn desk-only" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
             <Icon name="present" />
           </button>
@@ -376,6 +383,11 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
       {moreAnchor && (
         <Popover anchor={moreAnchor} onClose={() => setMoreAnchor(null)} align="end" label="Weitere Aktionen">
           <div className="b-pop-list">
+            {canShareLinks() && (
+              <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); openShareDialog(note); }}>
+                <Icon name="link" className="b-pop-icon" /> Teilen
+              </button>
+            )}
             <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); present(); }}>
               <Icon name="present" className="b-pop-icon" /> Präsentieren
             </button>
