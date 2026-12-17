@@ -4,8 +4,11 @@ import { b, code, codeBlock, footnote, h2, h3, kbd, math, mathBlock, note, noteL
 const page: HandbuchPage = {
   key: 'bloecke-formeln-code',
   title: 'Formeln, Code & Fußnoten',
-  parent: 'bloecke',
+  parent: 'main',
   order: 36,
+  section: 'blocks',
+  art: 'formula',
+  blurb: 'Mathe, Programmcode und Quellenangaben.',
   doc: () => ({
     type: 'doc',
     content: [

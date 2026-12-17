@@ -4,8 +4,11 @@ import { b, caution, code, h2, h3, hr, important, kbd, note, noteLink, ol, p, ta
 const page: HandbuchPage = {
   key: 'bloecke-text',
   title: 'Text, Listen & Hervorheben',
-  parent: 'bloecke',
+  parent: 'main',
   order: 31,
+  section: 'blocks',
+  art: 'text',
+  blurb: 'Listen, Aufgaben, Zitate und Hinweis-Kästen.',
   doc: () => ({
     type: 'doc',
     content: [

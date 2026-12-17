@@ -1,0 +1,36 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Mitschrift Beta",
+  "identifier": "dev.maltee.notes.beta",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Mitschrift Beta",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 420,
+        "minHeight": 480,
+        "resizable": true,
+        "fullscreen": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 22
+        },
+        "dragDropEnabled": false
+      }
+    ]
+  },
+  "bundle": {
+    "icon": [
+      "icons-beta/32x32.png",
+      "icons-beta/128x128.png",
+      "icons-beta/128x128@2x.png",
+      "icons-beta/icon.icns",
+      "icons-beta/icon.ico"
+    ],
+    "createUpdaterArtifacts": false
+  }
+}

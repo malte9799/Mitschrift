@@ -83,8 +83,9 @@ interface VaultRow {
  * rechts Erstellen/Öffnen und „In der Cloud“ (Vaults deines Kontos, die hier noch fehlen).
  * `startup`: erster Start ohne Vault (oder Vault nicht erreichbar) – ganzes Fenster.
  * `overlay`: aus der laufenden App über „Vaults verwalten …“ – schließbar.
+ * `settings`: eingebettet in Einstellungen → Vault → Alle Vaults (ohne Marke und Schließen).
  */
-export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
+export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings' }) {
   const state = useVaultState();
   const vaults = useVaultList();
   const appVaults = useAppVaults();
@@ -185,7 +186,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
       ...fix,
       { label: 'Öffnen', disabled: r.current, action: () => openRow(r) },
       ...(r.kind === 'app' ? [{ label: 'Umbenennen …', action: () => setRenaming({ id: r.appId!, name: r.name }) } as CtxEntry] : []),
-      ...(syncOn && mode === 'overlay'
+      ...(syncOn && mode !== 'startup'
         ? ([
             { type: 'separator' },
             r.spaceId
@@ -212,7 +213,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
 
   const shownError = error ?? (sync.error || null);
 
-  return (
+  const panel = (
     <div className={`vm vm-${mode}`} ref={ref} role={mode === 'overlay' ? 'dialog' : undefined} aria-modal={mode === 'overlay' || undefined} aria-label="Vaults">
       <aside className="vm-list" aria-label="Deine Vaults">
         {rows.length === 0 && <p className="vm-empty">Noch keine Vaults. Erstelle rechts einen neuen oder öffne einen Ordner.</p>}
@@ -255,11 +256,13 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
             <Icon name="x" />
           </button>
         )}
-        <div className="vm-brand">
-          <span className="mb-about-logo vm-logo" aria-hidden="true" />
-          <h1>Mitschrift</h1>
-          <p>Version {APP_VERSION}</p>
-        </div>
+        {mode !== 'settings' && (
+          <div className="vm-brand">
+            <span className="mb-about-logo vm-logo" aria-hidden="true" />
+            <h1>Mitschrift</h1>
+            <p>Version {APP_VERSION}</p>
+          </div>
+        )}
 
         {shownError && (
           <p className="vm-error" role="alert">
@@ -284,7 +287,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
 
         {view === 'home' ? (
           <>
-            {syncOn && mode === 'overlay' && <CloudSection busy={busy || sync.busy} run={run} />}
+            {syncOn && mode !== 'startup' && <CloudSection busy={busy || sync.busy} run={run} />}
             <div className="vm-card">
               {isTauri && (
                 <Row title="Neuen Vault erstellen" text="Lege einen neuen Ordner für deine Notizen an.">
@@ -375,6 +378,14 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' }) {
         </>
       )}
     </div>
+  );
+  // Aus der laufenden App: kleines Fenster über dem Hauptfenster; ein Klick daneben schließt es.
+  return mode === 'overlay' ? (
+    <div className="vm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close?.()}>
+      {panel}
+    </div>
+  ) : (
+    panel
   );
 }
 

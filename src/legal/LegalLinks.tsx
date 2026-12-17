@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { isTauri } from '@/platform';
 import { openExternal } from '@/platform/openExternal';
 import { PROD_ORIGIN } from '@/sync/transport';
@@ -40,12 +39,3 @@ export function LegalLinks({ onNavigate, newTab = false }: { onNavigate?: (path:
   );
 }
 
-/** Kleine Fußzeile in der Seitenleiste (innerhalb des Routers). */
-export function SidebarLegal() {
-  return (
-    <div className="side-legal">
-      <Link to="/impressum">Impressum</Link>
-      <Link to="/datenschutz">Datenschutz</Link>
-    </div>
-  );
-}

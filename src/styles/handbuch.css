@@ -1,0 +1,117 @@
+/* ---------- Handbuch ---------- */
+.handbuch-screen{height:100%;overflow-y:auto;display:flex;container-type:inline-size}
+.handbuch-screen [data-tone="blue"]{--tone:var(--tag-blue);--tone-bg:var(--tag-blue-bg)}
+.handbuch-screen [data-tone="purple"]{--tone:var(--tag-purple);--tone-bg:var(--tag-purple-bg)}
+.handbuch-screen [data-tone="amber"]{--tone:var(--tag-amber);--tone-bg:var(--tag-amber-bg)}
+.handbuch-screen [data-tone="teal"]{--tone:var(--tag-teal);--tone-bg:var(--tag-teal-bg)}
+.handbuch-screen [data-tone="pink"]{--tone:var(--tag-pink);--tone-bg:var(--tag-pink-bg)}
+
+/* Navigation */
+.handbuch-nav{
+  flex:none;width:232px;padding:20px 12px 40px;border-right:1px solid var(--line);
+  display:flex;flex-direction:column;gap:2px;overflow-y:auto;
+}
+.handbuch-nav a{
+  display:block;padding:5px 10px;border-radius:var(--radius-xs);color:var(--ink-soft);text-decoration:none;
+  font-size:13.5px;transition:background .15s,color .15s;
+}
+.handbuch-nav a:hover{background:var(--hover);color:var(--ink)}
+.handbuch-nav a.active{background:var(--card);color:var(--ink);box-shadow:var(--shadow-sm),inset 0 0 0 1px var(--line)}
+.handbuch-nav .handbuch-nav-home{font-weight:600;font-size:14px}
+.handbuch-nav ul{list-style:none;margin:0;padding:0 0 0 14px;display:flex;flex-direction:column;gap:1px}
+.handbuch-nav-section{
+  display:flex;align-items:center;gap:8px;margin:18px 0 4px;padding:0 10px;font-size:12px;font-weight:650;color:var(--ink);
+}
+.handbuch-nav-section svg{width:14px;height:14px;color:var(--tone)}
+/* Nach dem verfügbaren Platz, nicht nach der Fensterbreite: die App-Seitenleiste kann offen sein. */
+@container (max-width:780px){.handbuch-nav{display:none}}
+
+/* Seite: ein Blatt auf getöntem Grund */
+.handbuch-main{flex:1;min-width:0;height:max-content;min-height:100%;background:linear-gradient(180deg,color-mix(in srgb,var(--tag-blue) 22%,var(--paper-2)),var(--paper-2) 640px)}
+.handbuch-bar{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;height:52px;padding:0 24px;background:color-mix(in srgb,var(--paper-2) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px)}
+.handbuch-bar .note-crumbs{min-width:0;margin:0;overflow:hidden;white-space:nowrap}
+.handbuch-bar-left{display:flex;align-items:center;gap:8px;min-width:0}
+.handbuch-page{max-width:calc(var(--page-w) + 88px);margin:0 auto;padding:0 20px 20vh}
+.handbuch-sheet{padding:20px 40px 36px;border-radius:18px;background:var(--paper);box-shadow:var(--shadow-lg);border:1px solid var(--line)}
+.handbuch-hero{margin:0 -20px 24px;height:210px;border-radius:12px;background:var(--tone-bg);overflow:hidden}
+.handbuch-hero .hb-art{display:block;width:100%;height:100%}
+.handbuch-kicker{margin:0 0 4px;font-size:13px;font-weight:650;color:var(--tone)}
+.handbuch-title{margin:0 0 8px;overflow-wrap:break-word;hyphens:auto}
+.handbuch-blurb{margin:0;font-size:17px;color:var(--ink-soft)}
+.handbuch-blurb + .handbuch-content{margin-top:18px;padding-top:22px;border-top:1px solid var(--line)}
+.handbuch-title + .handbuch-content{margin-top:20px}
+@media (max-width:640px){
+  .handbuch-page{padding:0 8px 20vh}
+  .handbuch-sheet{padding:12px 16px 28px}
+  .handbuch-hero{margin:0 -4px 18px;height:160px}
+}
+
+/* Themenkarten */
+.handbuch-content .hb-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:.7em;user-select:none}
+.handbuch-content .hb-cards[data-count="2"],.handbuch-content .hb-cards[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.handbuch-content .c-editor-body .tiptap a.hb-card{
+  display:flex;flex-direction:column;border-radius:var(--radius);border:1px solid var(--line);background:var(--card);
+  color:var(--ink);text-decoration:none;overflow:hidden;cursor:pointer;line-height:1.4;
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease);
+}
+.handbuch-content .c-editor-body .tiptap a.hb-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg)}
+.hb-card-art{display:block;aspect-ratio:16/10;background:var(--tone-bg);border-bottom:1px solid var(--line)}
+.hb-card-art .hb-art{display:block;width:100%;height:100%}
+.hb-card-title{padding:10px 12px 2px;font-weight:650;font-size:14.5px}
+.hb-card-text{padding:0 12px 12px;font-size:12.5px;color:var(--ink-soft)}
+@media (max-width:640px){
+  .handbuch-content .hb-cards,.handbuch-content .hb-cards[data-count]{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}
+
+/* Erklärbilder */
+.hb-figure figure{margin:.6em 0}
+.hb-figure-art{padding:10px;border-radius:var(--radius);background:var(--tone-bg);overflow-x:auto}
+.hb-figure-art .hb-art{display:block;width:100%;min-width:440px;height:auto}
+.hb-figure figcaption{margin-top:6px;text-align:center;font-size:13px;color:var(--ink-soft)}
+
+/* Illustrationen (siehe app/handbuch/art.tsx) */
+.hb-art{--tone-soft:color-mix(in srgb,var(--tone) 22%,var(--card));font-family:var(--sans)}
+.hb-art .a-paper{fill:var(--card);stroke:color-mix(in srgb,var(--tone) 24%,var(--line));stroke-width:1.2}
+.hb-art .a-line{fill:color-mix(in srgb,var(--ink) 16%,var(--card))}
+.hb-art .a-ink{fill:color-mix(in srgb,var(--ink) 68%,var(--card))}
+.hb-art .a-tone{fill:var(--tone)}
+.hb-art .a-soft{fill:var(--tone-soft)}
+.hb-art .a-node{fill:color-mix(in srgb,var(--tone) 55%,var(--card))}
+.hb-art .a-red{fill:var(--red)}
+.hb-art .a-amber{fill:var(--amber)}
+.hb-art .a-green{fill:var(--green)}
+.hb-art .a-night{fill:color-mix(in srgb,var(--tone) 34%,#17171c)}
+.hb-art .a-input{fill:var(--card);stroke:var(--tone);stroke-width:1.6}
+.hb-art .a-ring{fill:color-mix(in srgb,var(--tone) 9%,var(--card));stroke:var(--tone);stroke-width:1.4}
+.hb-art .a-ring-2{fill:color-mix(in srgb,var(--tone) 17%,var(--card))}
+.hb-art .a-ring-3{fill:color-mix(in srgb,var(--tone) 28%,var(--card))}
+.hb-art .a-stroke,.hb-art .a-rule,.hb-art .a-tick{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hb-art .a-stroke{stroke:var(--tone);stroke-width:2}
+.hb-art .a-rule{stroke:color-mix(in srgb,var(--tone) 34%,var(--line));stroke-width:1.4}
+.hb-art .a-tick{stroke:var(--card);stroke-width:2}
+.hb-art .a-thick{stroke-width:2.6}
+.hb-art .a-dash{stroke-dasharray:4 5}
+.hb-art text{fill:var(--ink-soft)}
+.hb-art .a-text{fill:var(--ink)}
+.hb-art .a-soft-text{fill:var(--ink-soft)}
+.hb-art .a-accent{fill:var(--tone)}
+.hb-art .a-on{fill:var(--card);font-weight:600}
+.hb-art .a-bold{font-weight:700}
+.hb-art .a-italic{font-style:italic}
+.hb-art .a-under{text-decoration:underline}
+.hb-art .a-mono{font-family:var(--mono)}
+.hb-art .a-serif{font-family:Georgia,"Times New Roman",serif;font-style:italic}
+.hb-art .a-key-shadow{fill:color-mix(in srgb,var(--tone) 34%,var(--line))}
+
+/* Weiterblättern */
+.handbuch-pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.handbuch-pager-link{
+  display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:var(--radius-sm);
+  border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;
+  transition:border-color .15s,background .15s;
+}
+.handbuch-pager-link:hover{background:var(--hover)}
+.handbuch-pager-link small{font-weight:400;font-size:12.5px;color:var(--ink-faint)}
+.handbuch-pager-link.is-next{text-align:right;grid-column:2}
+@media (max-width:640px){.handbuch-pager{grid-template-columns:1fr}.handbuch-pager-link.is-next{grid-column:1}}
+@media print{.handbuch-main{background:none}.handbuch-sheet{box-shadow:none;border:0}}

@@ -4,13 +4,16 @@ import { b, cloze, h2, h3, kbd, note, noteLink, ol, p, tip, ul } from '@/app/han
 const page: HandbuchPage = {
   key: 'bloecke-lernen',
   title: 'Lernblöcke',
-  parent: 'bloecke',
+  parent: 'main',
   order: 32,
+  section: 'blocks',
+  art: 'cards',
+  blurb: 'Lückentext, Karteikarten und Quiz.',
   doc: () => ({
     type: 'doc',
     content: [
       p('Lückentext, Karteikarten und Quiz verwandeln deine Notizen in Übungen. Im Modus ', b('Bearbeiten'), ' legst du sie an, im Modus ', b('Lernen'), ' benutzt du sie. Wie der Lernmodus insgesamt funktioniert, erklärt das Kapitel ', noteLink('lernmodus', 'Lernmodus'), '.'),
-      note('Dieses Handbuch zeigt alle Blöcke so, wie sie im Lernmodus aussehen – du kannst die Beispiele unten also direkt ausprobieren.'),
+      note('Die Beispiele unten sind echt: Schalte oben auf „Lernen“, um sie auszuprobieren.'),
 
       h2('Lückentext'),
       p('Ein Lückentext ist kein eigener Block, sondern eine Markierung im normalen Text: Du schreibst ganz normal und machst einzelne Wörter zu Lücken.'),

@@ -7,8 +7,9 @@ import type { MenuEntry } from './MenuBar';
 type Item = Exclude<MenuEntry, { type: 'separator' }>;
 const isItem = (e: MenuEntry): e is Item => e.type !== 'separator';
 
-interface Menu {
-  label: string;
+/** Abschnitt des Handy-Menüs: optionale Überschrift und Einträge (Untermenüs öffnen sich Schritt für Schritt). */
+export interface MobileSection {
+  title?: string;
   items: MenuEntry[];
 }
 
@@ -19,9 +20,9 @@ interface Level {
 
 /**
  * Menü für schmale Bildschirme: statt einer waagerecht scrollenden Leiste ein Knopf, der ein Blatt von unten
- * öffnet. Oben die Suche über alle Befehle, darunter die Menüs; Untermenüs werden Schritt für Schritt geöffnet.
+ * öffnet. Oben die Suche über alle Befehle (auch die der Desktop-Menüs), darunter wenige Abschnitte nach Zweck.
  */
-export function MobileMenu({ menus, commands, onRun }: { menus: Menu[]; commands: () => PaletteCommand[]; onRun: (item: Item) => void }) {
+export function MobileMenu({ sections, commands, onRun }: { sections: MobileSection[]; commands: () => PaletteCommand[]; onRun: (item: Item) => void }) {
   const [open, setOpen] = useState(false);
   const [stack, setStack] = useState<Level[]>([]);
   const [query, setQuery] = useState('');
@@ -63,6 +64,14 @@ export function MobileMenu({ menus, commands, onRun }: { menus: Menu[]; commands
       onRun(item);
     }
   }
+
+  const row = (e: Item, i: number) => (
+    <button key={i} type="button" className={`msheet-row${e.disabled ? ' is-disabled' : ''}`} disabled={e.disabled} onClick={() => pick(e)}>
+      <span className="msheet-label">{e.label}</span>
+      {e.checked && <Icon name="check" className="msheet-tick" />}
+      {e.submenu && <Icon name="chevron" className="msheet-chev" />}
+    </button>
+  );
 
   return (
     <>
@@ -119,27 +128,16 @@ export function MobileMenu({ menus, commands, onRun }: { menus: Menu[]; commands
                         <p className="msheet-empty">Kein Befehl gefunden.</p>
                       )
                     ) : (
-                      menus.map((m) => (
-                        <button key={m.label} type="button" className="msheet-row is-menu" onClick={() => setStack([{ title: m.label, items: m.items }])}>
-                          <span className="msheet-label">{m.label}</span>
-                          <Icon name="chevron" className="msheet-chev" />
-                        </button>
+                      sections.map((sec, i) => (
+                        <section key={i} className="msheet-sec">
+                          {sec.title && <h3 className="msheet-head">{sec.title}</h3>}
+                          {sec.items.filter(isItem).map(row)}
+                        </section>
                       ))
                     )}
                   </>
                 )}
-                {level &&
-                  level.items.map((e, i) =>
-                    isItem(e) ? (
-                      <button key={i} type="button" className={`msheet-row${e.disabled ? ' is-disabled' : ''}`} disabled={e.disabled} onClick={() => pick(e)}>
-                        <span className="msheet-check">{e.checked ? '✓' : ''}</span>
-                        <span className="msheet-label">{e.label}</span>
-                        {e.submenu && <Icon name="chevron" className="msheet-chev" />}
-                      </button>
-                    ) : (
-                      <hr key={i} className="msheet-sep" />
-                    ),
-                  )}
+                {level && level.items.map((e, i) => (isItem(e) ? row(e, i) : <hr key={i} className="msheet-sep" />))}
               </div>
             </motion.div>
           </>

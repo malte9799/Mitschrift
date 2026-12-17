@@ -10,8 +10,6 @@ import type { Note, NotePatch } from '@/storage';
 import { createNote, deleteNote, moveNote, trashMessage } from './actions';
 import { NOTE_DRAG_TYPE } from '@/editor/NoteLink';
 import { ancestorsOf, canMoveUnder, childrenMap, noteHref } from './noteLinks';
-import { themeMeta, useTheme } from './theme';
-import { FOCUS_SEARCH_EVENT } from './activeNote';
 import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
@@ -20,15 +18,22 @@ import { ensureDailyNote } from './dailyNote';
 import { planFor } from '@/learn/plan';
 import { useEvents } from './eventStore';
 import { openInNewTab, setSplit } from './tabs';
+import { SidebarMenu } from './ShellMenus';
+import { useShellView } from './shellView';
+import { useActiveNote } from './activeNote';
+import { OutlineTab } from '@/editor/OutlineTab';
 import { loadLearnPrefs, studyStats, useReviews } from '@/learn/store';
-import { useSearch } from '@/search/useSearch';
-import { addSavedSearch, removeSavedSearch, useSavedSearches } from '@/search/saved';
+import { removeSavedSearch, useSavedSearches } from '@/search/saved';
 import { TagManager } from './TagManager';
 import { InstallButton } from './InstallButton';
-import { VaultSwitcher } from './VaultSwitcher';
+import { VaultSwitcher, useCurrentVault } from './VaultSwitcher';
+import { CloudBadge } from './CloudBadge';
+import { builtinStorageName } from '@/platform';
+import { SettingsSideNav } from './SettingsSideNav';
+import { SIDE_OVERLAY_QUERY, isSettingsPath, settingsPath, settingsReturn } from './settingsNav';
+import { useMedia } from '@/hooks/useMedia';
 import { noteMenu } from './noteMenu';
 import { ReportButton } from './ReportDialog';
-import { SidebarLegal } from '@/legal/LegalLinks';
 import { showContextMenu } from '@/ui/contextMenu';
 import { useKeyState, useSession } from '@/account';
 import { betaEnabled } from '@/sync/beta';
@@ -37,6 +42,8 @@ import { useSharedWithMe } from '@/sync/sharing';
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
+  /** Bewusstes Ein-/Ausblenden (wird gemerkt, anders als das Schließen auf schmalen Fenstern). */
+  onToggle: () => void;
 }
 
 const TAG_FILTER_KEY = 'mitschrift-tag-filter';
@@ -58,14 +65,10 @@ function relativeDate(ts: number): string {
   return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
 }
 
-/** Linke Leiste: Suche (⌘F), neue Notiz, Favoriten und alle Notizen. */
-/** ID der gerade offenen Notiz aus dem Pfad (`/n/<id>`). */
-const currentNoteIdOf = (path: string) => /^\/n\/([^/]+)/.exec(path)?.[1] ?? null;
-
-export function Sidebar({ open, onClose }: SidebarProps) {
+/** Linke Leiste: neue Notiz, Bereiche, gespeicherte Suchen, Favoriten und alle Notizen. Gesucht wird in „Alle Dokumente“ (⌘F). */
+export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const notes = useNotes();
   const tags = useTags();
-  const [query, setQuery] = useState('');
   const [templateMenu, setTemplateMenu] = useState<HTMLElement | null>(null);
   const [tagFilter, setTagFilter] = useState<string | null>(() => {
     try {
@@ -81,11 +84,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const activeTag = activeFilter ? tagById.get(activeFilter) : undefined;
   const [tagMenu, setTagMenu] = useState<HTMLElement | null>(null);
   const [manageTags, setManageTags] = useState(false);
-  const [moreMenu, setMoreMenu] = useState<HTMLElement | null>(null);
-  const [scrolled, setScrolled] = useState(false);
-  const [compact, setCompact] = useState(false);
-  const navRef = useRef<HTMLDivElement>(null);
-  const topRef = useRef<HTMLDivElement>(null);
+  const { left, hidden: hiddenItems } = useShellView();
+  const openEditor = useActiveNote()?.editor;
 
   function setFilter(next: string | null) {
     setTagFilter(next);
@@ -96,9 +96,16 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       /* ignorieren */
     }
   }
-  const searchRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const vault = useCurrentVault();
+  // Am Desktop schiebt sich die Leiste in den Einstellungen waagerecht zu deren Bereichen.
+  const overlay = useMedia(SIDE_OVERLAY_QUERY);
+  const inSettings = !overlay && isSettingsPath(location.pathname);
+  const asideRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    asideRef.current?.scrollTo({ top: 0 });
+  }, [inSettings]);
   const [openIds, setOpenIds] = useState(loadOpen);
   const [dragId, setDragId] = useState<string | null>(null);
   /** Ablageziel beim Ziehen: Notiz-ID oder `root` für die oberste Ebene. */
@@ -130,8 +137,6 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   // Unberührte „Neue Notiz“-Entwürfe der letzten Sitzung wegräumen.
   useEffect(cleanupDrafts, []);
-  const { theme, next } = useTheme();
-  const themeLabel = themeMeta.find((m) => m.value === theme)?.label ?? theme;
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -159,47 +164,21 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const sharedOn = betaEnabled() && !!me && keyState === 'ready';
   const shared = useSharedWithMe(sharedOn);
 
-  const moreItems = [
-    { path: '/', label: 'Übersicht', icon: 'home', active: location.pathname === '/' },
-    { path: '/handbuch', label: 'Handbuch', icon: 'sparkle', active: location.pathname.startsWith('/handbuch') },
-    { path: '/lernen', label: learnDue ? `Lernen · ${learnDue} fällig` : 'Lernen', icon: 'cards', active: location.pathname === '/lernen' },
-    { path: '/glossar', label: 'Glossar', icon: 'book', active: location.pathname === '/glossar' },
-    { path: '/dateien', label: 'Dateien', icon: 'file', active: location.pathname === '/dateien' },
-    { path: '/papierkorb', label: 'Papierkorb', icon: 'trash', active: location.pathname === '/papierkorb' },
-  ] as const;
-  const moreActive = moreItems.some((m) => m.active && m.path !== '/');
-
-  useEffect(() => {
-    // ⌘F bzw. Menü „Seitenleiste durchsuchen“: Leiste ist dann schon offen, nach dem Einblenden fokussieren.
-    function onFocusSearch() {
-      requestAnimationFrame(() => {
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      });
-    }
-    window.addEventListener(FOCUS_SEARCH_EVENT, onFocusSearch);
-    return () => {
-      window.removeEventListener(FOCUS_SEARCH_EVENT, onFocusSearch);
-    };
-  }, []);
-
-  const search = useSearch(query);
   const saved = useSavedSearches();
+  const savedActive = location.pathname === '/' ? new URLSearchParams(location.search).get('q') : null;
   const filtered = useMemo(() => {
     if (!notes) return [];
-    const byTag = activeFilter ? notes.filter((n) => n.tags.includes(activeFilter)) : notes;
-    if (search.empty) return byTag;
-    return byTag.filter(search.test);
-  }, [notes, search, activeFilter]);
+    return activeFilter ? notes.filter((n) => n.tags.includes(activeFilter)) : notes;
+  }, [notes, activeFilter]);
 
   const starred = filtered.filter((n) => n.starred);
   const rest = filtered.filter((n) => !n.starred);
-  // Ohne Suche/Filter als Baum (Unterseiten eingerückt), sonst als flache Trefferliste.
-  const asTree = !query.trim() && !activeFilter;
+  // Ohne Filter als Baum (Unterseiten eingerückt), sonst als flache Liste.
+  const asTree = !activeFilter;
   const roots = children.get(null) ?? [];
   // Bei Zehntausenden Notizen (großer Vault) nur einen Ausschnitt zeichnen – sonst friert die Leiste ein. Suche und Filter sehen weiter alle.
   const [shown, setShown] = useState(SHOWN_STEP);
-  useEffect(() => setShown(SHOWN_STEP), [query, activeFilter]);
+  useEffect(() => setShown(SHOWN_STEP), [activeFilter]);
   const list = asTree ? roots : rest;
   const hidden = Math.max(0, list.length - shown);
 
@@ -302,7 +281,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               // ⌘/Strg-Klick: neuer Tab; ⌥-Klick: rechts daneben (geteilte Ansicht).
               if (e.metaKey || e.ctrlKey) {
                 e.preventDefault();
-                navigate(noteHref(openInNewTab(n.id, currentNoteIdOf(location.pathname))));
+                navigate(openInNewTab(noteHref(n.id), location.pathname));
               } else if (e.altKey) {
                 e.preventDefault();
                 setSplit(n.id);
@@ -312,7 +291,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             onAuxClick={(e) => {
               if (e.button !== 1) return;
               e.preventDefault();
-              navigate(noteHref(openInNewTab(n.id, currentNoteIdOf(location.pathname))));
+              navigate(openInNewTab(noteHref(n.id), location.pathname));
             }}
             title="⌘-Klick: neuer Tab · ⌥-Klick: rechts daneben"
           >
@@ -351,49 +330,26 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     );
   };
 
-  /** Neue Notiz (+ Vorlagen), Graph, Kalender, Mehr – oben mit Text untereinander, beim Scrollen als Icon-Zeile im Kopf. */
-  const navButtons = (iconOnly: boolean) => {
-    const tab = iconOnly === compact ? undefined : -1;
-    const item = (label: string, icon: Parameters<typeof Icon>[0]['name'], active: boolean, onClick: (e: React.MouseEvent<HTMLButtonElement>) => void, extra?: object) => (
-      <button
-        type="button"
-        className={`side-ico${active ? ' active' : ''}`}
-        onClick={onClick}
-        aria-label={iconOnly ? label : undefined}
-        title={iconOnly ? label : undefined}
-        tabIndex={tab}
-        {...extra}
-      >
+  /** Eine Zeile im Menü; `extra` ist ein zweiter Knopf, der beim Überfahren erscheint. */
+  const item = (
+    label: string,
+    icon: Parameters<typeof Icon>[0]['name'],
+    active: boolean,
+    onClick: () => void,
+    extra?: { label: string; icon: Parameters<typeof Icon>[0]['name']; onClick: (el: HTMLElement) => void; expanded?: boolean },
+  ) => (
+    <div className="side-item">
+      <button type="button" className={`side-ico${active ? ' active' : ''}`} onClick={onClick}>
         <Icon name={icon} />
-        {!iconOnly && <span className="side-ico-label">{label}</span>}
+        <span className="side-ico-label">{label}</span>
       </button>
-    );
-    return (
-      <>
-        <span className="side-ico-split">
-          {item('Neue Notiz', 'plus', false, () => void onCreate())}
-          <button
-            type="button"
-            className={`side-ico side-ico-caret${templateMenu ? ' active' : ''}`}
-            aria-label="Neue Notiz aus Vorlage"
-            title="Neue Notiz aus Vorlage"
-            tabIndex={tab}
-            onClick={(e) => setTemplateMenu(templateMenu ? null : e.currentTarget)}
-          >
-            <Icon name="chevron" />
-          </button>
-        </span>
-        {item('Graph-Ansicht', 'graph', location.pathname === '/graph', () => go('/graph'))}
-        {item('Heute', 'sun', false, () => void ensureDailyNote().then((n) => go(`/n/${n.id}`)))}
-        {item('Kalender', 'calendar', location.pathname === '/kalender', () => go('/kalender'))}
-        {sharedOn && shared.items.length > 0 && item(shared.unseen ? `Mit mir geteilt · ${shared.unseen} neu` : 'Mit mir geteilt', 'group', location.pathname.startsWith('/geteilt'), () => go('/geteilt'))}
-        {item('Mehr', 'more', !!moreMenu || moreActive, (e) => setMoreMenu(moreMenu ? null : e.currentTarget), {
-          'aria-haspopup': 'menu',
-          'aria-expanded': !!moreMenu,
-        })}
-      </>
-    );
-  };
+      {extra && (
+        <button type="button" className="side-item-extra" aria-label={extra.label} title={extra.label} aria-expanded={extra.expanded} onClick={(e) => extra.onClick(e.currentTarget)}>
+          <Icon name={extra.icon} />
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -401,68 +357,67 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         {open && <motion.div className="side-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
       </AnimatePresence>
       <aside
-        className={`side${open ? ' is-open' : ''}${scrolled ? ' is-scrolled' : ''}${compact ? ' is-compact' : ''}`}
+        ref={asideRef}
+        className={`side${open ? ' is-open' : ''}`}
         aria-label="Notizen"
         aria-hidden={!open}
-        onScroll={(e) => {
-          // Hysterese, damit das Schrumpfen des Kopfs nicht hin- und herspringt.
-          const y = e.currentTarget.scrollTop;
-          setScrolled((s) => (s ? y > 4 : y > 24));
-          // Kompakte Icon-Zeile, sobald die Navigation mit Text unter dem Kopf verschwunden ist.
-          const nav = navRef.current;
-          const top = topRef.current;
-          if (nav && top) setCompact(nav.getBoundingClientRect().bottom - 8 < top.getBoundingClientRect().bottom - (compact ? 40 : 0));
-        }}
       >
-        <div className="side-top" ref={topRef}>
-          <div className="side-head">
-            <button type="button" className="side-brand" onClick={() => go('/')} title="Zur Übersicht">
-              <span className="side-logo" aria-hidden="true" />
-              Mitschrift
-            </button>
+        <div className="side-top">
+          <div className="side-head" data-tauri-drag-region>
             <button
               type="button"
-              className="icon-btn"
-              onClick={next}
-              aria-label={`Farbschema: ${themeLabel}`}
-              title={`Farbschema: ${themeLabel}`}
+              className="side-brand"
+              onClick={() => go(isSettingsPath(location.pathname) ? settingsReturn() : settingsPath())}
+              title={`${vault.name} – Einstellungen (${formatShortcut('⌘,')})`}
             >
-              <span className={`theme-dot theme-${theme}`} />
+              {vault.image ? <img className="side-vault-img" src={vault.image} alt="" /> : <span className="side-logo" aria-hidden="true" />}
+              <span className="side-brand-name">{vault.name}</span>
+              {/* Ordner ist der Normalfall (ohne Symbol); App-Speicher und Cloud werden angezeigt. */}
+              {vault.synced ? (
+                <CloudBadge live className="side-brand-kind" />
+              ) : (
+                vault.kind === 'app' && (
+                  <span className="side-brand-kind" title={builtinStorageName} role="img" aria-label={builtinStorageName}>
+                    <Icon name="laptop" />
+                  </span>
+                )
+              )}
             </button>
+            <span className="side-head-actions">
+              <span className="split-btn">
+                <button type="button" className="icon-btn" onClick={onToggle} aria-label="Seitenleiste ausblenden" title="Seitenleiste ausblenden">
+                  <Icon name="menu" />
+                </button>
+                <SidebarMenu />
+              </span>
+            </span>
           </div>
 
-          <label className="side-search">
-            <Icon name="search" />
-            <input ref={searchRef} value={query} placeholder="Suchen, z. B. tag:mathe hat:aufgabe" onChange={(e) => setQuery(e.target.value)} />
-            {query.trim() && !saved.some((x) => x.query === query.trim()) ? (
-              <button
-                type="button"
-                className="side-search-save"
-                title="Suche speichern"
-                aria-label="Suche speichern"
-                onClick={(e) => {
-                  e.preventDefault();
-                  const name = window.prompt('Name der gespeicherten Suche', query.trim());
-                  if (name !== null) addSavedSearch(name, query);
-                }}
-              >
-                <Icon name="star" />
-              </button>
-            ) : (
-              <kbd className="desk-only">{formatShortcut('⌘F')}</kbd>
-            )}
-          </label>
-
-          <div className="side-icons-wrap" aria-hidden={!compact}>
-            <div className="side-icons" role="toolbar" aria-label="Navigation">
-              {navButtons(true)}
-            </div>
-          </div>
         </div>
 
-        <div className="side-nav" ref={navRef} aria-hidden={compact}>
-          {navButtons(false)}
+        <div className={`side-slide${inSettings ? ' is-settings' : ''}`}>
+        <div className="side-panel side-panel-main" {...inert(inSettings)}>
+        <div className="side-menu" role="navigation" aria-label="Bereiche">
+          {item('Neues Dokument', 'plus', false, () => void onCreate(), {
+            label: 'Neues Dokument aus Vorlage',
+            icon: 'chevron',
+            expanded: !!templateMenu,
+            onClick: (el) => setTemplateMenu(templateMenu ? null : el),
+          })}
+          {item('Alle Dokumente', 'file', location.pathname === '/', () => go('/'), { label: 'Graph-Ansicht', icon: 'graph', onClick: () => go('/graph') })}
+          {!hiddenItems.includes('/aufgaben') && item('Aufgaben', 'checkbox', location.pathname === '/aufgaben', () => go('/aufgaben'))}
+          {!hiddenItems.includes('/kalender') &&
+            item('Kalender', 'calendar', location.pathname === '/kalender', () => go('/kalender'), {
+              label: 'Heutige Notiz öffnen',
+              icon: 'sun',
+              onClick: () => void ensureDailyNote().then((n) => go(`/n/${n.id}`)),
+            })}
+          {!hiddenItems.includes('/lernen') && item(learnDue ? `Lernen · ${learnDue} fällig` : 'Lernen', 'cards', location.pathname === '/lernen', () => go('/lernen'))}
+          {!hiddenItems.includes('/glossar') && item('Glossar', 'book', location.pathname === '/glossar', () => go('/glossar'))}
+          {sharedOn && shared.items.length > 0 && item(shared.unseen ? `Mit mir geteilt · ${shared.unseen} neu` : 'Mit mir geteilt', 'group', location.pathname.startsWith('/geteilt'), () => go('/geteilt'))}
+          {!hiddenItems.includes('/handbuch') && item('Handbuch', 'sparkle', location.pathname.startsWith('/handbuch'), () => go('/handbuch'))}
         </div>
+        <div className="side-sep" />
 
         {templateMenu && (
           <Popover anchor={templateMenu} onClose={() => setTemplateMenu(null)} className="side-tpl-pop">
@@ -488,27 +443,6 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 </Fragment>
               ))}
               <p className="b-pop-empty">Eigene Vorlage: Notiz öffnen → Ablage → „Als Vorlage verwenden“.</p>
-            </div>
-          </Popover>
-        )}
-
-        {moreMenu && (
-          <Popover anchor={moreMenu} onClose={() => setMoreMenu(null)} align="end">
-            <div className="b-pop-list">
-              {moreItems.map((m) => (
-                <button
-                  key={m.path}
-                  type="button"
-                  className={`b-pop-item${m.active ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setMoreMenu(null);
-                    go(m.path);
-                  }}
-                >
-                  <Icon name={m.icon} className="b-pop-icon" />
-                  {m.label}
-                </button>
-              ))}
             </div>
           </Popover>
         )}
@@ -566,6 +500,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
         {manageTags && tags && <TagManager tags={tags} onClose={() => setManageTags(false)} />}
 
+        {left === 'outline' && openEditor && location.pathname.startsWith('/n/') ? (
+          <div className="side-outline">
+            <OutlineTab editor={openEditor} />
+          </div>
+        ) : (
         <nav
           className={`side-list${dropTarget === 'root' ? ' is-drop-root' : ''}`}
           onDragOver={(e) => asTree && dragOver(e, null)}
@@ -579,8 +518,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               <h3>Gespeicherte Suchen</h3>
               <ul className="side-saved">
                 {saved.map((x) => (
-                  <li key={x.id} className={x.query === query.trim() ? 'is-active' : undefined}>
-                    <button type="button" className="side-saved-btn" title={x.query} onClick={() => setQuery(x.query)}>
+                  <li key={x.id} className={x.query === savedActive ? 'is-active' : undefined}>
+                    <button type="button" className="side-saved-btn" title={x.query} onClick={() => go(`/?q=${encodeURIComponent(x.query)}`)}>
                       <Icon name="search" />
                       <span>{x.name}</span>
                     </button>
@@ -601,7 +540,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             </>
           )}
           <div className="side-list-head">
-            <h3>{query ? 'Treffer' : 'Alle Notizen'}</h3>
+            <h3>Dokumente</h3>
             {tags && tags.length > 0 && (
               <span className={`side-tag-filter${activeTag ? ' is-set' : ''}`} data-color={activeTag?.color}>
                 <button
@@ -632,16 +571,24 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               {Math.min(hidden, SHOWN_STEP).toLocaleString('de-DE')} weitere anzeigen ({hidden.toLocaleString('de-DE')} ausgeblendet – oder oben suchen)
             </button>
           )}
-          {notes && filtered.length === 0 && <p className="side-empty">{query ? 'Nichts gefunden.' : activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
+          {notes && filtered.length === 0 && <p className="side-empty">{activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
         </nav>
+        )}
 
         <div className="side-foot">
           <InstallButton />
           <VaultSwitcher />
           <ReportButton />
-          <SidebarLegal />
+        </div>
+        </div>
+        <div className="side-panel side-panel-settings" {...inert(!inSettings)}>
+          <SettingsSideNav />
+        </div>
         </div>
       </aside>
     </>
   );
 }
+
+/** Nicht sichtbares Feld der Leiste: weder fokussierbar noch für Screenreader (React 18 kennt `inert` noch nicht als Prop). */
+const inert = (on: boolean) => (on ? ({ inert: '' } as object) : {});

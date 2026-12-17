@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Icon } from '@/ui/Icon';
 import { storage, type TrashedNote } from '@/storage';
 import { confirmDialog } from '@/ui/Dialog';
@@ -7,7 +7,6 @@ import { notifyNotesChanged } from '@/hooks/useNotes';
 import { purgeNote, restoreNote, TRASH_DAYS } from './actions';
 import { noteText } from './noteText';
 import { noteHref } from './noteLinks';
-import type { LayoutContext } from './AppLayout';
 
 const DAY = 86_400_000;
 
@@ -18,9 +17,8 @@ function deletedLabel(ts: number) {
   return `Gelöscht ${when} · ${left === 0 ? 'wird bald endgültig gelöscht' : `noch ${left} ${left === 1 ? 'Tag' : 'Tage'}`}`;
 }
 
-/** Papierkorb: gelöschte Notizen wiederherstellen oder endgültig löschen. */
-export function TrashPage() {
-  const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
+/** Papierkorb (Einstellungen → Vault → Papierkorb): gelöschte Notizen wiederherstellen oder endgültig löschen. */
+export function TrashView() {
   const navigate = useNavigate();
   const [items, setItems] = useState<TrashedNote[] | null>(null);
 
@@ -58,26 +56,15 @@ export function TrashPage() {
   }
 
   return (
-    <div className="cal-screen">
-      <header className="note-bar graph-bar">
-        <div className="note-bar-left">
-          <button type="button" className="icon-btn" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}>
-            <Icon name="menu" />
-          </button>
-          <h1 className="graph-title">Papierkorb</h1>
-          {items && <span className="graph-stats">{items.length === 1 ? '1 Notiz' : `${items.length} Notizen`}</span>}
-        </div>
-      </header>
-
-      <main className="cal-page trash-page">
-        <div className="trash-head">
-          <p className="trash-hint">Gelöschte Notizen bleiben {TRASH_DAYS} Tage hier und werden danach endgültig gelöscht.</p>
-          {!!items?.length && (
+    <div className="trash-page is-embedded">
+        {!!items?.length && (
+          <div className="trash-head">
+            <span className="trash-hint">{items.length === 1 ? '1 Notiz' : `${items.length} Notizen`}</span>
             <button type="button" className="b-btn" onClick={() => void emptyTrash()}>
               <Icon name="trash" /> Papierkorb leeren
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         {items && items.length === 0 && (
           <div className="trash-empty">
@@ -107,7 +94,6 @@ export function TrashPage() {
             ))}
           </ul>
         )}
-      </main>
     </div>
   );
 }

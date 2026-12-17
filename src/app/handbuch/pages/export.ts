@@ -6,7 +6,9 @@ const page: HandbuchPage = {
   title: 'Export, Import & Backup',
   parent: 'main',
   order: 110,
-  section: 'Daten & Einstellungen',
+  section: 'data',
+  art: 'export',
+  blurb: 'PDF und Markdown, Import und Backup.',
   doc: () => ({
     type: 'doc',
     content: [

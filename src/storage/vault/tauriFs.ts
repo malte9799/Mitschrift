@@ -82,6 +82,33 @@ export function tauriFs(root: string): VaultFs {
   };
 }
 
+/** Fehler der Rechte-Prüfung von Tauri: Der Pfad ist für diese App (noch) nicht freigegeben. */
+export function isScopeError(err: unknown) {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /forbidden path|not allowed on the scope/i.test(msg);
+}
+
+/** Darf die App den Ordner lesen? Wirft nur bei anderen Fehlern als fehlender Freigabe. */
+export async function tauriFolderAllowed(path: string) {
+  try {
+    await exists(path);
+    return true;
+  } catch (err) {
+    if (isScopeError(err)) return false;
+    throw err;
+  }
+}
+
+/**
+ * Ordner erneut freigeben: Freigaben merkt sich jede App für sich (die Beta also nicht die der installierten App).
+ * Der Dialog öffnet direkt im Ordner; „Öffnen“ gibt ihn frei. Liefert den gewählten Pfad oder `null`.
+ */
+export async function regrantTauriFolder(path: string): Promise<string | null> {
+  const name = path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
+  const picked = await open({ directory: true, multiple: false, recursive: true, defaultPath: path, title: `„${name}“ für Mitschrift freigeben` });
+  return typeof picked === 'string' ? picked : null;
+}
+
 /** Ordner über den Dialog des Systems wählen; `null` = abgebrochen. */
 export async function pickTauriFolder(title = 'Ordner für Mitschrift wählen'): Promise<string | null> {
   const picked = await open({ directory: true, multiple: false, recursive: true, title });

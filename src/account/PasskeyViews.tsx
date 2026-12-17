@@ -62,22 +62,20 @@ export function PasskeySettings() {
   if (support === null) return null;
   if (support === 'no') {
     return (
-      <div style={{ display: 'grid', gap: 6 }} aria-label="Passkeys">
-        <span>Passkeys zum Entsperren</span>
+      <div className="st-block" aria-label="Passkeys">
         <span className="mb-settings-value">Hier nicht verfügbar: Dieser Browser bzw. die App unterstützt keine Passkeys mit Schlüssel-Ableitung. In Safari, Chrome oder Edge mit synchronisiertem Passkey (iCloud-Schlüsselbund, Google-Passwortmanager) geht es.</span>
       </div>
     );
   }
   return (
-    <div style={{ display: 'grid', gap: 6 }} aria-label="Passkeys">
-      <span>Passkeys zum Entsperren</span>
-      {list?.length === 0 && <span className="mb-settings-value">Noch keiner. Mit einem Passkey entsperrst du ein neues Gerät per Face ID oder Touch ID, ohne Wiederherstellungsschlüssel.</span>}
-      <div role="list" style={{ display: 'grid', gap: 6 }}>
+    <div className="st-block" aria-label="Passkeys">
+      {list?.length === 0 && <span className="mb-settings-value">Noch keiner eingerichtet.</span>}
+      <div className="st-list" role="list">
         {list?.map((p) => (
-          <div key={p.credentialId} role="listitem" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-            <span>
+          <div key={p.credentialId} className="st-item" role="listitem">
+            <span className="st-item-text">
               {p.label}
-              <span className="mb-settings-value"> · {day(p.createdAt)}</span>
+              <span className="mb-settings-value">Hinzugefügt am {day(p.createdAt)}</span>
             </span>
             <button
               type="button"
@@ -99,7 +97,7 @@ export function PasskeySettings() {
           </div>
         ))}
       </div>
-      <span className="mb-settings-btns" style={{ flexWrap: 'wrap' }}>
+      <span className="mb-settings-btns">
         <AddPasskeyButton onAdded={(p) => setList((l) => [...(l ?? []), p])} />
       </span>
       {error && <span role="alert">{error}</span>}

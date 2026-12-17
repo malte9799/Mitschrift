@@ -26,16 +26,18 @@ const MAX_BODY: u64 = 4 * 1024 * 1024;
 /// Nur diese Einträge darf die Oberfläche lesen und schreiben. `mitschrift-sync-session` ist das Sitzungs-Token des Sync-Kontos.
 const SECRETS: [&str; 5] = ["anthropic", "openai", "github", "ical", "mitschrift-sync-session"];
 
-fn entry(name: &str) -> Result<keyring::Entry, String> {
+/// Dienst im Schlüsselbund ist die Kennung der laufenden App: Die Beta (`dev.maltee.notes.beta`) hat eigene Einträge
+/// und fragt nicht nach denen der installierten App.
+fn entry(app: &AppHandle, name: &str) -> Result<keyring::Entry, String> {
     if !SECRETS.contains(&name) {
         return Err("Unbekannter Eintrag.".into());
     }
-    keyring::Entry::new(APP_ID, name).map_err(|e| e.to_string())
+    keyring::Entry::new(&app.config().identifier, name).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn secret_get(name: String) -> Result<Option<String>, String> {
-    match entry(&name)?.get_password() {
+pub fn secret_get(app: AppHandle, name: String) -> Result<Option<String>, String> {
+    match entry(&app, &name)?.get_password() {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.to_string()),
@@ -44,8 +46,8 @@ pub fn secret_get(name: String) -> Result<Option<String>, String> {
 
 /// Leerer Wert löscht den Eintrag.
 #[tauri::command]
-pub fn secret_set(name: String, value: String) -> Result<(), String> {
-    let e = entry(&name)?;
+pub fn secret_set(app: AppHandle, name: String, value: String) -> Result<(), String> {
+    let e = entry(&app, &name)?;
     if value.is_empty() {
         match e.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

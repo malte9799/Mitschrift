@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { noteText } from './noteText';
 import { useSearch } from '@/search/useSearch';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Icon, type IconName } from '@/ui/Icon';
 import { TagChip } from '@/ui/TagChip';
@@ -17,6 +17,9 @@ import { useViewed } from './recentViews';
 import { NotePreview } from './NotePreview';
 import type { LayoutContext } from './AppLayout';
 import { plural } from '@/ui/plural';
+import { formatShortcut } from '@/ui/shortcut';
+import { FOCUS_SEARCH_EVENT } from './activeNote';
+import { addSavedSearch, useSavedSearches } from '@/search/saved';
 
 type Layout = 'grid' | 'mosaic' | 'list';
 type Group = 'none' | 'tag' | 'date';
@@ -30,10 +33,12 @@ interface Prefs {
   asc: boolean;
   size: Size;
   tag: string | null;
+  /** Tag-Leiste über den Notizen zeigen. */
+  showTags: boolean;
 }
 
 const PREFS_KEY = 'mitschrift-home';
-const defaults: Prefs = { layout: 'grid', group: 'none', sort: 'updated', asc: false, size: 'm', tag: null };
+const defaults: Prefs = { layout: 'grid', group: 'none', sort: 'updated', asc: false, size: 'm', tag: null, showTags: true };
 
 function loadPrefs(): Prefs {
   try {
@@ -59,6 +64,15 @@ const sorts: { value: Sort; label: string; asc: [string, string] }[] = [
   { value: 'created', label: 'Erstellt', asc: ['Älteste zuerst', 'Neueste zuerst'] },
   { value: 'name', label: 'Name', asc: ['A → Z', 'Z → A'] },
 ];
+/** Schnellfilter im Menü der Suche (Syntax wie im Suchfeld). */
+const QUICK_FILTERS: { label: string; query: string; icon: IconName }[] = [
+  { label: 'Favoriten', query: 'ist:favorit', icon: 'star' },
+  { label: 'Offene Aufgaben', query: 'hat:offen', icon: 'checkbox' },
+  { label: 'Mit Karteikarten', query: 'hat:karteikarten', icon: 'cards' },
+  { label: 'Mit Bildern', query: 'hat:bild', icon: 'image' },
+  { label: 'Vorlagen', query: 'ist:vorlage', icon: 'copy' },
+];
+
 const sizes: { value: Size; label: string }[] = [
   { value: 's', label: 'S' },
   { value: 'm', label: 'M' },
@@ -138,12 +152,50 @@ export function HomePage() {
   const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
   const [seeded, setSeeded] = useState(false);
   const [prefs, setPrefs] = useState(loadPrefs);
-  const [query, setQuery] = useState('');
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const [query, setQueryState] = useState(() => params.get('q') ?? '');
+  const [searchOpen, setSearchOpen] = useState(() => !!params.get('q') || !!(location.state as { focusSearch?: boolean } | null)?.focusSearch);
+  const searchRef = useRef<HTMLInputElement>(null);
   const search = useSearch(query);
-  const [menu, setMenu] = useState<{ kind: 'group' | 'sort'; anchor: HTMLElement } | null>(null);
+  const saved = useSavedSearches();
+  const [menu, setMenu] = useState<{ kind: 'sort' | 'more' | 'search'; anchor: HTMLElement } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [shown, setShown] = useState(PAGE_SIZE);
   const moreRef = useRef<HTMLDivElement>(null);
+
+  /** Suche setzen und in der Adresse merken (gespeicherte Suchen verlinken auf `/?q=…`). */
+  function setQuery(q: string) {
+    setQueryState(q);
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      if (q) next.set('q', q);
+      else next.delete('q');
+      return next;
+    }, { replace: true });
+  }
+  // Gespeicherte Suche aus der Seitenleiste, während die Übersicht schon offen ist.
+  const urlQuery = params.get('q');
+  useEffect(() => {
+    if (urlQuery !== null && urlQuery !== query) {
+      setQueryState(urlQuery);
+      setSearchOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur auf Änderungen der Adresse reagieren
+  }, [urlQuery]);
+  // ⌘F: Suche aufklappen und fokussieren (auch direkt nach dem Wechsel hierher).
+  useEffect(() => {
+    const open = () => {
+      setSearchOpen(true);
+      requestAnimationFrame(() => {
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      });
+    };
+    if ((location.state as { focusSearch?: boolean } | null)?.focusSearch) open();
+    window.addEventListener(FOCUS_SEARCH_EVENT, open);
+    return () => window.removeEventListener(FOCUS_SEARCH_EVENT, open);
+  }, [location.state]);
 
   useEffect(() => {
     document.title = 'Mitschrift';
@@ -387,72 +439,17 @@ export function HomePage() {
 
   return (
     <div className="lib-screen">
-      <header className="note-bar lib-bar">
-        <div className="note-bar-left">
-          <button type="button" className="icon-btn" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}>
-            <Icon name="menu" />
-          </button>
-        </div>
-      </header>
-
       <main className="lib">
-        <div className="lib-head">
-          <div>
-            <h1>Übersicht</h1>
-            <p className="lib-sub">
-              {count === notes.length ? plural(notes.length, 'Notiz', 'Notizen') : `${count} von ${plural(notes.length, 'Notiz', 'Notizen')}`}
-              {tagList.length > 0 && ` · ${plural(tagList.length, 'Tag', 'Tags')}`}
-            </p>
-          </div>
-          <button type="button" className="b-btn b-btn-primary" onClick={onCreate}>
-            <Icon name="plus" /> Neue Notiz
+        <div className="lib-bar2">
+          <button type="button" className="lib-new" onClick={onCreate} aria-label="Neue Notiz" title={`Neue Notiz (${formatShortcut('⌥⌘N')})`}>
+            <Icon name="plus" />
           </button>
-        </div>
+          <h1 className="lib-title">
+            Alle Dokumente
+            <span className="lib-title-count">{count === notes.length ? notes.length : `${count} / ${notes.length}`}</span>
+          </h1>
 
-        <div className="lib-toolbar">
-          <label className="lib-search">
-            <Icon name="search" />
-            <input value={query} aria-label="Notizen durchsuchen" placeholder="Notizen durchsuchen – auch tag:, hat:, status: …" onChange={(e) => setQuery(e.target.value)} />
-            {query && (
-              <button type="button" aria-label="Suche leeren" onClick={() => setQuery('')}>
-                <Icon name="x" />
-              </button>
-            )}
-          </label>
-
-          <div className="lib-controls">
-            <button
-              type="button"
-              className={`lib-select${menu?.kind === 'group' ? ' is-open' : ''}`}
-              aria-haspopup="menu"
-              aria-expanded={menu?.kind === 'group'}
-              onClick={(e) => setMenu(menu?.kind === 'group' ? null : { kind: 'group', anchor: e.currentTarget })}
-            >
-              <Icon name="group" />
-              <span className="lib-select-label">Gruppieren:</span> {groups.find((g) => g.value === prefs.group)!.label}
-              <Icon name="chevron" />
-            </button>
-            <button
-              type="button"
-              className={`lib-select${menu?.kind === 'sort' ? ' is-open' : ''}`}
-              aria-haspopup="menu"
-              aria-expanded={menu?.kind === 'sort'}
-              onClick={(e) => setMenu(menu?.kind === 'sort' ? null : { kind: 'sort', anchor: e.currentTarget })}
-            >
-              <Icon name={prefs.asc ? 'sortAsc' : 'sortDesc'} />
-              <span className="lib-select-label">Sortieren:</span> {sortMeta.label}
-              <Icon name="chevron" />
-            </button>
-
-            {prefs.layout !== 'list' && (
-              <div className="lib-seg lib-size" role="radiogroup" aria-label="Kachelgröße" onKeyDown={radioKeys(sizes.map((s) => s.value), prefs.size, (size) => update({ size }))}>
-                {sizes.map((s) => (
-                  <button key={s.value} type="button" role="radio" aria-checked={prefs.size === s.value} tabIndex={prefs.size === s.value ? 0 : -1} className={prefs.size === s.value ? 'is-on' : ''} onClick={() => update({ size: s.value })}>
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="lib-tools">
             <div className="lib-seg" role="radiogroup" aria-label="Darstellung" onKeyDown={radioKeys(layouts.map((l) => l.value), prefs.layout, (layout) => update({ layout }))}>
               {layouts.map((l) => (
                 <button
@@ -471,10 +468,82 @@ export function HomePage() {
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              className={`lib-tool${menu?.kind === 'sort' ? ' is-open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.kind === 'sort'}
+              aria-label={`Sortieren: ${sortMeta.label}`}
+              title={`Sortieren: ${sortMeta.label}`}
+              onClick={(e) => setMenu(menu?.kind === 'sort' ? null : { kind: 'sort', anchor: e.currentTarget })}
+            >
+              <Icon name={prefs.asc ? 'sortAsc' : 'sortDesc'} />
+            </button>
+
+            <button
+              type="button"
+              className={`lib-tool${menu?.kind === 'more' ? ' is-open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.kind === 'more'}
+              aria-label="Weitere Optionen"
+              title="Weitere Optionen"
+              onClick={(e) => setMenu(menu?.kind === 'more' ? null : { kind: 'more', anchor: e.currentTarget })}
+            >
+              <Icon name="more" />
+            </button>
+
+            <div className={`lib-find${searchOpen || query ? ' is-open' : ''}${menu?.kind === 'search' ? ' is-menu' : ''}`}>
+              <button
+                type="button"
+                className="lib-find-btn"
+                aria-label="Suchen"
+                title={`Suchen (${formatShortcut('⌘F')})`}
+                onClick={() => {
+                  setSearchOpen(true);
+                  requestAnimationFrame(() => searchRef.current?.focus());
+                }}
+              >
+                <Icon name="search" />
+              </button>
+              {(searchOpen || query) && (
+                <input
+                  ref={searchRef}
+                  value={query}
+                  aria-label="Notizen durchsuchen"
+                  placeholder="Suchen"
+                  onChange={(e) => setQuery(e.target.value)}
+                  onBlur={() => !query && setSearchOpen(false)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Escape') return;
+                    e.preventDefault();
+                    setQuery('');
+                    setSearchOpen(false);
+                    e.currentTarget.blur();
+                  }}
+                />
+              )}
+              {query && (
+                <button type="button" className="lib-find-x" aria-label="Suche leeren" onClick={() => (setQuery(''), searchRef.current?.focus())}>
+                  <Icon name="x" />
+                </button>
+              )}
+              <button
+                type="button"
+                className="lib-find-caret"
+                aria-haspopup="menu"
+                aria-expanded={menu?.kind === 'search'}
+                aria-label="Filter"
+                title="Filter und gespeicherte Suchen"
+                onClick={(e) => setMenu(menu?.kind === 'search' ? null : { kind: 'search', anchor: e.currentTarget.parentElement! })}
+              >
+                <Icon name="chevron" />
+              </button>
+            </div>
           </div>
         </div>
 
-        {tagList.length > 0 && (
+        {prefs.showTags && tagList.length > 0 && (
           <div className="lib-tags" role="group" aria-label="Nach Tag filtern">
             {tagList.map((t) => (
               <TagChip key={t.id} tag={t} active={activeTag === t.id} onClick={() => update({ tag: activeTag === t.id ? null : t.id })} />
@@ -530,26 +599,8 @@ export function HomePage() {
 
       {menu && (
         <Popover anchor={menu.anchor} onClose={() => setMenu(null)} align="end">
-          <div className="b-pop-list">
-            {menu.kind === 'group' ? (
-              <>
-                <p className="b-pop-label">Gruppieren nach</p>
-                {groups.map((g) => (
-                  <button
-                    key={g.value}
-                    type="button"
-                    className={`b-pop-item${prefs.group === g.value ? ' is-active' : ''}`}
-                    onClick={() => {
-                      update({ group: g.value });
-                      setMenu(null);
-                    }}
-                  >
-                    {g.label}
-                    {prefs.group === g.value && <Icon name="check" className="b-pop-check" />}
-                  </button>
-                ))}
-              </>
-            ) : (
+          <div className="b-pop-list lib-menu">
+            {menu.kind === 'sort' && (
               <>
                 <p className="b-pop-label">Sortieren nach</p>
                 {sorts.map((s) => (
@@ -565,7 +616,6 @@ export function HomePage() {
                   </button>
                 ))}
                 <hr className="b-pop-sep" />
-                <p className="b-pop-label">Reihenfolge</p>
                 {[true, false].map((asc) => (
                   <button key={String(asc)} type="button" className={`b-pop-item${prefs.asc === asc ? ' is-active' : ''}`} onClick={() => update({ asc })}>
                     <Icon name={asc ? 'sortAsc' : 'sortDesc'} className="b-pop-icon" />
@@ -573,6 +623,88 @@ export function HomePage() {
                     {prefs.asc === asc && <Icon name="check" className="b-pop-check" />}
                   </button>
                 ))}
+              </>
+            )}
+            {menu.kind === 'more' && (
+              <>
+                <p className="b-pop-label">Gruppieren</p>
+                {groups.map((g) => (
+                  <button key={g.value} type="button" className={`b-pop-item${prefs.group === g.value ? ' is-active' : ''}`} onClick={() => update({ group: g.value })}>
+                    {g.value === 'none' ? 'Nicht gruppieren' : `Nach ${g.label}`}
+                    {prefs.group === g.value && <Icon name="check" className="b-pop-check" />}
+                  </button>
+                ))}
+                {prefs.layout !== 'list' && (
+                  <>
+                    <hr className="b-pop-sep" />
+                    <div className="lib-menu-row">
+                      <span>Kachelgröße</span>
+                      <div className="lib-seg lib-size" role="radiogroup" aria-label="Kachelgröße" onKeyDown={radioKeys(sizes.map((s) => s.value), prefs.size, (size) => update({ size }))}>
+                        {sizes.map((s) => (
+                          <button key={s.value} type="button" role="radio" aria-checked={prefs.size === s.value} tabIndex={prefs.size === s.value ? 0 : -1} className={prefs.size === s.value ? 'is-on' : ''} onClick={() => update({ size: s.value })}>
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+                <hr className="b-pop-sep" />
+                <button type="button" className="b-pop-item" onClick={() => update({ showTags: !prefs.showTags })}>
+                  Tags anzeigen
+                  {prefs.showTags && <Icon name="check" className="b-pop-check" />}
+                </button>
+              </>
+            )}
+            {menu.kind === 'search' && (
+              <>
+                <p className="b-pop-label">Filter</p>
+                {QUICK_FILTERS.map((f) => (
+                  <button
+                    key={f.query}
+                    type="button"
+                    className={`b-pop-item${query.trim() === f.query ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setQuery(query.trim() === f.query ? '' : f.query);
+                      setSearchOpen(true);
+                      setMenu(null);
+                    }}
+                  >
+                    <Icon name={f.icon} className="b-pop-icon" />
+                    {f.label}
+                    {query.trim() === f.query && <Icon name="check" className="b-pop-check" />}
+                  </button>
+                ))}
+                {saved.length > 0 && (
+                  <>
+                    <hr className="b-pop-sep" />
+                    <p className="b-pop-label">Gespeichert</p>
+                    {saved.map((x) => (
+                      <button key={x.id} type="button" className={`b-pop-item${query.trim() === x.query ? ' is-active' : ''}`} onClick={() => (setQuery(x.query), setSearchOpen(true), setMenu(null))}>
+                        <Icon name="search" className="b-pop-icon" />
+                        {x.name}
+                      </button>
+                    ))}
+                  </>
+                )}
+                {query.trim() && !saved.some((x) => x.query === query.trim()) && (
+                  <>
+                    <hr className="b-pop-sep" />
+                    <button
+                      type="button"
+                      className="b-pop-item"
+                      onClick={() => {
+                        const name = window.prompt('Name der gespeicherten Suche', query.trim());
+                        if (name !== null) addSavedSearch(name, query);
+                        setMenu(null);
+                      }}
+                    >
+                      <Icon name="star" className="b-pop-icon" />
+                      Suche speichern …
+                    </button>
+                  </>
+                )}
+                <p className="lib-menu-tip">Im Suchfeld geht auch tag:mathe, hat:quiz, ist:vorlage oder titel:…</p>
               </>
             )}
           </div>

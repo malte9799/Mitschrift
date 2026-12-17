@@ -6,7 +6,9 @@ const page: HandbuchPage = {
   title: 'Verknüpfen & Graph',
   parent: 'main',
   order: 60,
-  section: 'Ordnung halten',
+  section: 'order',
+  art: 'graph',
+  blurb: 'Notiz-Links, Rückverweise und der Graph.',
   doc: () => ({
     type: 'doc',
     content: [
@@ -46,7 +48,7 @@ const page: HandbuchPage = {
       p('Das musst du nicht pflegen: Sobald du einen Link setzt oder entfernst, aktualisiert sich alles von selbst.'),
 
       h2('Die Graph-Ansicht'),
-      p('Die Graph-Ansicht (Seitenleiste → ', b('Graph-Ansicht'), ' oder ', kbd('⌃⌘G'), ') zeigt alle deine Notizen als Punkte. Linien verbinden sie:'),
+      p('Die Graph-Ansicht (', b('Alle Dokumente'), ' überfahren und auf das Graph-Symbol klicken, oder ', kbd('⌃⌘G'), ') zeigt alle deine Notizen als Punkte. Linien verbinden sie:'),
       ul(
         [b('Durchgezogene Linie mit Pfeil'), ' – eine Notiz verlinkt auf eine andere.'],
         [b('Gestrichelte Linie'), ' – eine Notiz ist Unterseite einer anderen.'],

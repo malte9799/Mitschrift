@@ -72,7 +72,7 @@ export function SpacesSettings() {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 12, maxWidth: 460 }} aria-label="Speicher in der Cloud">
+    <div className="st-block" aria-label="Speicher in der Cloud">
       <div style={{ display: 'grid', gap: 2 }} aria-label="Speicher">
         <span>
           Speicher: {data ? formatBytes(data.totalBytes) : '…'}
@@ -82,7 +82,7 @@ export function SpacesSettings() {
       </div>
       {data?.spaces.length === 0 && <span className="mb-settings-value">Noch kein Vault in der Cloud. Schalte den Sync für einen Vault unter „Vaults verwalten“ ein.</span>}
       {data?.spaces.map((s) => (
-        <div key={s.id} style={{ display: 'grid', gap: 4 }} role="group" aria-label={names[s.id] ?? spaceLabel(s.id)}>
+        <div key={s.id} className="st-card" role="group" aria-label={names[s.id] ?? spaceLabel(s.id)}>
           <span>
             {names[s.id] ?? spaceLabel(s.id)}
             <span className="mb-settings-value">

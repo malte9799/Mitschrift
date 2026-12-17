@@ -17,7 +17,7 @@ export type VaultState =
   /** `path` nur in der App (dort ist der Ordner ein Pfad). */
   | { kind: 'folder'; name: string; path?: string }
   /** Ordner gemerkt, aber der Browser will den Zugriff erst bestätigt haben (Klick nötig). */
-  | { kind: 'needs-permission'; name: string }
+  | { kind: 'needs-permission'; name: string; path?: string }
   /** Ordner gemerkt, aber nicht mehr lesbar (gelöscht, verschoben, Zugriff verweigert). */
   | { kind: 'error'; name: string; message: string; path?: string }
   /** App: noch kein Vault gewählt – Startbildschirm zeigen. */
@@ -33,6 +33,8 @@ let state: VaultState = { kind: 'browser' };
 /** Adapter des offenen Ordners (für die Sync-Verknüpfung in `.mitschrift/sync.json`). */
 let openFolder: FolderAdapter | null = null;
 let pendingHandle: FileSystemDirectoryHandle | null = null;
+/** App: gemerkter Pfad, der erst wieder freigegeben werden muss. */
+let pendingPath: string | null = null;
 
 /** Dateizugriff für einen gemerkten Ordner: Handle (Browser) oder Pfad (App, Modul erst bei Bedarf laden). */
 async function fsFor(location: FolderLocation): Promise<VaultFs> {
@@ -112,6 +114,12 @@ export async function initStorage(): Promise<VaultState> {
     await activate(location);
   } catch (err) {
     console.error(err);
+    // App: Ordner nicht freigegeben (z. B. in der Beta, die Freigaben getrennt von der installierten App merkt).
+    if (typeof location === 'string' && (await import('./tauriFs')).isScopeError(err)) {
+      pendingPath = location;
+      setState({ kind: 'needs-permission', name: locationName(location), path: location });
+      return state;
+    }
     setState({
       kind: 'error',
       name: locationName(location),
@@ -124,6 +132,14 @@ export async function initStorage(): Promise<VaultState> {
 
 /** Klick auf „Zugriff erlauben“: fragt den Browser und öffnet bei Erfolg den Ordner. */
 export async function grantAccess(): Promise<VaultState> {
+  if (isTauri && pendingPath) {
+    const { regrantTauriFolder } = await import('./tauriFs');
+    const picked = await regrantTauriFolder(pendingPath);
+    if (!picked) return state;
+    await saveFolderLocation(picked);
+    window.location.reload();
+    return state;
+  }
   const handle = pendingHandle;
   if (!handle) return state;
   try {
@@ -226,8 +242,16 @@ async function setWindowTitle(name: string) {
 export type MigrationPrompt = ChooseFolderOptions['confirmMigration'];
 
 /** Vault aus der Liste öffnen (Wechsel ohne Übernahme von Ordner zu Ordner). */
-export function openVault(path: string, confirmMigration: MigrationPrompt) {
-  return chooseFolder({ location: path, onlyFromBuiltin: true, confirmMigration });
+export async function openVault(path: string, confirmMigration: MigrationPrompt) {
+  // Aus der Liste, aber für diese App nicht freigegeben: den Ordner einmal im Dialog bestätigen lassen.
+  let location = path;
+  const { regrantTauriFolder, tauriFolderAllowed } = await import('./tauriFs');
+  if (isTauri && !(await tauriFolderAllowed(path))) {
+    const picked = await regrantTauriFolder(path);
+    if (!picked) return false;
+    location = picked;
+  }
+  return chooseFolder({ location, onlyFromBuiltin: true, confirmMigration });
 }
 
 /** Beliebigen Ordner über den Dialog als Vault öffnen. */

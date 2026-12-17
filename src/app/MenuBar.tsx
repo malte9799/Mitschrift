@@ -33,7 +33,8 @@ import { builtinStorageName, isTauri } from '@/platform';
 import { syncNativeMenu, type NativeEntry, type NativeMenu } from '@/platform/nativeMenu';
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
-import { SettingsDialog } from './SettingsDialog';
+import { usePrefs } from './prefs';
+import { isSettingsPath, setSettingsActions, settingsPath, settingsReturn } from './settingsNav';
 import { openAiDialog } from '@/connectors/events';
 import { pasteInto } from '@/ui/clipboard';
 import { ContextMenuHost } from '@/ui/contextMenu';
@@ -45,7 +46,7 @@ import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
 import { resetZoom, useDocZoom, zoomIn, zoomOut } from './docZoom';
-import { MobileMenu } from './MobileMenu';
+import { MobileMenu, type MobileSection } from './MobileMenu';
 import { useIsMobile } from '@/hooks/useMedia';
 import { registerCommandSource, togglePalette, type PaletteCommand } from './paletteStore';
 
@@ -74,6 +75,7 @@ interface MenuDef {
   /** Suchfeld über den Einträgen, das alle Menüs durchsucht (Hilfe-Menü wie unter macOS). */
   search?: boolean;
 }
+
 
 interface MenuBarProps {
   sidebarOpen: boolean;
@@ -199,7 +201,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   /** Hervorgehobener Eintrag je Ebene: [Index im Menü, Index im Untermenü …]. */
   const [path, setPath] = useState<number[]>([]);
   const [about, setAbout] = useState(false);
-  const [settings, setSettings] = useState(false);
+  const showMenuBar = usePrefs().menuBar;
   const vault = useVaultState();
   const vaults = useVaultList();
   const managerOpen = useVaultManagerOpen();
@@ -314,9 +316,10 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     await disconnectFolder(copy);
   }
 
+  /** ⌘F: Suche in „Alle Dokumente“ (dort auch gespeicherte Suchen und Filter). */
   function focusSearch() {
-    if (!sidebarOpen) toggleSidebar();
-    window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT));
+    if (pathname === '/') window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT));
+    else navigate('/', { state: { focusSearch: true } });
   }
 
   const blockItem = (id: BlockTypeId, checked?: boolean): Item => blockEntry(ed, id, checked);
@@ -329,7 +332,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         { label: 'Über Mitschrift', action: () => setAbout(true) },
         ...(isTauri ? [{ label: 'Nach Updates suchen …', action: () => void checkForUpdates({ manual: true }) }] : []),
         SEP,
-        { label: 'Einstellungen …', shortcut: '⌘,', bind: true, action: () => setSettings((v) => !v) },
+        { label: 'Einstellungen …', shortcut: '⌘,', bind: true, action: () => navigate(isSettingsPath(pathname) ? settingsReturn() : settingsPath()) },
         SEP,
         {
           label: isTauri ? 'Vault' : 'Speicherort',
@@ -378,7 +381,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           ],
         },
         { label: 'Suchen & Befehle …', shortcut: '⌘K', bind: true, action: togglePalette },
-        { label: 'Seitenleiste durchsuchen …', shortcut: '⌘F', bind: true, action: focusSearch },
+        { label: 'Dokumente durchsuchen …', shortcut: '⌘F', bind: true, action: focusSearch },
         SEP,
         {
           label: 'Exportieren',
@@ -535,6 +538,58 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     },
   ];
 
+  // Handy: kein Nachbau der Desktop-Menüs (Bearbeiten, Format, Zoom … gibt es dort per Touch), sondern wenige Abschnitte nach Zweck.
+  const pickEntry = (menu: string, label: string) => menus.find((m) => m.label === menu)!.items.find((e): e is Item => e.type !== 'separator' && e.label === label)!;
+  const mobileSections: MobileSection[] = [
+    {
+      items: [
+        { label: 'Neue Notiz', action: () => void newNote() },
+        { label: 'Tagesnotiz', action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
+        { label: 'Schnellerfassung', action: openCapture },
+        { ...pickEntry('Ablage', 'Neue Notiz aus Vorlage'), label: 'Aus Vorlage' },
+      ],
+    },
+    ...(note && active
+      ? [
+          {
+            title: 'Diese Notiz',
+            items: [
+              { label: 'Lernmodus', checked: active.learning, action: () => active.setLearning(!active.learning) },
+              { label: 'Favorit', checked: note.starred, action: () => active.toggleStar() },
+              { label: 'Präsentieren', action: () => active.present() },
+              { label: 'Teilen', action: () => requestShare(note.id) },
+              pickEntry('Ablage', 'Exportieren'),
+              { label: 'Versionsverlauf', action: () => active.openHistory() },
+              { label: 'Löschen …', action: () => active.remove() },
+            ],
+          },
+        ]
+      : []),
+    {
+      title: 'Lernen',
+      items: [
+        { label: 'Karten wiederholen', action: () => navigate('/lernen') },
+        { label: 'Kalender', action: () => navigate('/kalender') },
+        { label: 'Glossar', action: () => navigate('/glossar') },
+      ],
+    },
+    {
+      title: 'Mehr',
+      items: [
+        pickEntry('Mitschrift', 'Erscheinungsbild'),
+        { label: 'Einstellungen', action: () => navigate(settingsPath()) },
+        {
+          label: 'Hilfe & Feedback',
+          submenu: [
+            { label: 'Handbuch', action: () => navigate('/handbuch') },
+            { label: 'Fehler melden oder Idee vorschlagen …', action: openReportDialog },
+            { label: 'Über Mitschrift', action: () => setAbout(true) },
+          ],
+        },
+      ],
+    },
+  ];
+
   const menusRef = useRef(menus);
   menusRef.current = menus;
 
@@ -687,6 +742,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   const clock = `${now.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}  ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
 
+  setSettingsActions({ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome });
+
   const dialogs = (
     <>
       <AboutDialog open={about} onClose={() => setAbout(false)} />
@@ -694,16 +751,12 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       <ContextMenuHost />
       <ReportDialogHost />
       {(isTauri || import.meta.env.DEV) && <UpdateNotice />}
-      <SettingsDialog
-        open={settings}
-        onClose={() => setSettings(false)}
-        actions={{ pickFolder: () => void pickFolder(), unlinkFolder: () => void unlinkFolder(), backup: runBackup, restore: runRestore, openWelcome, openRoute: (path) => { setSettings(false); navigate(path); } }}
-      />
     </>
   );
 
-  // In der App übernimmt die Menüleiste von macOS (s. oben); hier bleiben nur die Dialoge.
-  if (isTauri) return dialogs;
+  // In der App übernimmt die Menüleiste von macOS (s. oben). Im Web ist die eigene Leiste ausgeblendet
+  // (Einstellungen → Allgemein → Menüleiste); Kürzel, ⌘K-Befehle und Dialoge laufen weiter. Auf dem Handy bleibt der schmale Kopf.
+  if (isTauri || (!showMenuBar && !mobile)) return dialogs;
 
   // Handy: statt der scrollenden Leiste ein Knopf mit Menü-Blatt.
   if (mobile)
@@ -713,7 +766,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           <span className="mb-logo" aria-hidden="true" />
           <span className="mb-title is-app">Mitschrift</span>
           <span className="mb-spacer" />
-          <MobileMenu menus={menus} commands={() => paletteCommands(menusRef.current)} onRun={(item) => run(item)} />
+          <MobileMenu sections={mobileSections} commands={() => paletteCommands(menusRef.current)} onRun={(item) => run(item)} />
         </nav>
         {dialogs}
       </>

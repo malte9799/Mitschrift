@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Icon } from '@/ui/Icon';
 import { storage } from '@/storage';
 import { confirmDialog, alertDialog } from '@/ui/Dialog';
@@ -12,7 +12,6 @@ import { canOpenWithSystem, isMac, openWithSystem } from '@/platform/openFile';
 import { builtinStorageName } from '@/platform';
 import { getVaultState } from '@/storage/vault';
 import { noteHref } from './noteLinks';
-import type { LayoutContext } from './AppLayout';
 
 type Sort = 'size' | 'name' | 'type' | 'used';
 
@@ -22,8 +21,7 @@ interface Quota {
 }
 
 /** Dateiverwaltung: alle hochgeladenen Dateien, wo sie benutzt werden, wie viel Platz sie brauchen – und Aufräumen. */
-export function FilesPage() {
-  const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
+export function FilesView() {
   const [overview, setOverview] = useState<FileOverview | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
   const [query, setQuery] = useState('');
@@ -121,18 +119,7 @@ export function FilesPage() {
   const where = vault.kind === 'folder' ? `Ordner „${vault.name}“` : builtinStorageName;
 
   return (
-    <div className="cal-screen">
-      <header className="note-bar graph-bar">
-        <div className="note-bar-left">
-          <button type="button" className="icon-btn" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden'}>
-            <Icon name="menu" />
-          </button>
-          <h1 className="graph-title">Dateien</h1>
-          {overview && <span className="graph-stats">{files.length === 1 ? '1 Datei' : `${files.length} Dateien`} · {formatBytes(total)}</span>}
-        </div>
-      </header>
-
-      <main className="cal-page files-page">
+    <div className="files-page is-embedded">
         <section className="files-summary" aria-label="Speicher">
           <div className="files-tiles">
             <div className="files-tile">
@@ -269,7 +256,6 @@ export function FilesPage() {
             );
           })}
         </ul>
-      </main>
     </div>
   );
 }

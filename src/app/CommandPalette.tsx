@@ -285,7 +285,7 @@ function PaletteDialog() {
             <kbd>↵</kbd> öffnen
           </span>
           <span>
-            <kbd>{formatShortcut('⌘F')}</kbd> Seitenleiste durchsuchen
+            <kbd>{formatShortcut('⌘F')}</kbd> Dokumente durchsuchen
           </span>
         </div>
       </motion.div>

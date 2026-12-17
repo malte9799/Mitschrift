@@ -39,8 +39,8 @@ export function VaultGate({ onReady }: { onReady: () => void }) {
           </p>
         ) : (
           <p>
-            Mitschrift speichert deine Notizen im Ordner <strong>„{state.name}“</strong>. Erlaube den Zugriff, damit sie geladen werden
-            können.
+            Mitschrift speichert deine Notizen im Ordner <strong>„{state.name}“</strong>.{' '}
+            {state.path ? 'Bestätige den Ordner einmal im folgenden Dialog, dann merkt sich die App den Zugriff.' : 'Erlaube den Zugriff, damit sie geladen werden können.'}
           </p>
         )}
         <div className="vault-gate-actions">
@@ -57,7 +57,9 @@ export function VaultGate({ onReady }: { onReady: () => void }) {
           </button>
         </div>
         <p className="vault-gate-hint">
-          {state.kind === 'needs-permission'
+          {state.kind === 'needs-permission' && state.path
+            ? 'Der Dialog öffnet direkt in diesem Ordner, du musst nur „Öffnen“ klicken.'
+            : state.kind === 'needs-permission'
             ? 'Tipp: Als App installiert, kann Chrome sich den Zugriff dauerhaft merken („Bei jedem Besuch erlauben“).'
             : 'Die Dateien im Ordner werden dabei nicht verändert.'}
         </p>

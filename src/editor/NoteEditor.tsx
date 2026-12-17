@@ -7,6 +7,7 @@ import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import type { NoteCollab } from '@/sync/useNoteCollab';
 import { useSession, type AccountUser } from '@/account';
+import type { AnyExtension } from '@tiptap/core';
 import { getPrefs } from '@/app/prefs';
 import { SlashCommand } from './SlashCommand';
 import { NoteLink } from './NoteLink';
@@ -36,6 +37,8 @@ interface NoteEditorProps {
   onEditorReady?: Dispatch<SetStateAction<Editor | null>>;
   /** Sync aktiv: Inhalt und Cursor hängen am Y.Doc der Notiz (`content` dient dann nur noch den Randnotizen). */
   collab?: NoteCollab;
+  /** Zusätzliche Block-Typen, z. B. die nur im Handbuch vorkommenden. Beim Mounten festgelegt. */
+  extensions?: AnyExtension[];
 }
 
 /**
@@ -88,7 +91,7 @@ function cursorUser(clientId: number, user?: AccountUser | null) {
   return { name: user.name?.trim() || user.email.split('@')[0], color: colors[h % colors.length] };
 }
 
-export function NoteEditor({ noteId, content, onChange, learning, onEditorReady, collab }: NoteEditorProps) {
+export function NoteEditor({ noteId, content, onChange, learning, onEditorReady, collab, extensions = [] }: NoteEditorProps) {
   const { snippets } = useSnippets();
   const { user } = useSession();
   const snippetsRef = useRef(snippets);
@@ -138,6 +141,7 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady,
         : noteExtensions),
       SideNotes.configure({ initial: parseSideNotes(initial?.sideNotes) }), SlashCommand.configure({}),
       NoteLink,
+      ...extensions,
     ],
     // Mit Sync kommt der Inhalt aus dem Y.Doc.
     ...(collab ? {} : { content: initial ?? '' }),

@@ -14,11 +14,13 @@ const page: HandbuchPage = {
   title: 'Tastenkürzel',
   parent: 'main',
   order: 140,
-  section: 'Daten & Einstellungen',
+  section: 'data',
+  art: 'keys',
+  blurb: 'Alle Abkürzungen auf einen Blick.',
   doc: () => ({
     type: 'doc',
     content: [
-      p('Alle Tastenkürzel auf einen Blick. Die meisten stehen auch in der Menüleiste neben dem jeweiligen Befehl – schau dort nach, wenn du eins vergessen hast.'),
+      p('Alle Tastenkürzel auf einen Blick. Die meisten stehen auch in der Suche (⌘K) neben dem jeweiligen Befehl – schau dort nach, wenn du eins vergessen hast.'),
       note(
         isMac
           ? 'Die Kürzel sind in Mac-Schreibweise angegeben: ⌘ = Befehl, ⌥ = Option, ⌃ = Control, ⇧ = Umschalt.'
@@ -29,7 +31,7 @@ const page: HandbuchPage = {
       table(
         head,
         row('⌘K', 'Suchen & Befehle – Notizen, Blöcke, Befehle, Glossar, Handbuch'),
-        row('⌘F', 'Seitenleiste durchsuchen'),
+        row('⌘F', 'Dokumente durchsuchen'),
         row('⌥⌘N', 'Neue Notiz'),
         row('⇧⌥⌘N', 'Neue Unterseite der offenen Notiz'),
         row('⌥⌘T', 'Tagesnotiz von heute öffnen'),

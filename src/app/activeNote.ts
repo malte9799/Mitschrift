@@ -19,6 +19,8 @@ export interface ActiveNote {
   openHistory: () => void;
   /** Präsentation starten – am Anfang oder auf der Folie mit der Schreibmarke. */
   present: (fromCursor?: boolean) => void;
+  /** Auswahl für die zweite Notiz rechts öffnen (am Knopf `anchor`). */
+  pickSplit: (anchor: HTMLElement) => void;
 }
 
 let current: ActiveNote | null = null;

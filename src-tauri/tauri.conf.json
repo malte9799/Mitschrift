@@ -20,7 +20,9 @@
         "minHeight": 480,
         "resizable": true,
         "fullscreen": false,
-        "titleBarStyle": "Visible",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 18, "y": 22 },
         "dragDropEnabled": false
       }
     ],

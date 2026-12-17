@@ -9,7 +9,3 @@
 .legal-links{display:inline-flex;gap:10px;flex-wrap:wrap;font-size:inherit}
 .legal-links a{color:inherit;text-decoration:underline}
 .side-foot{flex-wrap:wrap}
-.side-foot > .side-legal{flex:0 0 100%}
-.side-legal{display:flex;gap:10px;justify-content:center;font-size:11.5px;color:var(--ink-faint);padding:2px 0 0}
-.side-legal a{color:inherit;text-decoration:none}
-.side-legal a:hover{text-decoration:underline}

@@ -7,6 +7,9 @@
  * Notiz öffnen“ (`HandbuchPage.tsx`).
  */
 
+import type { CoverName } from './art';
+import type { SectionId } from './sections';
+
 export interface PageIds {
   [key: string]: string;
 }
@@ -19,8 +22,12 @@ export interface HandbuchPage {
   parent: string | null;
   /** Reihenfolge in Navigation und „Weiter“-Links (aufsteigend). */
   order: number;
-  /** Nur für Kapitel der obersten Ebene: Abschnitt, unter dem es in der Navigation steht. */
-  section?: string;
+  /** Abschnitt, unter dem das Kapitel in Navigation und auf der Startseite steht (nicht bei der Hauptseite). */
+  section?: SectionId;
+  /** Ein Satz für die Themenkarte und unter der Überschrift. */
+  blurb?: string;
+  /** Illustration für Themenkarte und Kopfbild (siehe `art.tsx`). */
+  art?: CoverName;
   /** Baut das Tiptap-JSON-Dokument; `ids` bildet jeden Seiten-Schlüssel auf sich selbst ab (für `noteLink`). */
   doc: (ids: PageIds) => object;
 }

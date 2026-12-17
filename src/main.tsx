@@ -1,10 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
-import { RouterProvider, createBrowserRouter } from 'react-router-dom';
+import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './app/AppLayout';
 import { HomePage } from './app/HomePage';
 import { NotePage } from './app/NotePage';
+import { TasksPage } from './app/TasksPage';
+import { SettingsPage } from './app/SettingsPage';
 import { GraphPage } from './app/GraphPage';
 import { ShowcasePage } from './app/ShowcasePage';
 import { HandbuchPage } from './app/HandbuchPage';
@@ -22,12 +24,10 @@ import { startSync, getSyncConfig, loadVaultLink, parseLink, setPendingJoin } fr
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
-import { TrashPage } from './app/TrashPage';
 import { betaEnabled, initBeta } from './sync/beta';
 import { PairPage } from './app/PairPage';
 import { ImpressumPage } from './legal/ImpressumPage';
 import { DatenschutzPage } from './legal/DatenschutzPage';
-import { FilesPage } from './app/FilesPage';
 import { SharePage } from './app/SharePage';
 import { SharedListPage, SharedViewPage } from './app/SharedPages';
 import { parseSharePath } from './sync/share';
@@ -42,12 +42,15 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/editor.css';
 import './styles/blocks.css';
+import './styles/handbuch.css';
 import './styles/codeWorkspace.css';
 import './styles/codeThemes.css';
 import './styles/menubar.css';
 import './styles/tools.css';
 import './styles/images.css';
 import './styles/connectors.css';
+import './styles/shell.css';
+import './styles/settings.css';
 
 // Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
 initBeta();
@@ -65,6 +68,7 @@ if (shareId) {
   document.head.appendChild(meta);
 } else void requestPersistence();
 if (isTauri) document.documentElement.classList.add('is-app');
+if (isTauri && /Mac/.test(navigator.platform)) document.documentElement.classList.add('is-mac-app');
 // In der App liegt alles schon lokal; Updates kommen dort mit der App selbst, kein Service Worker.
 if (import.meta.env.PROD && !isTauri) initPwaUpdates();
 // Desktop-App: nach neuen Versionen suchen (Hinweis + Aktualisieren per Klick).
@@ -84,14 +88,18 @@ const router = createBrowserRouter(
             { path: '/', element: <HomePage /> },
             { path: '/n/:id', element: <NotePage /> },
             { path: '/graph', element: <GraphPage /> },
+            { path: '/aufgaben', element: <TasksPage /> },
+            { path: '/einstellungen', element: <SettingsPage /> },
+            { path: '/einstellungen/:section', element: <SettingsPage /> },
             { path: '/showcase', element: <ShowcasePage /> },
             { path: '/handbuch', element: <HandbuchPage /> },
             { path: '/handbuch/:key', element: <HandbuchPage /> },
             { path: '/glossar', element: <GlossaryPage /> },
             { path: '/kalender', element: <CalendarPage /> },
             { path: '/lernen', element: <LearnPage /> },
-            { path: '/dateien', element: <FilesPage /> },
-            { path: '/papierkorb', element: <TrashPage /> },
+            // Dateien und Papierkorb liegen in den Einstellungen (Vault); alte Adressen führen dorthin.
+            { path: '/dateien', element: <Navigate to="/einstellungen/dateien" replace /> },
+            { path: '/papierkorb', element: <Navigate to="/einstellungen/papierkorb" replace /> },
             // Mit meinem Konto geteilt (eingeladen): Liste und Ansicht in der App.
             { path: '/geteilt', element: <SharedListPage /> },
             { path: '/geteilt/:id', element: <SharedViewPage /> },

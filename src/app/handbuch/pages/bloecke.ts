@@ -7,7 +7,9 @@ const page: HandbuchPage = {
   title: 'Mit Blöcken arbeiten',
   parent: 'main',
   order: 30,
-  section: 'Grundlagen',
+  section: 'start',
+  art: 'blocks',
+  blurb: 'Einfügen, verschieben, markieren und anordnen.',
   doc: () => ({
     type: 'doc',
     content: [
@@ -26,7 +28,7 @@ const page: HandbuchPage = {
       h3('2. Über die Block-Leiste'),
       p('Der Knopf ', b('Blöcke & Format'), ' oben rechts in der Notiz (oder ', kbd('⇧⌘B'), ', wenn nichts markiert ist) öffnet rechts die Block-Leiste. Im Reiter ', b('Einfügen'), ' stehen alle Blöcke mit kleinem Vorschaubild, sortiert nach Kategorie. Ein Klick fügt den Block an der Cursor-Position ein. Die Block-Leiste hat noch zwei weitere Reiter: ', b('Format'), ' (Textstile, Farben, Ausrichtung) und ', b('Info'), ' (Erstellt, Geändert, Anzahl Wörter und Blöcke, Favorit, Löschen).'),
       h3('3. Über das Menü oder ⌘K'),
-      p('Das Menü ', b('Einfügen'), ' oben in der Menüleiste listet ebenfalls alle Blöcke. Und in der Suche mit ', kbd('⌘K'), ' findest du sie unter „Blöcke einfügen“.'),
+      p('In der Mac-App listet auch das Menü ', b('Einfügen'), ' alle Blöcke. Und in der Suche mit ', kbd('⌘K'), ' findest du sie unter „Blöcke einfügen“.'),
 
       h2('Blöcke verschieben'),
       p('Fährst du mit der Maus über einen Block, erscheint links daneben ein ', b('Griff'), ' (sechs Punkte). Zieh ihn nach oben oder unten – eine Linie zeigt, wo der Block landen wird. Lass los, und der Block sitzt an der neuen Stelle.'),

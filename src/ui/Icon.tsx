@@ -99,6 +99,12 @@ const PATHS = {
   underline: <path d="M6 4v7a6 6 0 0 0 12 0V4M5 21h14" />,
   marker: <path d="m9 11-5 5v3h8l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />,
   sqrt: <path d="M2 13h2.5L8 19l4-14h10M13.5 10l6 8M19.5 10l-6 8" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+    </>
+  ),
   at: <path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />,
   commentPlus: <path d="M21 15a2 2 0 0 1-2 2H9l-5 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2zM12.5 7v6M9.5 10h6" />,
   bold: (
@@ -251,16 +257,20 @@ const PATHS = {
       <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" />
     </>
   ),
+  /** Rechte Leiste (wie SF Symbol „sidebar.right“). */
   sidebar: (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M15 4v16" />
+      <rect x="2.5" y="4.5" width="19" height="15" rx="3.5" />
+      <path d="M14.5 4.5v15" />
+      <path d="M17 8h1.5M17 11h1.5M17 14h1.5" strokeWidth="1.6" />
     </>
   ),
+  /** Linke Leiste (wie SF Symbol „sidebar.left“). */
   menu: (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16" />
+      <rect x="2.5" y="4.5" width="19" height="15" rx="3.5" />
+      <path d="M9.5 4.5v15" />
+      <path d="M5.5 8h1.5M5.5 11h1.5M5.5 14h1.5" strokeWidth="1.6" />
     </>
   ),
   play: <path d="m7 4 13 8-13 8z" />,
@@ -553,10 +563,16 @@ const PATHS = {
       <path d="M17 15.3c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.6c0 .5-.3.9-.8 1.3L18 18h2.6" />
     </>
   ),
+  // Gefülltes Haus mit Schornstein und Tür, im Stil von Apples „house.fill“ (eigene Zeichnung).
   home: (
     <>
-      <path d="M3 10.5 12 3l9 7.5" />
-      <path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
+      <path d="M2.75 11.25 12 3.5l9.25 7.75" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path fill="currentColor" stroke="none" d="M16.5 4h2.6v5.4l-2.6-2.2z" />
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="m12 6.9 7 5.85V19.4a1.6 1.6 0 0 1-1.6 1.6h-2.9v-5.2a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1V21H6.6A1.6 1.6 0 0 1 5 19.4v-6.65z"
+      />
     </>
   ),
   layoutGrid: (
@@ -625,6 +641,19 @@ const PATHS = {
   ),
   // ---------- Bilder ----------
   crop: <path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2" />,
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 7.5v.01" />
+    </>
+  ),
+  wifiOff: <path d="M2 8.8a15 15 0 0 1 5.4-3.3M10.7 4.6A15 15 0 0 1 22 8.8M5 12.5a10 10 0 0 1 4-2.3M14.6 10.4A10 10 0 0 1 19 12.5M8.5 16a5 5 0 0 1 7 0M12 20h.01M3 3l18 18" />,
   sliders: <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />,
   wand: (
     <>

@@ -6,7 +6,9 @@ const page: HandbuchPage = {
   title: 'Schreiben & Formatieren',
   parent: 'main',
   order: 20,
-  section: 'Grundlagen',
+  section: 'start',
+  art: 'write',
+  blurb: 'Überschriften, Listen, Farben, Links und Markdown.',
   doc: () => ({
     type: 'doc',
     content: [
