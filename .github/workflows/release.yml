@@ -83,10 +83,10 @@ jobs:
           TAG: ${{ steps.v.outputs.tag }}
         run: |
           # Entwürfe tauchen nur in der Liste auf (nicht unter releases/tags/…); ein Neustart nutzt den vorhandenen Entwurf.
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)"
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Mitschrift $TAG\")) | .id" | head -1)"
           if [ -z "$id" ] && [ "${{ steps.v.outputs.new }}" = "true" ]; then
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Mitschrift $TAG" --notes "Wird gebaut …"
-            id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)"
+            id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Mitschrift $TAG\")) | .id" | head -1)"
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
@@ -175,7 +175,10 @@ jobs:
         run: |
           draft="$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID" -q .draft)"
           if [ "$draft" != "true" ]; then echo "Schon veröffentlicht."; exit 0; fi
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir . --clobber
+          # Ein Entwurf hat noch keinen echten Tag (untagged-…): „gh release download $TAG“ fände ihn nicht, daher über die ID.
+          asset="$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets?per_page=100" -q '.[] | select(.name == "latest.json") | .id')"
+          if [ -z "$asset" ]; then echo "::error::latest.json fehlt im Entwurf $TAG – Workflow „Release“ von Hand neu starten."; exit 1; fi
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > latest.json
           missing="$(node -e '
             const p = Object.keys(require("./latest.json").platforms);
             const need = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"];
