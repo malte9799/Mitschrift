@@ -39,7 +39,7 @@ export function SecuritySettings() {
     <div style={{ display: 'grid', gap: 14, maxWidth: 460 }} aria-label="Entsperr-Wege">
       <div style={{ display: 'grid', gap: 6 }} aria-label="Wiederherstellungsschlüssel">
         <span>Wiederherstellungsschlüssel</span>
-        <span className="mb-settings-value">Eingerichtet. Er ist der Weg zurück, wenn alle Geräte weg sind. Wir kennen ihn nicht und können ihn nicht wiederherstellen. Ein neuer Schlüssel macht den alten sofort ungültig; deine Notizen und Bereiche bleiben unverändert.</span>
+        <span className="mb-settings-value">Eingerichtet. Er ist der Weg zurück, wenn alle Geräte weg sind. Wir kennen ihn nicht und können ihn nicht wiederherstellen. Ein neuer Schlüssel macht den alten sofort ungültig; deine Notizen und Vaults bleiben unverändert.</span>
         <span className="mb-settings-btns">
           <button type="button" className="b-btn" onClick={() => openKeyDialog('regenerate')}>
             Neu erzeugen

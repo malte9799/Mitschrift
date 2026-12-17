@@ -42,7 +42,7 @@ function AccountHostInner() {
     } else if ((keyState === 'setup' || keyState === 'locked') && prompted.current !== `${userId}:${keyState}`) {
       // Einmal je Konto und Zustand von selbst anbieten; danach über Einstellungen → Konto.
       prompted.current = `${userId}:${keyState}`;
-      const why = getPendingJoin() ? 'Zum Beitreten zu einem geteilten Bereich brauchst du die Verschlüsselung.' : undefined;
+      const why = getPendingJoin() ? 'Zum Beitreten brauchst du die Verschlüsselung.' : undefined;
       openKeyDialog(keyState === 'setup' ? 'setup' : 'unlock', why);
     }
   }, [userId, keyState]);
