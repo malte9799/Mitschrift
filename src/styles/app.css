@@ -959,13 +959,15 @@ button.tag-main{cursor:pointer}
   .msheet-title { font-size: 15px; }
   .msheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 16px; }
   .msheet-search { width: 100%; box-sizing: border-box; height: 40px; margin: 6px 0 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; }
-  .msheet-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+  .msheet-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
   .msheet-row:active { background: var(--hover); }
   .msheet-row.is-disabled { color: var(--ink-faint); }
   .msheet-row.is-menu { font-weight: 550; }
   .msheet-label { flex: 1; min-width: 0; }
   .msheet-row small { color: var(--ink-soft); font-size: 12px; }
-  .msheet-check { width: 18px; flex: none; color: var(--accent); font-weight: 700; }
+  .msheet-tick { width: 17px; height: 17px; flex: none; color: var(--accent); }
+  .msheet-sec + .msheet-sec { margin-top: 10px; }
+  .msheet-head { margin: 0; padding: 8px 12px 2px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--ink-faint); }
   .msheet-chev { width: 16px; height: 16px; flex: none; color: var(--ink-faint); transform: rotate(-90deg); }
   .msheet-sep { border: 0; border-top: 1px solid var(--line); margin: 6px 12px; }
   .msheet-empty { padding: 16px 12px; color: var(--ink-soft); }

@@ -46,7 +46,7 @@ import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
 import { resetZoom, useDocZoom, zoomIn, zoomOut } from './docZoom';
-import { MobileMenu } from './MobileMenu';
+import { MobileMenu, type MobileSection } from './MobileMenu';
 import { useIsMobile } from '@/hooks/useMedia';
 import { registerCommandSource, togglePalette, type PaletteCommand } from './paletteStore';
 
@@ -538,6 +538,58 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     },
   ];
 
+  // Handy: kein Nachbau der Desktop-Menüs (Bearbeiten, Format, Zoom … gibt es dort per Touch), sondern wenige Abschnitte nach Zweck.
+  const pickEntry = (menu: string, label: string) => menus.find((m) => m.label === menu)!.items.find((e): e is Item => e.type !== 'separator' && e.label === label)!;
+  const mobileSections: MobileSection[] = [
+    {
+      items: [
+        { label: 'Neue Notiz', action: () => void newNote() },
+        { label: 'Tagesnotiz', action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
+        { label: 'Schnellerfassung', action: openCapture },
+        { ...pickEntry('Ablage', 'Neue Notiz aus Vorlage'), label: 'Aus Vorlage' },
+      ],
+    },
+    ...(note && active
+      ? [
+          {
+            title: 'Diese Notiz',
+            items: [
+              { label: 'Lernmodus', checked: active.learning, action: () => active.setLearning(!active.learning) },
+              { label: 'Favorit', checked: note.starred, action: () => active.toggleStar() },
+              { label: 'Präsentieren', action: () => active.present() },
+              ...(canShareLinks() ? [{ label: 'Link teilen', action: () => openShareDialog(note) }] : []),
+              pickEntry('Ablage', 'Exportieren'),
+              { label: 'Versionsverlauf', action: () => active.openHistory() },
+              { label: 'Löschen …', action: () => active.remove() },
+            ],
+          },
+        ]
+      : []),
+    {
+      title: 'Lernen',
+      items: [
+        { label: 'Karten wiederholen', action: () => navigate('/lernen') },
+        { label: 'Kalender', action: () => navigate('/kalender') },
+        { label: 'Glossar', action: () => navigate('/glossar') },
+      ],
+    },
+    {
+      title: 'Mehr',
+      items: [
+        pickEntry('Mitschrift', 'Erscheinungsbild'),
+        { label: 'Einstellungen', action: () => navigate(settingsPath()) },
+        {
+          label: 'Hilfe & Feedback',
+          submenu: [
+            { label: 'Handbuch', action: () => navigate('/handbuch') },
+            { label: 'Fehler melden oder Idee vorschlagen …', action: openReportDialog },
+            { label: 'Über Mitschrift', action: () => setAbout(true) },
+          ],
+        },
+      ],
+    },
+  ];
+
   const menusRef = useRef(menus);
   menusRef.current = menus;
 
@@ -714,7 +766,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           <span className="mb-logo" aria-hidden="true" />
           <span className="mb-title is-app">Mitschrift</span>
           <span className="mb-spacer" />
-          <MobileMenu menus={menus} commands={() => paletteCommands(menusRef.current)} onRun={(item) => run(item)} />
+          <MobileMenu sections={mobileSections} commands={() => paletteCommands(menusRef.current)} onRun={(item) => run(item)} />
         </nav>
         {dialogs}
       </>
