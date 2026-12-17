@@ -99,6 +99,12 @@ const PATHS = {
   underline: <path d="M6 4v7a6 6 0 0 0 12 0V4M5 21h14" />,
   marker: <path d="m9 11-5 5v3h8l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />,
   sqrt: <path d="M2 13h2.5L8 19l4-14h10M13.5 10l6 8M19.5 10l-6 8" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+    </>
+  ),
   at: <path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />,
   commentPlus: <path d="M21 15a2 2 0 0 1-2 2H9l-5 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2zM12.5 7v6M9.5 10h6" />,
   bold: (

@@ -121,3 +121,9 @@
 /* Eingebettete Ansichten (Dateien, Papierkorb, Alle Vaults) */
 .st-embed{padding-top:4px}
 .st-embed > .files-page,.st-embed > .trash-page{padding:0;max-width:none;margin:0}
+/* Bereiche mit Icon, Gruppen nur durch eine Linie getrennt (wie die Claude-App). */
+.st-navitem{justify-content:flex-start;gap:12px;color:var(--ink)}
+.st-navitem .st-navicon{width:18px;height:18px;flex:none;transform:none;color:var(--ink-soft)}
+.st-navitem[aria-current=page] .st-navicon{color:var(--ink)}
+.st-navtext{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-navgroup + .st-navgroup{padding-top:10px;border-top:1px solid var(--line);margin-top:0}

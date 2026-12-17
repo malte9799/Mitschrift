@@ -15,7 +15,7 @@ export function deletionWarning(p: DeletionPreview): string {
     }
   }
   if (p.memberships) lines.push('', `Aus ${p.memberships === 1 ? 'einem fremden Vault' : `${p.memberships} fremden Vaults`} trittst du aus; die anderen Mitglieder behalten ihre Daten.`);
-  lines.push('', 'Notizen auf deinen Geräten bleiben erhalten. Sichere sie vorher, wenn du sie woanders brauchst (Einstellungen → Speicher & Backup).');
+  lines.push('', 'Notizen auf deinen Geräten bleiben erhalten. Sichere sie vorher, wenn du sie woanders brauchst (Einstellungen → Vault → Backup).');
   return lines.join('\n');
 }
 

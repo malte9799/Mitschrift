@@ -25,7 +25,7 @@ import { Icon } from '@/ui/Icon';
 import { formatShortcut } from '@/ui/shortcut';
 import { version as APP_VERSION } from '../../package.json';
 import { useIsMobile } from '@/hooks/useMedia';
-import { NAV, SIDE_OVERLAY_QUERY, getSettingsActions, lastSection, sectionFromSlug, setLastSection, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery, type SectionId, type SettingsActions } from './settingsNav';
+import { NAV, visibleNav, SIDE_OVERLAY_QUERY, getSettingsActions, lastSection, sectionFromSlug, setLastSection, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery, type SectionId, type SettingsActions } from './settingsNav';
 import { useMedia } from '@/hooks/useMedia';
 import { VaultImageSetting, VaultNameSetting } from './VaultSettings';
 import { FilesView } from './FilesView';
@@ -37,17 +37,16 @@ import type { ConnectorEntry } from '@/connectors/settings';
 /** Menü-Aktionen plus Navigation innerhalb der App. */
 type Actions = SettingsActions & { openRoute: (path: string) => void };
 
-const SECTION_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))) as Record<SectionId, string>;
+const SECTION_LABEL = Object.fromEntries(NAV.flat().map((i) => [i.id, i.label])) as Record<SectionId, string>;
 /** Ein Satz unter der Bereichsüberschrift. */
 const SECTION_INTRO: Record<SectionId, string> = {
-  vault: 'Bild, Name und Speicherort des offenen Vaults.',
+  vault: 'Bild, Name, Speicherort und Backup des offenen Vaults.',
   vaultSync: 'Den Vault Ende-zu-Ende-verschlüsselt zwischen deinen Geräten abgleichen.',
   general: 'Zoom, Leisten und der Einstieg.',
   writing: 'Wie Text in Notizen aussieht und sich schreibt.',
   learning: 'Wie oft und wie viel du wiederholst.',
   appearance: 'Design, Farben und der Cursor.',
   connectors: 'KI-Agenten und andere Programme an deine Notizen anschließen.',
-  storage: 'Den Vault in eine Datei sichern und wieder einspielen.',
   files: 'Alle Bilder, PDFs und Anhänge: ansehen, herunterladen, aufräumen.',
   trash: `Gelöschte Notizen bleiben ${TRASH_DAYS} Tage hier und lassen sich wiederherstellen.`,
   vaults: 'Weitere Vaults anlegen, öffnen, umbenennen oder entfernen.',
@@ -577,7 +576,7 @@ function useEntries(actions: Actions): Entry[] {
       keywords: 'cursor caret breite stärke',
       control: range('Cursor-Dicke', prefs.caretWidth, 1, 6, 0.5, 'px', (v) => setPref('caretWidth', v)),
     },
-    // ---- Speicher & Backup ----
+    // ---- Vault: Speicherort, Backup ----
     {
       section: 'vault',
       group: 'Vault',
@@ -657,7 +656,7 @@ function useEntries(actions: Actions): Entry[] {
       ),
     },
     {
-      section: 'storage',
+      section: 'vault',
       group: 'Backup',
       title: 'Backup',
       hint: `Alle Notizen, Dateien und Lernstände in einer Datei. ${lastBackup ? `Zuletzt gesichert am ${new Date(lastBackup).toLocaleDateString('de-DE')}.` : 'Noch keins gesichert.'}`,
@@ -932,12 +931,12 @@ export function SettingsPage() {
         <Icon name="search" />
         <input ref={searchRef} type="search" placeholder="Einstellungen suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Einstellungen durchsuchen" />
       </label>
-      {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).filter((g) => g.items.length > 0).map((g) => (
-        <div key={g.label} className="st-navgroup">
-          {g.label && <span className="st-navlabel">{g.label}</span>}
-          {g.items.map((s) => (
+      {visibleNav().map((g, gi) => (
+        <div key={gi} className="st-navgroup">
+          {g.map((s) => (
             <button key={s.id} type="button" className="st-navitem" aria-current={!q && section === s.id ? 'page' : undefined} onClick={() => pick(s.id)}>
-              {s.label}
+              <Icon name={s.icon} className="st-navicon" />
+              <span className="st-navtext">{s.label}</span>
               {mobile && <Icon name="chevron" />}
             </button>
           ))}

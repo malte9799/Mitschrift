@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { isTauri } from '@/platform';
+import type { IconName } from '@/ui/Icon';
+import { betaEnabled } from '@/sync/beta';
 
 /** Einstellungen als eigene Seite: Pfade der Bereiche, Rückweg und die Aktionen, die das Menü bereitstellt. */
 
 export const SETTINGS_PATH = '/einstellungen';
 
-export type SectionId = 'vault' | 'vaultSync' | 'files' | 'trash' | 'vaults' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'storage' | 'account' | 'shortcuts' | 'about';
+export type SectionId = 'vault' | 'vaultSync' | 'files' | 'trash' | 'vaults' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'account' | 'shortcuts' | 'about';
 
 /** Bereich ↔ Adresse, z. B. `/einstellungen/darstellung`. */
 export const SECTION_SLUG: Record<SectionId, string> = {
@@ -19,7 +21,6 @@ export const SECTION_SLUG: Record<SectionId, string> = {
   learning: 'lernen',
   appearance: 'erscheinungsbild',
   connectors: 'konnektoren',
-  storage: 'speicher',
   account: 'konto',
   shortcuts: 'tastenkuerzel',
   about: 'info',
@@ -49,39 +50,35 @@ export function rememberReturn(path: string) {
 }
 export const settingsReturn = () => returnTo;
 
-/** Bereiche der Einstellungen in Gruppen – die Navigation steht am Desktop in der linken Seitenleiste. */
-export const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
+/**
+ * Bereiche der Einstellungen – die Navigation steht am Desktop in der linken Seitenleiste. Gruppen haben keine
+ * Überschrift, nur eine Trennlinie dazwischen (wie die Claude-App); jeder Bereich hat ein Icon.
+ */
+export const NAV: { id: SectionId; label: string; icon: IconName }[][] = [
   // Ganz oben: der offene Vault.
-  {
-    label: 'Vault',
-    items: [
-      { id: 'vault', label: 'Allgemein' },
-      { id: 'vaultSync', label: 'Sync' },
-      { id: 'storage', label: 'Backup' },
-      { id: 'files', label: 'Dateien' },
-      { id: 'trash', label: 'Papierkorb' },
-      { id: 'vaults', label: 'Alle Vaults' },
-    ],
-  },
-  {
-    label: 'Präferenzen',
-    items: [
-      { id: 'general', label: 'Allgemein' },
-      { id: 'writing', label: 'Schreiben' },
-      { id: 'learning', label: 'Lernen' },
-      { id: 'appearance', label: 'Erscheinungsbild' },
-    ],
-  },
-  ...(isTauri ? [{ label: 'Verbinden', items: [{ id: 'connectors' as const, label: 'Konnektoren' }] }] : []),
-  { label: 'Konto', items: [{ id: 'account', label: 'Konto' }] },
-  {
-    label: 'Hilfe',
-    items: [
-      { id: 'shortcuts', label: 'Tastenkürzel' },
-      { id: 'about', label: 'Über Mitschrift' },
-    ],
-  },
+  [
+    { id: 'vault', label: 'Vault', icon: 'folder' },
+    { id: 'vaultSync', label: 'Sync', icon: 'cloud' },
+    { id: 'files', label: 'Dateien', icon: 'file' },
+    { id: 'trash', label: 'Papierkorb', icon: 'trash' },
+    { id: 'vaults', label: 'Alle Vaults', icon: 'collection' },
+  ],
+  [
+    { id: 'general', label: 'Allgemein', icon: 'sliders' },
+    { id: 'writing', label: 'Schreiben', icon: 'pencil' },
+    { id: 'learning', label: 'Lernen', icon: 'cards' },
+    { id: 'appearance', label: 'Darstellung', icon: 'palette' },
+    ...(isTauri ? [{ id: 'connectors' as const, label: 'Konnektoren', icon: 'link' as const }] : []),
+  ],
+  [
+    { id: 'account', label: 'Konto', icon: 'user' },
+    { id: 'shortcuts', label: 'Tastenkürzel', icon: 'kbd' },
+    { id: 'about', label: 'Über Mitschrift', icon: 'info' },
+  ],
 ];
+
+/** Navigation ohne Bereiche, die gerade nicht gelten (Konto nur mit Sync), und ohne leere Gruppen. */
+export const visibleNav = () => NAV.map((g) => g.filter((i) => i.id !== 'account' || betaEnabled())).filter((g) => g.length > 0);
 
 /** Zuletzt offener Bereich (am Desktop öffnet `/einstellungen` dort). */
 let last: SectionId = 'vault';

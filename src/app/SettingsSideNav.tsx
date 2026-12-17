@@ -1,7 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '@/ui/Icon';
-import { betaEnabled } from '@/sync/beta';
-import { NAV, SETTINGS_PATH, lastSection, sectionFromSlug, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery } from './settingsNav';
+import { visibleNav, SETTINGS_PATH, lastSection, sectionFromSlug, setSettingsQuery, settingsPath, settingsReturn, useSettingsQuery } from './settingsNav';
 
 /**
  * Einstellungen in der linken Seitenleiste (Desktop): Zurück, Suche und Bereiche. Die Leiste schiebt sich dafür
@@ -28,25 +27,23 @@ export function SettingsSideNav() {
           value={query}
           onChange={(e) => setSettingsQuery(e.target.value)}
           aria-label="Einstellungen durchsuchen"
-         
         />
       </label>
-      {NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'account' || betaEnabled()) })).filter((g) => g.items.length > 0).map((g) => (
-        <div key={g.label} className="st-navgroup">
-          {g.label && <span className="st-navlabel">{g.label}</span>}
-          {g.items.map((s) => (
+      {visibleNav().map((g, gi) => (
+        <div key={gi} className="st-navgroup">
+          {g.map((s) => (
             <button
               key={s.id}
               type="button"
               className="st-navitem"
               aria-current={!query && section === s.id ? 'page' : undefined}
-             
               onClick={() => {
                 setSettingsQuery('');
                 navigate(settingsPath(s.id), { replace: true });
               }}
             >
-              {s.label}
+              <Icon name={s.icon} className="st-navicon" />
+              <span className="st-navtext">{s.label}</span>
             </button>
           ))}
         </div>
