@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 /**
- * macOS-Build lokal statt auf GitHub: baut die App universal (Apple Silicon + Intel), lädt DMG und Update-Paket ins
- * Release, trägt macOS in latest.json ein und veröffentlicht das Release, sobald alle Systeme da sind.
+ * Notfallweg: macOS lokal bauen, wenn der macOS-Build auf GitHub nicht klappt (z. B. keine Runner frei). Baut die App
+ * universal (Apple Silicon + Intel), lädt DMG und Update-Paket in den Entwurf und trägt macOS in latest.json ein.
+ * Veröffentlicht wird nicht hier, sondern im Workflow „Release“: danach von Hand starten (das Skript nennt den Befehl);
+ * er sieht, dass nichts mehr fehlt, und veröffentlicht ohne neuen Build.
  *
- *   pnpm release:mac                 bauen, hochladen, veröffentlichen
+ *   pnpm release:mac                 bauen und hochladen
  *   pnpm release:mac --skip-build    vorhandenen Build hochladen (z. B. nach einem abgebrochenen Upload)
- *   pnpm release:mac --no-publish    nur hochladen, Entwurf bleibt Entwurf
  *   pnpm release:mac --tag v1.2.3    anderes Release als das der Version in package.json (zum Testen)
  *
- * Ablauf eines Releases mit lokalem macOS: Repository-Variable MAC_BUILD=local (oder beim Start von Hand „local“ wählen).
- * Dann baut GitHub nur Windows und Linux und lässt das Release als Entwurf stehen; dieses Skript macht den Rest.
- * Es muss auf genau dem Commit laufen, für den das Release angelegt wurde (nach dem Merge: `git switch main && git pull`).
+ * Gebaut wird der Stand dieses Checkouts; er muss der Commit des Tags sein: `git fetch --tags && git switch --detach v<version>`.
  *
  * Braucht: `gh` (angemeldet), Rust-Targets aarch64-apple-darwin und x86_64-apple-darwin, den Signierschlüssel
  * ~/.tauri/mitschrift.key (oder TAURI_SIGNING_PRIVATE_KEY). Der Schlüssel wird nur an den Tauri-Build übergeben.
@@ -19,6 +18,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { missingSystems } from './release-platforms.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -37,18 +37,12 @@ const SIGNING_CERT = 'Mitschrift Code Signing';
 
 /** Plattform-Schlüssel in latest.json, die das universelle Paket bedient (wie tauri-action). */
 export const DARWIN_KEYS = ['darwin-aarch64', 'darwin-x86_64', 'darwin-universal', 'darwin-aarch64-app', 'darwin-x86_64-app', 'darwin-universal-app'];
-/** Ohne diese Systeme wird nicht veröffentlicht (installierte Apps fänden sonst kein Paket für sich). */
-export const REQUIRED = ['darwin-aarch64', 'darwin-x86_64', 'windows-x86_64', 'linux-x86_64'];
 
 /** macOS-Einträge in latest.json setzen, alles andere unverändert lassen. */
 export function mergeDarwin(latest, url, signature) {
   const platforms = { ...(latest.platforms ?? {}) };
   for (const key of DARWIN_KEYS) platforms[key] = { signature, url };
   return { ...latest, platforms };
-}
-
-export function missingPlatforms(latest) {
-  return REQUIRED.filter((p) => !latest?.platforms?.[p]);
 }
 
 const die = (msg) => {
@@ -58,7 +52,6 @@ const die = (msg) => {
 const sh = (cmd, a, opts = {}) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
 const gh = (...a) => sh('gh', a);
 const ghJson = (...a) => JSON.parse(gh('api', ...a));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   const root = sh('git', ['rev-parse', '--show-toplevel']);
@@ -68,14 +61,17 @@ async function main() {
   const repo = gh('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner');
   console.log(`Mitschrift ${version} → Release ${tag} (${repo})`);
 
-  // Release finden – Entwürfe gibt es nur in der Liste, nicht unter releases/tags/….
-  const release = ghJson(`repos/${repo}/releases?per_page=30`).find((r) => r.tag_name === tag || (r.draft && r.name === `Mitschrift ${tag}`));
+  // Release finden – Entwürfe gibt es nur in der Liste, nicht unter releases/tags/…. Den Tag legt der Workflow vor dem
+  // Entwurf an, daher trägt der Entwurf ihn.
+  const release = ghJson(`repos/${repo}/releases?per_page=50`).find((r) => r.tag_name === tag);
   if (!release) die(`Kein Release ${tag}. Erst die Version auf main mergen – der Workflow „Release“ legt es an.`);
+  if (!release.draft) console.warn(`\n! ${tag} ist schon veröffentlicht – macOS wird darin ersetzt.`);
 
-  // Gebaut wird der Stand dieses Checkouts: muss der Commit des Releases sein und darf keine Änderungen haben.
+  // Gebaut wird der Stand dieses Checkouts: muss der Commit des Tags sein und darf keine Änderungen haben.
+  sh('git', ['fetch', '--quiet', 'origin', `refs/tags/${tag}:refs/tags/${tag}`, '--force']);
+  const tagCommit = sh('git', ['rev-parse', `${tag}^{commit}`]);
   const head = sh('git', ['rev-parse', 'HEAD']);
-  if (/^[0-9a-f]{40}$/.test(release.target_commitish) && release.target_commitish !== head)
-    die(`Das Release gehört zu Commit ${release.target_commitish.slice(0, 7)}, hier ist ${head.slice(0, 7)}. Erst \`git switch main && git pull\` (oder diesen Commit auschecken).`);
+  if (tagCommit !== head) die(`${tag} zeigt auf ${tagCommit.slice(0, 7)}, hier ist ${head.slice(0, 7)}. Erst \`git switch --detach ${tag}\`.`);
   if (sh('git', ['status', '--porcelain', '--untracked-files=no'])) die('Es gibt ungespeicherte Änderungen – das wäre nicht der Stand des Releases.');
 
   const bundle = join('src-tauri', 'target', 'universal-apple-darwin', 'release', 'bundle');
@@ -129,30 +125,20 @@ async function main() {
     const signature = readFileSync(`${tar}.sig`, 'utf8').trim();
     const url = `https://api.github.com/repos/${repo}/releases/assets/${pkg.id}`;
 
-    // latest.json erst ändern, wenn Windows und Linux ihren Teil eingetragen haben – sonst überschreiben sich
-    // die Builds gegenseitig. GitHub braucht dafür ~5 Minuten nach dem Merge.
-    let latest;
-    for (let waited = 0; ; waited += 20) {
-      const asset = ghJson(`repos/${repo}/releases/${release.id}/assets?per_page=100`).find((a) => a.name === 'latest.json');
-      if (asset) {
-        latest = JSON.parse(gh('api', '-H', 'Accept: application/octet-stream', `repos/${repo}/releases/assets/${asset.id}`));
-        if (latest.platforms?.['windows-x86_64'] && latest.platforms?.['linux-x86_64']) break;
-      }
-      if (waited >= 30 * 60) die('Windows/Linux sind nach 30 Minuten noch nicht im Release. Workflow „Release“ prüfen, dann mit --skip-build erneut starten.');
-      if (waited === 0) console.log('\nWarte auf die Windows- und Linux-Builds von GitHub …');
-      await sleep(20_000);
-    }
+    // latest.json des Entwurfs um macOS ergänzen. Fehlt sie noch, beginnt sie mit macOS; die Builds auf GitHub
+    // (tauri-action) führen ihre Einträge später mit dem Vorhandenen zusammen.
+    const asset = ghJson(`repos/${repo}/releases/${release.id}/assets?per_page=100`).find((a) => a.name === 'latest.json');
+    const latest = asset
+      ? JSON.parse(gh('api', '-H', 'Accept: application/octet-stream', `repos/${repo}/releases/assets/${asset.id}`))
+      : { version, notes: '', pub_date: new Date().toISOString(), platforms: {} };
     const merged = mergeDarwin(latest, url, signature);
     writeFileSync(join(tmp, 'latest.src.json'), JSON.stringify(merged, null, 2));
     upload(join(tmp, 'latest.src.json'), 'latest.json');
 
-    const missing = missingPlatforms(merged);
-    if (missing.length) die(`In latest.json fehlt noch: ${missing.join(', ')} – nicht veröffentlicht.`);
-    if (flag('--no-publish')) return console.log('\n✓ Hochgeladen (Entwurf bleibt, --no-publish).');
-    if (release.draft) {
-      gh('api', '-X', 'PATCH', `repos/${repo}/releases/${release.id}`, '-F', 'draft=false', '-f', 'make_latest=true');
-      console.log(`\n✓ ${tag} veröffentlicht: ${release.html_url.replace(/\/untagged-[^/]+$/, `/tag/${tag}`)}`);
-    } else console.log(`\n✓ macOS in ${tag} ersetzt (war schon veröffentlicht).`);
+    const missing = missingSystems(merged);
+    if (missing.length) console.log(`\n✓ macOS hochgeladen. Noch offen: ${missing.join(', ')} – der Workflow „Release“ baut das von Hand gestartet nach und veröffentlicht dann:`);
+    else console.log('\n✓ macOS hochgeladen, alle Systeme sind da. Veröffentlichen mit:');
+    console.log(`  gh workflow run release.yml --repo ${repo} --ref main`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

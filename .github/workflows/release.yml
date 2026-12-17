@@ -1,9 +1,16 @@
 # Baut die Desktop-App (Tauri) für macOS, Windows und Linux und veröffentlicht sie als GitHub-Release.
 #
-# Auslöser: Push auf main, der die Version in package.json ändert. Gibt es den Tag `v<version>` noch nicht,
-# legt der Workflow Tag und Release an und baut für alle Systeme. Neue Version = Version hochsetzen und mergen.
-# Von Hand gestartet baut er das Release der aktuellen Version neu (fehlende Systeme nachliefern).
-# Den Tag legt dieser Workflow selbst an: Tags, die ein Workflow mit GITHUB_TOKEN pusht, starten keine weiteren Workflows.
+# Neue Version: Version in package.json hochsetzen und mergen. Dann läuft alles von selbst:
+#   1. prepare  – Tag v<version> am gemergten Commit anlegen, Release als Entwurf anlegen (oder den vorhandenen nehmen)
+#   2. build    – nur die Systeme bauen, die im Entwurf noch fehlen; macOS universal und mit festem Zertifikat signiert
+#   3. publish  – sobald alle Systeme in latest.json stehen: Release-Text setzen und veröffentlichen
+# Erst nach Schritt 3 sehen installierte Apps die neue Version (sie fragen „latest“ ab).
+#
+# Von Hand gestartet: baut für das Release der aktuellen Version nur nach, was fehlt, und veröffentlicht dann.
+# Hat `pnpm release:mac` macOS lokal nachgeliefert, veröffentlicht ein Start von Hand ohne neuen Build.
+#
+# Den Tag legt dieser Workflow selbst an, und zwar vor dem Release: Ein Entwurf ohne vorhandenen Tag zeigt sonst
+# `untagged-…` und ist über den Tag nicht zu finden. Tags, die ein Workflow mit GITHUB_TOKEN anlegt, starten keine Workflows.
 name: Release
 
 on:
@@ -13,10 +20,10 @@ on:
   workflow_dispatch:
     inputs:
       mac_runner:
-        description: 'macOS-Build: Runner (Intel, wenn Apple-Silicon-Runner überlastet sind – baut trotzdem für beide) oder „local“ (pnpm release:mac auf dem eigenen Mac)'
+        description: 'macOS-Runner. Intel, wenn die Apple-Silicon-Runner überlastet sind – baut trotzdem für beide.'
         type: choice
-        options: [default, macos-latest, macos-15-intel, local]
-        default: default
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: write
@@ -26,90 +33,110 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Neue Version? Dann Release (und damit Tag) am gemergten Commit anlegen – vor den Builds, damit die drei
-  # Builds nicht gleichzeitig versuchen, dasselbe Release zu erstellen.
-  version:
+  prepare:
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.v.outputs.tag }}
-      new: ${{ steps.v.outputs.new }}
+      tag: ${{ steps.r.outputs.tag }}
       id: ${{ steps.r.outputs.id }}
-      matrix: ${{ steps.m.outputs.matrix }}
+      matrix: ${{ steps.r.outputs.matrix }}
+      build: ${{ steps.r.outputs.build }}
+      publish: ${{ steps.r.outputs.publish }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      MAC_RUNNER: ${{ inputs.mac_runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v7
 
-      - id: v
-        name: Version lesen
+      - id: r
+        name: Tag und Release
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Releases lassen sich nur von main aus bauen (aktuell: $GITHUB_REF). Starte den Workflow auf dem Branch main."
+            echo "::error::Releases nur von main aus (aktuell: $GITHUB_REF)."
             exit 1
           fi
           tag="v$(node -p "require('./package.json').version")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
-            echo "new=false" >> "$GITHUB_OUTPUT"
-            echo "$tag gibt es schon – kein neues Release."
-          else
-            echo "new=true" >> "$GITHUB_OUTPUT"
-            echo "Neue Version: $tag"
+          api="repos/$GITHUB_REPOSITORY"
+
+          # Release zu diesem Tag (Entwürfe stehen nur in der Liste, nicht unter releases/tags/…).
+          rel="$(gh api "$api/releases?per_page=50" -q "[.[] | select(.tag_name == \"$tag\")][0] // empty")"
+          if [ -n "$rel" ] && [ "$(echo "$rel" | jq -r .draft)" = "false" ]; then
+            echo "$tag ist schon veröffentlicht – nichts zu tun."
+            echo "build=false" >> "$GITHUB_OUTPUT"; echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
-      # Welche Systeme GitHub baut. macOS kommt aus der Eingabe beim Start von Hand, sonst aus der Repository-Variable
-      # MAC_BUILD (Settings → Secrets and variables → Actions → Variables): „local“ = macOS baut `pnpm release:mac`
-      # auf dem eigenen Mac und veröffentlicht dann; sonst der Name des Runners. Ohne Angabe macos-latest.
-      - id: m
-        name: Build-Matrix
-        env:
-          INPUT_MAC: ${{ inputs.mac_runner }}
-          VAR_MAC: ${{ vars.MAC_BUILD }}
-        run: |
-          mac="$INPUT_MAC"
-          if [ -z "$mac" ] || [ "$mac" = "default" ]; then mac="${VAR_MAC:-macos-latest}"; fi
-          matrix='[{"platform":"windows-latest","runner":"windows-latest","args":""},{"platform":"ubuntu-22.04","runner":"ubuntu-22.04","args":""}]'
-          if [ "$mac" = "local" ]; then
-            echo "::notice::macOS wird lokal gebaut: nach den Builds auf dem Mac \`pnpm release:mac\` ausführen."
+          if [ -z "$rel" ]; then
+            # Tag zuerst. Gibt es ihn schon (Neustart), bleibt er, wo er ist.
+            if gh api "$api/git/ref/tags/$tag" > /dev/null 2>&1; then
+              echo "Tag $tag gibt es schon."
+            else
+              gh api -X POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
+              echo "Tag $tag an $GITHUB_SHA angelegt."
+            fi
+            # ID direkt aus der Antwort – ein neuer Entwurf taucht in der Liste erst nach einer Weile auf.
+            id="$(gh api -X POST "$api/releases" -f tag_name="$tag" -f name="Mitschrift $tag" -f body="Wird gebaut …" -F draft=true -q .id)"
+            echo "Entwurf $id angelegt."
+            rm -f latest.json
           else
-            matrix="$(echo "$matrix" | jq -c --arg r "$mac" '[{"platform":"macos","runner":$r,"args":"--target universal-apple-darwin"}] + .')"
+            id="$(echo "$rel" | jq -r .id)"
+            echo "Vorhandener Entwurf $id."
+            asset="$(gh api "$api/releases/$id/assets?per_page=100" -q '.[] | select(.name == "latest.json") | .id')"
+            if [ -n "$asset" ]; then
+              gh api -H "Accept: application/octet-stream" "$api/releases/assets/$asset" > latest.json
+            else
+              rm -f latest.json
+            fi
           fi
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
-      # Neues Release erst als Entwurf: Installierte Apps fragen „latest“ ab und fänden sonst ein latest.json,
-      # in dem ihr System noch fehlt (Fehler „None of the fallback platforms … were found“). Veröffentlicht wird im Job „notes“.
-      - id: r
-        name: Release anlegen oder finden
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.v.outputs.tag }}
-        run: |
-          # Entwürfe tauchen nur in der Liste auf (nicht unter releases/tags/…); ein Neustart nutzt den vorhandenen Entwurf.
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Mitschrift $TAG\")) | .id" | head -1)"
-          if [ -z "$id" ] && [ "${{ steps.v.outputs.new }}" = "true" ]; then
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Mitschrift $TAG" --notes "Wird gebaut …"
-            id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Mitschrift $TAG\")) | .id" | head -1)"
-          fi
+          [ -n "$id" ] || { echo "::error::Keine Release-ID."; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
+          missing="$(node scripts/release-platforms.mjs missing latest.json)"
+          matrix="$(node scripts/release-platforms.mjs matrix latest.json "$MAC_RUNNER")"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$missing" ]; then
+            echo "Zu bauen: $missing"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Alle Systeme sind schon im Entwurf – nur veröffentlichen."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
-    needs: version
-    # Von Hand gestartet (workflow_dispatch): bestehendes Release neu bauen, z. B. wenn ein System fehlgeschlagen ist.
-    # Gleichnamige Dateien ersetzt tauri-action, latest.json wird zusammengeführt.
-    if: github.ref == 'refs/heads/main' && (needs.version.outputs.new == 'true' || github.event_name == 'workflow_dispatch')
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.version.outputs.matrix) }}
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    name: build (${{ matrix.system }})
     runs-on: ${{ matrix.runner }}
-    # Ohne Runner bricht GitHub nach rund 15 Minuten Warten selbst ab; laufende Builds brauchen ~6 Minuten.
-    timeout-minutes: 30
+    # Ohne freien Runner bricht GitHub nach rund 15 Minuten Warten selbst ab; laufende Builds brauchen ~6 Minuten.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Gebaut wird der Stand des Tags – auch wenn main inzwischen weiter ist.
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
 
       - name: Linux-Abhängigkeiten
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.system == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
+
+      # Ohne Zertifikat würde ad hoc signiert: macOS hielte jedes Update für eine neue App und fragte Schlüsselbund
+      # und Ordner erneut ab. Lieber abbrechen.
+      - name: Zertifikat vorhanden?
+        if: matrix.system == 'mac'
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+        run: |
+          if [ -z "$CERT" ]; then
+            echo "::error::Secret APPLE_CERTIFICATE fehlt (Zertifikat „Mitschrift Code Signing“ als .p12, base64)."
+            exit 1
+          fi
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -119,7 +146,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.system == 'mac' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -130,34 +157,62 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Der Vite-Build (`pnpm build`) brauchte auf dem macOS-Runner mehr als den Node-Standard-Heap (Abbruch in 0.8.0).
+          # Der Vite-Build brauchte auf dem macOS-Runner mehr als den Node-Standard-Heap (Abbruch in 0.8.0).
           NODE_OPTIONS: --max-old-space-size=6144
           # Signiert die Update-Dateien; die App prüft sie gegen plugins.updater.pubkey in tauri.conf.json.
           # Schlüssel lokal unter ~/.tauri/mitschrift.key – geht er verloren, können installierte Apps keine Updates mehr annehmen.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+          # macOS: Tauri importiert das Zertifikat in einen eigenen Schlüsselbund und signiert damit. Das Zertifikat darf
+          # nie wechseln, sonst gelten die Freigaben der Nutzer nicht mehr (siehe scripts/release-mac.mjs).
+          APPLE_CERTIFICATE: ${{ matrix.system == 'mac' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ matrix.system == 'mac' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.system == 'mac' && 'Mitschrift Code Signing' || '' }}
         with:
-          # Das Release (Entwurf) hat der Job „version“ angelegt; hier kommen nur die Dateien dazu.
-          releaseId: ${{ needs.version.outputs.id }}
+          releaseId: ${{ needs.prepare.outputs.id }}
           args: ${{ matrix.args }}
-          # latest.json fürs Auto-Update der installierten Apps (Standard, hier ausdrücklich).
           uploadUpdaterJson: true
 
-  # Nach den Builds: Text setzen und – wenn alle Systeme da sind – veröffentlichen. Erst dann sehen installierte Apps
-  # die neue Version. Fehlt ein System (z. B. kein macOS-Runner frei), bleibt es Entwurf: Workflow von Hand neu starten.
-  notes:
-    needs: [version, build]
-    if: always() && github.ref == 'refs/heads/main' && (needs.version.outputs.new == 'true' || github.event_name == 'workflow_dispatch')
+      - name: Signatur prüfen
+        if: matrix.system == 'mac'
+        run: |
+          app="$(find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)"
+          req="$(codesign -dr - "$app" 2>&1 | grep designated)"
+          echo "$req"
+          case "$req" in
+            *"certificate leaf"*) ;;
+            *) echo "::error::macOS-App ist nicht mit dem Zertifikat signiert."; exit 1 ;;
+          esac
+
+  publish:
+    needs: [prepare, build]
+    # Auch wenn nichts zu bauen war (build übersprungen) – aber nie nach einem fehlgeschlagenen Build.
+    if: ${{ !cancelled() && needs.prepare.outputs.publish == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ needs.version.outputs.tag }}
-      ID: ${{ needs.version.outputs.id }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      ID: ${{ needs.prepare.outputs.id }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+
+      - name: Alle Systeme da?
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          asset="$(gh api "$api/releases/$ID/assets?per_page=100" -q '.[] | select(.name == "latest.json") | .id')"
+          [ -n "$asset" ] && gh api -H "Accept: application/octet-stream" "$api/releases/assets/$asset" > latest.json
+          missing="$(node scripts/release-platforms.mjs missing latest.json)"
+          if [ -n "$missing" ]; then
+            echo "::error::In latest.json fehlt: $missing. Workflow „Release“ von Hand neu starten – er baut nur das Fehlende."
+            exit 1
+          fi
+
       - name: Release-Text setzen
         run: |
           # Liste der seit dem letzten Release gemergten PRs (wie „Generate release notes“ auf GitHub).
-          changes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -q .body)"
+          changes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" -q .body || true)"
           cat > notes.md <<NOTES
           Desktop-App für macOS (Apple Silicon und Intel), Windows und Linux.
 
@@ -171,22 +226,13 @@ jobs:
           NOTES
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F body=@notes.md > /dev/null
 
-      - name: Veröffentlichen, wenn alle Systeme gebaut sind
+      - name: Veröffentlichen
         run: |
-          draft="$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID" -q .draft)"
-          if [ "$draft" != "true" ]; then echo "Schon veröffentlicht."; exit 0; fi
-          # Ein Entwurf hat noch keinen echten Tag (untagged-…): „gh release download $TAG“ fände ihn nicht, daher über die ID.
-          asset="$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets?per_page=100" -q '.[] | select(.name == "latest.json") | .id')"
-          if [ -z "$asset" ]; then echo "::error::latest.json fehlt im Entwurf $TAG – Workflow „Release“ von Hand neu starten."; exit 1; fi
-          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > latest.json
-          missing="$(node -e '
-            const p = Object.keys(require("./latest.json").platforms);
-            const need = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"];
-            console.log(need.filter((n) => !p.includes(n)).join(" "));
-          ')"
-          if [ -n "$missing" ]; then
-            echo "::error::Noch nicht veröffentlicht – es fehlen: $missing. Bei lokalem macOS-Build jetzt \`pnpm release:mac\` ausführen, sonst den Workflow „Release“ von Hand neu starten."
+          # tag_name noch einmal mitgeben: GitHub setzt ihn bei Entwürfen sonst gelegentlich auf untagged-….
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -f tag_name="$TAG" -F draft=false -f make_latest=true -q .html_url
+          now="$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID" -q .tag_name)"
+          if [ "$now" != "$TAG" ]; then
+            echo "::error::Release hat den Tag $now statt $TAG."
             exit 1
           fi
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true > /dev/null
           echo "$TAG veröffentlicht."
