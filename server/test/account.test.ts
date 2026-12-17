@@ -69,7 +69,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
 
   it('kennt alle Tabellen (neue Tabelle: hier und in deleteAccountData berücksichtigen)', () => {
     expect(tables()).toEqual(
-      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'space', 'space_gone', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
+      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'share_member', 'space', 'space_gone', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
         .filter((n) => n !== 'd1_migrations')
         .sort(),
     );
@@ -105,7 +105,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
     t.raw.prepare("INSERT INTO billing_event (id, provider, received_at) VALUES ('evt', 'beta', 0)").run();
     // Link-Freigaben: eine in Zoes Bereich, eine von Zoe in Bobs Bereich (beide verschwinden), eine von Bob (bleibt).
     for (const [sid, space, by] of [['ShareZoe00000000000001', mine.id, id], ['ShareZoe00000000000002', theirs.id, id], ['ShareBob00000000000003', theirs.id, 'bob']]) {
-      t.raw.prepare('INSERT INTO share (id, space_id, created_by, created_at) VALUES (?, ?, ?, 0)').run(sid, space, by);
+      t.raw.prepare('INSERT INTO share (id, owner_id, space_id, created_by, created_at) VALUES (?, ?, ?, ?, 0)').run(sid, by, space, by);
     }
 
     // Vorher steckt der Nutzer in vielen Tabellen.

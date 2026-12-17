@@ -10,7 +10,7 @@ import { runRetention, summaryLine } from './retention';
 import { isOtpSendRequest, limitOtpRequest, otpTarget } from './otpLimit';
 import { SpaceDO } from './space';
 import { ShareDO } from './shareRoom';
-import { SHARE_ID, createShare, requireLiveShare, revokeShare, shareIdsOfAccount, shareIdsOfSpace, shareRoleFor, signShareTicket, verifyShareTicket } from './shares';
+import { SHARE_ID, createShare, inviteMember, listShareMembers, lookupInvitee, removeShareMember, requireLiveShare, revokeShare, rotateShare, sealMemberKey, setMemberRole as setShareMemberRole, setShareAccess, setShareTitle, shareIdsOfAccount, shareIdsOfSpace, shareRoleFor, sharedWithMe, sharedWithMeOne, signShareTicket, verifyShareTicket } from './shares';
 import { UserDO } from './userChannel';
 import { euNamespace } from './jurisdiction';
 import { addPasskey, deletePasskey, listPasskeys } from './passkeys';
@@ -158,17 +158,19 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     if (!SHARE_ID.test(shareId)) return text('Nicht gefunden', 404);
     if (sh[2] === 'ticket' && req.method === 'POST') {
       const body = await readJson(req);
-      let relayUserId: string | undefined;
-      if (body.relay === true) {
-        // Geräte von Mitgliedern, die zwischen Bereich und Freigabe vermitteln: mit Anmeldung, eigene Begrenzung je Konto.
+      let ownerUserId: string | undefined;
+      let memberUserId: string | undefined;
+      if (body.relay === true || body.member === true) {
+        // Besitzer-Geräte (vermitteln zwischen Vault und Freigabe) und eingeladene Personen: mit Anmeldung, eigene Begrenzung je Konto.
         const u = (await auth.api.getSession({ headers: req.headers }))?.user;
         if (!u) return text('Bitte anmelden.', 401);
-        relayUserId = u.id;
+        if (body.relay === true) ownerUserId = u.id;
+        else memberUserId = u.id;
         await rateLimit(db, `share-relay:${u.id}`, 200, 10 * 60 * 1000);
       } else await rateLimit(db, `share:${clientIp(req)}`, 40, 10 * 60 * 1000);
       const share = await requireLiveShare(db, shareId);
-      const role = await shareRoleFor(db, share, { writeSecret: body.writeSecret, relayUserId });
-      return json({ ...(await signShareTicket(env.BETTER_AUTH_SECRET, shareId, role)), role });
+      const role = await shareRoleFor(db, share, { writeSecret: body.writeSecret, ownerUserId, memberUserId, keyVersion: body.keyVersion });
+      return json({ ...(await signShareTicket(env.BETTER_AUTH_SECRET, shareId, role)), role, kind: share.kind });
     }
     if ((sh[2] === 'updates' && req.method === 'GET') || sh[2] === 'ws') {
       const role = await verifyShareTicket(env.BETTER_AUTH_SECRET, shareId, url.searchParams.get('ticket') ?? '');
@@ -179,7 +181,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
       fwd.headers.delete('Cookie');
       fwd.headers.delete('Authorization');
       fwd.headers.set('x-share-role', role);
-      fwd.headers.set('x-space-id', share.space_id);
+      fwd.headers.set('x-owner-id', share.owner_id);
+      fwd.headers.set('x-share-kind', share.kind);
       return shareStub(env, shareId).fetch(fwd);
     }
     return text('Nicht gefunden', 404);
@@ -392,7 +395,60 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     }
   }
 
-  // Link-Freigabe widerrufen (Schreibrecht im Bereich): erst in D1 (der Link ist sofort tot), dann Durable Object leeren und Verbindungen schließen.
+  // Teilen (je Notiz/Ordner, unabhängig vom Sync). Alles hier gehört dem Besitzer; eingeladene Personen holen sich nur ihre Liste.
+  if (path === '/api/shares' && req.method === 'POST') {
+    const b = await readJson(req);
+    return json(await createShare(db, user.id, { id: b.id, kind: b.kind, access: b.access, writeHash: b.writeHash, titleEnc: b.titleEnc }), 201);
+  }
+  if (path === '/api/shares/lookup' && req.method === 'POST') {
+    await rateLimit(db, `share-lookup:${user.id}`, 30, 10 * 60 * 1000);
+    return json(await lookupInvitee(db, user.id, (await readJson(req)).email));
+  }
+  if (path === '/api/shares/shared-with-me' && req.method === 'GET') return json({ shares: await sharedWithMe(db, user.id) });
+  const shm = /^\/api\/shares\/([^/]+)\/(mine|access|title|members|rotate)$/.exec(path);
+  if (shm && SHARE_ID.test(shm[1])) {
+    const sid = shm[1];
+    if (shm[2] === 'mine' && req.method === 'GET') return json(await sharedWithMeOne(db, user.id, sid));
+    if (shm[2] === 'access' && req.method === 'PUT') {
+      const b = await readJson(req);
+      return json(await setShareAccess(db, sid, user.id, { access: b.access, writeHash: b.writeHash }));
+    }
+    if (shm[2] === 'title' && req.method === 'PUT') {
+      await setShareTitle(db, sid, user.id, (await readJson(req)).titleEnc);
+      return json({ ok: true });
+    }
+    if (shm[2] === 'members' && req.method === 'GET') return json(await listShareMembers(db, sid, user.id));
+    if (shm[2] === 'members' && req.method === 'POST') {
+      await rateLimit(db, `share-invite:${user.id}`, 30, 60 * 60 * 1000);
+      const b = await readJson(req);
+      const r = await inviteMember(db, sid, user.id, { email: b.email, role: b.role, sealedKey: b.sealedKey });
+      if (r.notify) {
+        const share = await requireLiveShare(db, sid);
+        const mail = createMailer(env).sendShareInvite(r.email, { from: user.name || user.email, kind: share.kind, accountExists: r.accountExists, shareId: sid, origin: url.origin });
+        ctx.waitUntil(Promise.resolve(mail).catch(() => undefined));
+      }
+      return json({ email: r.email, status: r.status, accountExists: r.accountExists }, 201);
+    }
+    if (shm[2] === 'rotate' && req.method === 'POST') {
+      const b = await readJson(req);
+      const r = await rotateShare(db, sid, user.id, { version: b.version, writeHash: b.writeHash, keys: b.keys, titleEnc: b.titleEnc });
+      // Alte Verbindungen schließen und den Raum leeren: das Gerät des Besitzers füllt ihn mit dem neuen Schlüssel neu.
+      await shareStub(env, sid).wipe();
+      return json(r);
+    }
+  }
+  const shk = /^\/api\/shares\/([^/]+)\/members\/([^/]+)(\/key|\/role)?$/.exec(path);
+  if (shk && SHARE_ID.test(shk[1])) {
+    const email = decodeURIComponent(shk[2]);
+    if (shk[3] === '/key' && req.method === 'PUT') {
+      const b = await readJson(req);
+      await sealMemberKey(db, shk[1], user.id, email, b.sealedKey, b.keyVersion);
+      return json({ ok: true });
+    }
+    if (shk[3] === '/role' && req.method === 'PUT') return json(await setShareMemberRole(db, shk[1], user.id, email, (await readJson(req)).role));
+    if (!shk[3] && req.method === 'DELETE') return json(await removeShareMember(db, shk[1], user.id, email));
+  }
+  // Freigabe beenden (nur Besitzer): erst in D1 (der Link ist sofort tot), dann Durable Object leeren und Verbindungen schließen.
   const shr = /^\/api\/shares\/([^/]+)$/.exec(path);
   if (shr && SHARE_ID.test(shr[1]) && req.method === 'DELETE') {
     await revokeShare(db, shr[1], user.id);
@@ -447,7 +503,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json({ ok: true });
   }
 
-  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate|shares|name)$/.exec(path);
+  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate|name)$/.exec(path);
   if (!m || !SPACE_ID.test(m[1])) return text('Nicht gefunden', 404);
   const [, spaceId, action] = m;
 
@@ -468,10 +524,6 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (action === 'name' && req.method === 'PUT') {
     await setSpaceName(db, spaceId, user.id, (await readJson(req)).nameEnc);
     return json({ ok: true });
-  }
-  if (action === 'shares' && req.method === 'POST') {
-    const body = await readJson(req);
-    return json(await createShare(db, spaceId, user.id, { id: body.id, writeHash: body.writeHash }), 201);
   }
   if (action === 'members' && req.method === 'GET') return json(await listMembers(db, spaceId, user.id));
   if (action === 'rotate' && req.method === 'POST') {

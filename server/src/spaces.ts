@@ -62,7 +62,7 @@ export async function hashToken(token: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export const SUBSCRIPTION_REQUIRED = 'Zum Teilen und Syncen eigener Notizen brauchst du ein Abo. In Bereiche, zu denen du eingeladen bist, kannst du ohne Abo mitarbeiten.';
+export const SUBSCRIPTION_REQUIRED = 'Zum Teilen und Syncen eigener Notizen brauchst du ein Abo. In Notizen und Ordner, die andere mit dir teilen, kannst du ohne Abo mitarbeiten.';
 
 /** Darf der Nutzer einen eigenen Bereich anlegen oder andere einladen? Nur mit Abo; Mitarbeiten in eingeladenen Bereichen bleibt frei. */
 export async function canCreateSpace(db: Db, userId: string, now = Date.now()): Promise<boolean> {
@@ -456,7 +456,9 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     ["UPDATE space SET needs_rotation = 1 WHERE owner_id <> ? AND id IN (SELECT space_id FROM space_member WHERE user_id = ? AND status = 'active')", userId, userId],
     // Einladungen, die das Konto erstellt oder eingelöst hat (auch in fremden Bereichen).
     // Link-Freigaben, die das Konto erstellt hat oder die in seinen Bereichen liegen (die Durable Objects leert der Aufrufer vorher).
-    [`DELETE FROM share WHERE created_by = ? OR space_id IN ${owned}`, userId, userId],
+    [`DELETE FROM share_member WHERE share_id IN (SELECT id FROM share WHERE owner_id = ? OR created_by = ? OR space_id IN ${owned})`, userId, userId, userId],
+    ['DELETE FROM share_member WHERE email = ?', mail],
+    [`DELETE FROM share WHERE owner_id = ? OR created_by = ? OR space_id IN ${owned}`, userId, userId, userId],
     [`DELETE FROM space_invite WHERE created_by = ? OR used_by = ? OR space_id IN ${owned}`, userId, userId, userId],
     [`DELETE FROM space_key WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     [`DELETE FROM space_member WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
