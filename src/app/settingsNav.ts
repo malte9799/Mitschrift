@@ -47,7 +47,7 @@ export const settingsReturn = () => returnTo;
 
 /** Bereiche der Einstellungen in Gruppen – die Navigation steht am Desktop in der linken Seitenleiste. */
 export const NAV: { label: string; items: { id: SectionId; label: string }[] }[] = [
-  // Ohne Überschrift ganz oben: der offene Vault (in der Seitenleiste mit Bild und Name).
+  // Ohne Überschrift ganz oben: der offene Vault.
   { label: '', items: [{ id: 'vault', label: 'Vault' }] },
   {
     label: 'Präferenzen',
