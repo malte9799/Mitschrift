@@ -3,6 +3,7 @@ import type { Schema } from '@tiptap/pm/model';
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Editor } from '@tiptap/react';
 import { noteExtensions, collabNoteExtensions } from './extensions';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import type { NoteCollab } from '@/sync/useNoteCollab';
@@ -170,6 +171,10 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady,
       if (contentError.current) return;
       if ((!transaction.docChanged && !transaction.getMeta(sideNotesKey)) || transaction.getMeta('preventUpdate')) return;
       editorRef.current = editor;
+      // Mit Sync spiegelt der Editor beim Öffnen und bei fremden Änderungen nur das Y.Doc. Das ist keine Bearbeitung hier
+      // (sonst bekäme die Notiz beim bloßen Öffnen einen neuen Zeitstempel); fremde Inhalte schreibt der Sync selbst.
+      const y = transaction.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean; isUndoRedoOperation?: boolean } | undefined;
+      if (y?.isChangeOrigin && !y.isUndoRedoOperation) return;
       dirty.current = true;
       clearTimeout(serializeTimer.current);
       serializeTimer.current = setTimeout(flushChange, SERIALIZE_DELAY);
