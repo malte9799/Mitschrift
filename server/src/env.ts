@@ -1,9 +1,12 @@
+import type { ShareDO } from './shareRoom';
 import type { SpaceDO } from './space';
 import type { UserDO } from './userChannel';
 
 /** Bindings und Secrets des Workers (Secrets: `.dev.vars` lokal, `wrangler secret put` in Produktion). */
 export interface Env {
   SPACE: DurableObjectNamespace<SpaceDO>;
+  /** Ein Durable Object je Link-Freigabe (genau eine verschlüsselte Notiz). */
+  SHARE: DurableObjectNamespace<ShareDO>;
   /** Ein kleines Durable Object je Nutzer: sagt dessen Geräten Bescheid (z. B. „neues Gerät möchte Zugriff“). */
   USER_CHANNEL: DurableObjectNamespace<UserDO>;
   DB: D1Database;

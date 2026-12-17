@@ -8,6 +8,7 @@
  */
 import { isEntitled, getSubscription } from './billing/entitlement';
 import { RATE_LIMIT_KEEP_MS } from './pairing';
+import { REVOKED_KEEP_MS, shareIdsOfSpace } from './shares';
 import { deleteSpaceRowsUnchecked, type Db } from './spaces';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -40,6 +41,8 @@ export interface RetentionSummary {
 export interface RetentionDeps {
   /** Löscht den Speicher des Durable Objects eines Bereichs (`SpaceDO.wipe`). */
   wipeSpace(spaceId: string): Promise<void>;
+  /** Leert das Durable Object einer Link-Freigabe (`ShareDO.wipe`); sie verschwinden mit ihrem Bereich. */
+  wipeShare?(shareId: string): Promise<void>;
   /** Warn-Mail an den Besitzer; ohne diese Funktion keine Warnungen. */
   warn?(email: string, deleteAt: number): Promise<void>;
 }
@@ -68,6 +71,7 @@ async function deleteDueSpaces(db: Db, deps: RetentionDeps, now: number): Promis
       // Frisch prüfen: Wer inzwischen wieder abonniert hat, behält alles.
       if (isEntitled(await getSubscription(db, s.owner_id), now)) continue;
       // Erst das Durable Object (schließt auch alle Verbindungen), dann D1: ein Wiederholen nach einem Fehler bleibt möglich.
+      for (const shareId of await shareIdsOfSpace(db, s.id)) await deps.wipeShare?.(shareId);
       await deps.wipeSpace(s.id);
       await deleteSpaceRowsUnchecked(db, s.id);
       ok++;
@@ -133,6 +137,8 @@ async function sweepTables(db: Db, now: number): Promise<Record<string, number>>
   rows.space_invite = await sweep(db, 'space_invite', `expires_at < ? AND token_hash NOT IN (SELECT invite_hash FROM space_member WHERE status = 'pending_key' AND invite_hash IS NOT NULL)`, now);
   rows.rate_limit = await sweep(db, 'rate_limit', 'window_start < ?', now - RATE_LIMIT_KEEP_MS);
   rows.billing_event = await sweep(db, 'billing_event', 'received_at < ?', now - BILLING_EVENT_KEEP_MS);
+  // Widerrufene Link-Freigaben (nur noch der Hinweis „widerrufen“ für Besucher).
+  rows.share = await sweep(db, 'share', 'revoked_at IS NOT NULL AND revoked_at < ?', now - REVOKED_KEEP_MS);
   return rows;
 }
 

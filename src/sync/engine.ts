@@ -479,7 +479,7 @@ export class SyncEngine {
   private async sendAwareness(docKey: string, bytes: Uint8Array) {
     if (!this.conn || this.status.conn !== 'online') return;
     const data = toBase64(await encrypt(this.o.keys, pack(docKey, bytes)));
-    this.conn.send(JSON.stringify({ t: 'aware', data }));
+    this.conn?.send(JSON.stringify({ t: 'aware', data })); // die Verbindung kann während des Verschlüsselns weggefallen sein
   }
 
   // ---- Verbinden --------------------------------------------------------------------------------------------------

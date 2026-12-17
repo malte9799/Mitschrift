@@ -345,6 +345,7 @@ export async function deleteSpaceRows(db: Db, spaceId: string, ownerId: string):
 /** Wie `deleteSpaceRows`, aber ohne Rollenprüfung: für den täglichen Aufräum-Lauf (src/retention.ts), der im Namen des Betreibers löscht. */
 export async function deleteSpaceRowsUnchecked(db: Db, spaceId: string): Promise<void> {
   await db.batch([
+    ['DELETE FROM share WHERE space_id = ?', spaceId],
     ['DELETE FROM space_invite WHERE space_id = ?', spaceId],
     ['DELETE FROM space_key WHERE space_id = ?', spaceId],
     ['DELETE FROM space_member WHERE space_id = ?', spaceId],
@@ -418,6 +419,8 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     // Wie beim Entfernen eines Mitglieds: Wer Schlüssel kannte und geht, soll Neues nicht mehr lesen können.
     ["UPDATE space SET needs_rotation = 1 WHERE owner_id <> ? AND id IN (SELECT space_id FROM space_member WHERE user_id = ? AND status = 'active')", userId, userId],
     // Einladungen, die das Konto erstellt oder eingelöst hat (auch in fremden Bereichen).
+    // Link-Freigaben, die das Konto erstellt hat oder die in seinen Bereichen liegen (die Durable Objects leert der Aufrufer vorher).
+    [`DELETE FROM share WHERE created_by = ? OR space_id IN ${owned}`, userId, userId],
     [`DELETE FROM space_invite WHERE created_by = ? OR used_by = ? OR space_id IN ${owned}`, userId, userId, userId],
     [`DELETE FROM space_key WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     [`DELETE FROM space_member WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],

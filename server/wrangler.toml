@@ -23,6 +23,10 @@ class_name = "SpaceDO"
 name = "USER_CHANNEL"
 class_name = "UserDO"
 
+[[durable_objects.bindings]]
+name = "SHARE"
+class_name = "ShareDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SpaceDO"]
@@ -31,6 +35,11 @@ new_sqlite_classes = ["SpaceDO"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["UserDO"]
+
+# Link-Freigaben: ein Durable Object je Freigabe (genau eine verschlüsselte Notiz).
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ShareDO"]
 
 # Konten, Bereiche, Mitglieder (D1). Datenbank einmal anlegen und die ausgegebene ID unten eintragen:
 #   pnpm --filter mitschrift-sync-server exec wrangler d1 create mitschrift-sync

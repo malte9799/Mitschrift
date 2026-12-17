@@ -69,7 +69,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
 
   it('kennt alle Tabellen (neue Tabelle: hier und in deleteAccountData berücksichtigen)', () => {
     expect(tables()).toEqual(
-      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'space', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
+      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'space', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
         .filter((n) => n !== 'd1_migrations')
         .sort(),
     );
@@ -103,6 +103,10 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
     await rateLimit(t.db, `unlock-offer:${id}`, 5, 1000);
     await rateLimit(t.db, 'otp-mail:bob@example.com', 5, 1000);
     t.raw.prepare("INSERT INTO billing_event (id, provider, received_at) VALUES ('evt', 'beta', 0)").run();
+    // Link-Freigaben: eine in Zoes Bereich, eine von Zoe in Bobs Bereich (beide verschwinden), eine von Bob (bleibt).
+    for (const [sid, space, by] of [['ShareZoe00000000000001', mine.id, id], ['ShareZoe00000000000002', theirs.id, id], ['ShareBob00000000000003', theirs.id, 'bob']]) {
+      t.raw.prepare('INSERT INTO share (id, space_id, created_by, created_at) VALUES (?, ?, ?, 0)').run(sid, space, by);
+    }
 
     // Vorher steckt der Nutzer in vielen Tabellen.
     expect(leftovers(id, 'zoe@example.com').length).toBeGreaterThan(15);
@@ -121,6 +125,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
     expect(count(`SELECT count(*) n FROM verification WHERE id = 'v3'`)).toBe(1);
     expect(count(`SELECT count(*) n FROM rate_limit WHERE key = 'otp-mail:bob@example.com'`)).toBe(1);
     expect(count('SELECT count(*) n FROM session')).toBe(3);
+    expect(count('SELECT count(*) n FROM share')).toBe(1);
     expect(count('SELECT count(*) n FROM subscription')).toBe(3);
     // In Bobs Bereich kannte Alice den Schlüssel: Er muss rotiert werden.
     expect((await listMembers(t.db, theirs.id, 'bob')).needsRotation).toBe(true);

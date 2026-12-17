@@ -8,6 +8,8 @@ import { createMailer } from './mail';
 import { runRetention, summaryLine } from './retention';
 import { isOtpSendRequest, limitOtpRequest, otpTarget } from './otpLimit';
 import { SpaceDO } from './space';
+import { ShareDO } from './shareRoom';
+import { SHARE_ID, createShare, requireLiveShare, revokeShare, shareIdsOfAccount, shareIdsOfSpace, shareRoleFor, signShareTicket, verifyShareTicket } from './shares';
 import { UserDO } from './userChannel';
 import { euNamespace } from './jurisdiction';
 import { addPasskey, deletePasskey, listPasskeys } from './passkeys';
@@ -54,12 +56,18 @@ import {
   type Db,
 } from './spaces';
 
-export { SpaceDO, UserDO };
+export { SpaceDO, UserDO, ShareDO };
 
 /** Alle Durable Objects der Bereiche liegen in der EU (Datenresidenz); die Jurisdiktion steckt in der ID. */
 export const spaceStub = (env: Pick<Env, 'SPACE' | 'ALLOW_LOCAL_ORIGINS'>, spaceId: string) => {
   const ns = euNamespace(env.SPACE, env);
   return ns.get(ns.idFromName(spaceId));
+};
+
+/** Link-Freigabe: ein Durable Object je Freigabe, ebenfalls in der EU. */
+export const shareStub = (env: Pick<Env, 'SHARE' | 'ALLOW_LOCAL_ORIGINS'>, shareId: string) => {
+  const ns = euNamespace(env.SHARE, env);
+  return ns.get(ns.idFromName(shareId));
 };
 
 /** Nutzer-Kanal: ein Durable Object je Konto, ebenfalls in der EU. */
@@ -139,6 +147,41 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return toSpace(env, ws[1], req, t.role, t.userId);
   }
 
+  // Link-Freigaben (Besucher ohne Konto): Ticket holen (je IP begrenzt; hier wird Widerruf, Schreib-Geheimnis und Rolle geprüft),
+  // dann mit dem Ticket Änderungen holen und den WebSocket öffnen. Der Schlüssel der Freigabe kommt hier nie an.
+  const sh = /^\/api\/shares\/([^/]+)\/(ticket|updates|ws)$/.exec(path);
+  if (sh) {
+    const shareId = sh[1];
+    if (!SHARE_ID.test(shareId)) return text('Nicht gefunden', 404);
+    if (sh[2] === 'ticket' && req.method === 'POST') {
+      const body = await readJson(req);
+      let relayUserId: string | undefined;
+      if (body.relay === true) {
+        // Geräte von Mitgliedern, die zwischen Bereich und Freigabe vermitteln: mit Anmeldung, eigene Begrenzung je Konto.
+        const u = (await auth.api.getSession({ headers: req.headers }))?.user;
+        if (!u) return text('Bitte anmelden.', 401);
+        relayUserId = u.id;
+        await rateLimit(db, `share-relay:${u.id}`, 200, 10 * 60 * 1000);
+      } else await rateLimit(db, `share:${clientIp(req)}`, 40, 10 * 60 * 1000);
+      const share = await requireLiveShare(db, shareId);
+      const role = await shareRoleFor(db, share, { writeSecret: body.writeSecret, relayUserId });
+      return json({ ...(await signShareTicket(env.BETTER_AUTH_SECRET, shareId, role)), role });
+    }
+    if ((sh[2] === 'updates' && req.method === 'GET') || sh[2] === 'ws') {
+      const role = await verifyShareTicket(env.BETTER_AUTH_SECRET, shareId, url.searchParams.get('ticket') ?? '');
+      if (!role) return text('Ticket ungültig oder abgelaufen', 401);
+      if (sh[2] === 'ws' && req.headers.get('Upgrade') !== 'websocket') return text('WebSocket erwartet', 426);
+      const share = await requireLiveShare(db, shareId);
+      const fwd = new Request(req);
+      fwd.headers.delete('Cookie');
+      fwd.headers.delete('Authorization');
+      fwd.headers.set('x-share-role', role);
+      fwd.headers.set('x-space-id', share.space_id);
+      return shareStub(env, shareId).fetch(fwd);
+    }
+    return text('Nicht gefunden', 404);
+  }
+
   // Webhook eines Zahlungsanbieters: ohne Anmeldung, geprüft wird die Signatur des Anbieters.
   const bw = /^\/api\/billing\/webhook\/([a-z0-9_-]{1,32})$/.exec(path);
   if (bw && req.method === 'POST') return json(await billingWebhook(db, bw[1], req));
@@ -195,6 +238,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     await cancelUserSubscription(db, user.id);
     const owned = await ownedSpaceIds(db, user.id);
     const joined = (await userSpaces(db, user.id)).filter((s) => !owned.includes(s.id)).map((s) => s.id);
+    await Promise.all((await shareIdsOfAccount(db, user.id)).map((id) => shareStub(env, id).wipe()));
     await Promise.all(owned.map((id) => spaceStub(env, id).wipe()));
     await deleteAccountData(db, user.id, user.email);
     ctx.waitUntil(
@@ -345,6 +389,14 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     }
   }
 
+  // Link-Freigabe widerrufen (Schreibrecht im Bereich): erst in D1 (der Link ist sofort tot), dann Durable Object leeren und Verbindungen schließen.
+  const shr = /^\/api\/shares\/([^/]+)$/.exec(path);
+  if (shr && SHARE_ID.test(shr[1]) && req.method === 'DELETE') {
+    await revokeShare(db, shr[1], user.id);
+    await shareStub(env, shr[1]).wipe();
+    return json({ ok: true });
+  }
+
   const mk = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)\/keys$/.exec(path);
   const rm = /^\/api\/spaces\/([^/]+)\/members\/([^/]+)$/.exec(path);
   if (rm && SPACE_ID.test(rm[1]) && req.method === 'DELETE') {
@@ -381,6 +433,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (sp && SPACE_ID.test(sp[1]) && req.method === 'DELETE') {
     await requireRole(db, sp[1], user.id, 'owner');
     // Erst die Daten im Durable Object (schließt auch alle Verbindungen), dann die Zeilen in D1: ein Wiederholen nach einem Fehler bleibt möglich.
+    await Promise.all((await shareIdsOfSpace(db, sp[1])).map((id) => shareStub(env, id).wipe()));
     await spaceStub(env, sp[1]).wipe();
     await deleteSpaceRows(db, sp[1], user.id);
     return json({ ok: true });
@@ -391,7 +444,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return json({ ok: true });
   }
 
-  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate)$/.exec(path);
+  const m = /^\/api\/spaces\/([^/]+)\/(ticket|invites|me|updates|compact|members|keys|keys\/me|rotate|shares)$/.exec(path);
   if (!m || !SPACE_ID.test(m[1])) return text('Nicht gefunden', 404);
   const [, spaceId, action] = m;
 
@@ -405,6 +458,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     const me = await getMember(db, spaceId, user.id);
     if (!me) throw new HttpError(403, 'Kein Zugriff auf diesen Bereich.');
     return json(me);
+  }
+  if (action === 'shares' && req.method === 'POST') {
+    const body = await readJson(req);
+    return json(await createShare(db, spaceId, user.id, { id: body.id, writeHash: body.writeHash }), 201);
   }
   if (action === 'members' && req.method === 'GET') return json(await listMembers(db, spaceId, user.id));
   if (action === 'rotate' && req.method === 'POST') {
@@ -454,7 +511,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const mailer = createMailer(env);
     ctx.waitUntil(
-      runRetention(d1Db(env.DB), { wipeSpace: (id) => spaceStub(env, id).wipe(), warn: (to, at) => mailer.sendDeletionWarning(to, at) }).then(
+      runRetention(d1Db(env.DB), { wipeSpace: (id) => spaceStub(env, id).wipe(), wipeShare: (id) => shareStub(env, id).wipe(), warn: (to, at) => mailer.sendDeletionWarning(to, at) }).then(
         (s) => console.log(summaryLine(s)),
         (e) => console.error('Aufräumen fehlgeschlagen', e instanceof Error ? e.message : 'Fehler'),
       ),
