@@ -13,7 +13,7 @@ export interface IntegrationMeta {
 }
 
 export const INTEGRATIONS: IntegrationMeta[] = [
-  ...(isTauri ? [{ source: 'ical' as const, label: 'Abos', hint: 'Einrichten unter Einstellungen → Konnektoren.' }] : []),
+  ...(isTauri ? [{ source: 'ical' as const, label: 'Abos', hint: 'Einrichten unter „Verbinden“ in der Seitenleiste.' }] : []),
   { source: 'itslearning', label: 'itslearning', hint: 'Folgt später.', comingSoon: true },
 ];
 

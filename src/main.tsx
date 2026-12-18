@@ -13,6 +13,7 @@ import { HandbuchPage } from './app/HandbuchPage';
 import { GlossaryPage } from './app/GlossaryPage';
 import { CalendarPage } from './app/CalendarPage';
 import { LearnPage } from './app/LearnPage';
+import ConnectPage from './app/ConnectPage';
 import { requestPersistence } from './storage/persist';
 import { initPwaUpdates } from './app/pwaUpdate';
 import { initAppUpdates } from './app/appUpdate';
@@ -49,6 +50,7 @@ import './styles/menubar.css';
 import './styles/tools.css';
 import './styles/images.css';
 import './styles/connectors.css';
+import './styles/connect.css';
 import './styles/shell.css';
 import './styles/settings.css';
 import { confirmDialog } from './ui/Dialog';
@@ -98,6 +100,9 @@ const router = createBrowserRouter(
             { path: '/glossar', element: <GlossaryPage /> },
             { path: '/kalender', element: <CalendarPage /> },
             { path: '/lernen', element: <LearnPage /> },
+            { path: '/verbinden', element: <ConnectPage /> },
+            // Die Konnektoren lagen früher in den Einstellungen.
+            { path: '/einstellungen/konnektoren', element: <Navigate to="/verbinden" replace /> },
             // Dateien und Papierkorb liegen in den Einstellungen (Vault); alte Adressen führen dorthin.
             { path: '/dateien', element: <Navigate to="/einstellungen/dateien" replace /> },
             { path: '/papierkorb', element: <Navigate to="/einstellungen/papierkorb" replace /> },
