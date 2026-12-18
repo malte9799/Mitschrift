@@ -25,7 +25,7 @@ import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { formatShortcut, matchesShortcut } from '@/ui/shortcut';
 import { reloadTerms, setHighlight, useHighlight } from '@/glossary/store';
 import { termFromSelection } from '@/editor/Toolbar';
-import { runImport } from '@/import';
+import { runImport, runInkImport } from '@/import';
 import { downloadBackup, lastBackupAt, readBackup, restoreBackup } from '@/storage/backup';
 import { storageStatus, type StorageStatus } from '@/storage/persist';
 import { chooseFolder, disconnectFolder, folderSupported, openVault, setVaultManagerOpen, useVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
@@ -401,6 +401,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           submenu: [
             { label: 'Markdown-Dateien …', action: () => void runImport('files') },
             { label: 'Ordner (Obsidian, Notion) …', action: () => void runImport('folder') },
+            { label: 'Handschrift importieren …', action: () => void runInkImport().then((id) => id && navigate(noteHref(id))) },
           ],
         },
         { label: 'Backup aller Notizen sichern …', action: runBackup },
@@ -586,6 +587,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     {
       title: 'Mehr',
       items: [
+        pickEntry('Ablage', 'Importieren'),
         pickEntry('Mitschrift', 'Erscheinungsbild'),
         { label: 'Einstellungen', action: () => navigate(settingsPath()) },
         {

@@ -71,6 +71,15 @@ const page: HandbuchPage = {
         [b('Markdown und Text'), ': Handschrift taucht als Platzhalter auf, z. B. „[Handschrift: 3 Seiten]“.'],
       ),
 
+      h2('Importieren'),
+      p('Handschrift aus anderen Programmen holst du über ', b('Ablage → Importieren → Handschrift importieren …'), ' herein. Jede Datei wird eine eigene Handschrift-Notiz.'),
+      ul(
+        [b('Xournal++ und Xournal'), ' (.xopp, .xoj): Striche, Farben, Textmarker und Seitenvorlagen kommen mit.'],
+        [b('InkML'), ' (.inkml): Alle Striche landen auf einer A4-Seite.'],
+      ),
+      p('Nicht übernommen werden Bilder, Textfelder und PDF-Hintergründe. Wie viele es waren, siehst du danach in der Zusammenfassung.'),
+      note('GoodNotes, Notability und Apple Notizen speichern ihre Handschrift in eigenen, nicht offengelegten Formaten. Exportiere dort als PDF – der PDF-Import kommt als Nächstes.'),
+
       h2('Sync'),
       p('Jeder Strich wird einzeln abgeglichen. Schreibst du auf zwei Geräten gleichzeitig, gehen beide Striche nicht verloren.'),
 

@@ -12,6 +12,7 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Als Block im Text:** Über `/Handschrift` lässt sich Handschrift auch in normale Notizen einbetten. Im Text erscheint eine Vorschau der aktuellen Seite mit Blättern; „Bearbeiten“ öffnet die volle Arbeitsfläche im Vollbild, „Fertig“ oder Esc schließt sie wieder.
 - **Export:** Eine Seite als PNG, die ganze Notiz als PDF. In HTML erscheinen die Seiten als Bilder, in Markdown und Text als Platzhalter „[Handschrift: N Seiten]“.
 - **Sync:** Jeder Strich wird einzeln abgeglichen, sodass sich gleichzeitiges Schreiben auf zwei Geräten nicht gegenseitig überschreibt. Handschrift wird noch nicht durchsucht und nicht in Text umgewandelt.
+- **Handschrift importieren:** Ablage → Importieren → Handschrift importieren … liest Xournal++ (.xopp), Xournal (.xoj) und InkML (.inkml) ein. Jede Datei wird eine neue Handschrift-Notiz mit Strichen, Farben, Textmarker und Seitenvorlage; Bilder, Textfelder und PDF-Hintergründe werden übersprungen und in der Zusammenfassung gezählt. Am Handy steht der Eintrag unter „Mehr“.
 
 ## 1.2.0
 
