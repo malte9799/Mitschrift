@@ -21,6 +21,8 @@ export interface InkWorkspaceProps {
   readOnly?: boolean;
   /** Notiztitel, für Dateinamen beim Export. */
   title?: string;
+  /** Gesetzt = Vollbild-Fenster im Text: „Fertig“-Knopf in der Leiste, Arbeitsfläche füllt das Fenster. */
+  onClose?: () => void;
 }
 
 const RAIL_KEY = 'mitschrift.ink.rail';
@@ -35,7 +37,7 @@ export function InkWorkspace(props: InkWorkspaceProps) {
   return <Workspace {...props} />;
 }
 
-function Workspace({ ink, readOnly, title = '' }: InkWorkspaceProps) {
+function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
   const doc = useInk(ink)!;
   const mobile = useIsMobile();
   const editable = !readOnly && ink.editor.isEditable;
@@ -308,6 +310,7 @@ function Workspace({ ink, readOnly, title = '' }: InkWorkspaceProps) {
       done();
       actions.remove();
     } else if (e.key === 'Escape' && selRef.current) {
+      e.preventDefault(); // Auswahl aufgehoben – das Fenster bleibt offen
       done();
       setSel(null);
     } else if (!mod && !e.altKey && editable && KEY_TOOLS[k]) {
@@ -318,7 +321,7 @@ function Workspace({ ink, readOnly, title = '' }: InkWorkspaceProps) {
 
   const title0 = title || 'Handschrift';
   return (
-    <div ref={rootRef} className={`ik-root${railOpen ? ' has-rail' : ''}`} tabIndex={-1} onKeyDown={onKeyDown} data-tool={prefs.tool}>
+    <div ref={rootRef} className={`ik-root${railOpen ? ' has-rail' : ''}${onClose ? ' is-window' : ''}`} tabIndex={-1} onKeyDown={onKeyDown} data-tool={prefs.tool}>
       <Toolbar
         ink={ink}
         doc={doc}
@@ -335,6 +338,7 @@ function Workspace({ ink, readOnly, title = '' }: InkWorkspaceProps) {
         zoomTo={zoomTo}
         pasteHere={pasteHere}
         closeMenuRef={closeMenuRef}
+        onClose={onClose}
       />
       <div className="ik-body">
         {railOpen && <PageRail doc={doc} ink={ink} activeIndex={activeIdx} editable={editable} onGoto={goto} onClose={toggleRail} />}

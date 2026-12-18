@@ -1,6 +1,25 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { DEFAULT_PAGE } from './model';
+import { ReactNodeViewRenderer } from '@tiptap/react';
+import { DEFAULT_PAGE, inkToJSON, newPage } from './model';
+import { InkView } from './InkView';
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    ink: {
+      /** Fügt eine eingebettete Handschrift (eine Seite) ein und öffnet den Vollbild-Editor. */
+      insertInk: () => ReturnType;
+    };
+  }
+}
+
+/** Eine frisch eingefügte Handschrift öffnet sofort den Vollbild-Editor. */
+let openNextOnMount = false;
+export function takeOpenOnMount(): boolean {
+  const open = openNextOnMount;
+  openNextOnMount = false;
+  return open;
+}
 
 /**
  * Handschrift-Knoten. Die Notiz zeichnet sie mit eigenem Editor (`InkWorkspace`, über `renderBody`);
@@ -75,14 +94,14 @@ export const InkPageNode = Node.create({
   },
 });
 
-/** Handschrift (eine oder mehrere Seiten). Nur als ganze Notiz gedacht. */
+/** Handschrift (eine oder mehrere Seiten). Allein in einer Notiz = Handschrift-Notiz; im Text = eingebetteter Block. */
 export const InkNode = Node.create({
   name: 'ink',
   group: 'block',
   content: 'inkPage+',
   atom: true,
   selectable: true,
-  draggable: false,
+  draggable: true,
   isolating: true,
 
   parseHTML() {
@@ -91,6 +110,23 @@ export const InkNode = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ['div', mergeAttributes(HTMLAttributes, { 'data-ink': '', class: 'ink-hidden-doc' }), 0];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(InkView);
+  },
+
+  addCommands() {
+    return {
+      insertInk:
+        () =>
+        ({ commands, dispatch }) => {
+          openNextOnMount = !!dispatch;
+          const ok = commands.insertContent(inkToJSON({ pages: [newPage()] }));
+          if (!ok) openNextOnMount = false;
+          return ok;
+        },
+    };
   },
 
   addProseMirrorPlugins() {

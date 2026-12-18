@@ -77,6 +77,9 @@ const shapes: InkPage = {
 // Seite 3: gepunktet, quer, leer – zum Prüfen von Vorlage und Ausrichtung
 const empty: InkPage = { ...newPage({ template: 'dotted', size: 'a4', orientation: 'landscape' }), id: 'ink-p3' };
 
+/** Zwei der Seiten, auch für das Debug-Dokument des Blocks. */
+export const inkDebugPages = [writing, shapes];
+
 const doc: DebugDoc = {
   key: 'ink',
   title: 'Debug: Handschrift',

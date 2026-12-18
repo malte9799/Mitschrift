@@ -27,6 +27,8 @@ interface Props {
   pasteHere: () => void;
   /** Wird vom Arbeitsbereich aufgerufen, wenn auf der Seite gezeichnet wird: schließt offene Menüs. */
   closeMenuRef: { current: (() => void) | null };
+  /** Vollbild im Text: schließt das Fenster. */
+  onClose?: () => void;
 }
 
 type MenuKind = 'pen' | 'eraser' | 'page' | 'export' | 'zoom';
@@ -152,6 +154,12 @@ export function Toolbar(p: Props) {
         <button type="button" className={`ik-btn${p.railOpen ? ' is-active' : ''}`} aria-pressed={p.railOpen} aria-label="Seitenübersicht" title="Seitenübersicht" onClick={p.toggleRail}>
           <InkIcon name="pages" />
         </button>
+        {p.onClose && (
+          <button type="button" className="ik-btn ik-btn-text ik-close" onClick={p.onClose} title="Schließen (Esc)">
+            <Icon name="x" />
+            <span>Fertig</span>
+          </button>
+        )}
       </div>
 
       {menu?.kind === 'pen' && (

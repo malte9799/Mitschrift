@@ -49,6 +49,7 @@ export type BlockTypeId =
   | 'mermaid'
   | 'whiteboard'
   | 'presentation'
+  | 'ink'
   | 'image'
   | 'gallery'
   | 'svg'
@@ -197,7 +198,7 @@ export const blockTypes: BlockTypeDef[] = [
     label: 'Whiteboard',
     icon: 'whiteboard',
     category: 'rich',
-    keywords: ['whiteboard', 'zeichnen', 'skizze', 'excalidraw', 'tafel', 'malen', 'handschrift'],
+    keywords: ['whiteboard', 'zeichnen', 'skizze', 'excalidraw', 'tafel', 'malen'],
     run: (editor) => editor.chain().focus().insertWhiteboard().run(),
   },
   {
@@ -207,6 +208,14 @@ export const blockTypes: BlockTypeDef[] = [
     category: 'rich',
     keywords: ['präsentation', 'praesentation', 'folien', 'slides', 'keynote', 'vortrag', 'powerpoint'],
     run: (editor) => editor.chain().focus().insertPresentation().run(),
+  },
+  {
+    id: 'ink',
+    label: 'Handschrift',
+    icon: 'pencil',
+    category: 'rich',
+    keywords: ['handschrift', 'stift', 'pencil', 'zeichnen', 'schreiben', 'notizbuch', 'goodnotes', 'ink'],
+    run: (editor) => editor.chain().focus().insertInk().run(),
   },
   {
     id: 'plot',

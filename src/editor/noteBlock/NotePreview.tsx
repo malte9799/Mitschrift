@@ -70,6 +70,7 @@ const blockLabels: Record<string, string> = {
   diagram: 'Diagramm',
   whiteboard: 'Whiteboard',
   presentation: 'Präsentation',
+  ink: 'Handschrift',
   svg: 'Grafik',
   mathBlock: 'Formel',
 };

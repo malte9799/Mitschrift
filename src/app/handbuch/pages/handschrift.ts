@@ -59,6 +59,10 @@ const page: HandbuchPage = {
       p('Die ', b('Seitenübersicht'), ' zeigt alle Seiten als Miniaturen. Dort springst du zu einer Seite, duplizierst, verschiebst oder löschst sie und legst eine neue an.'),
       note('Cornell-Notizen haben einen Rand für Stichworte und einen Bereich für die Zusammenfassung – dieselbe Mitschreibmethode wie in der Vorlage ', b('Cornell-Notizen'), ' für Text.'),
 
+      h2('Als Block im Text'),
+      p('Du kannst Handschrift auch mitten in eine normale Notiz setzen: ', b('/Handschrift'), ' im Slash-Menü oder über die Blockleiste. Im Text siehst du eine Vorschau der aktuellen Seite, mit Pfeilen blätterst du durch die Seiten.'),
+      p(b('Bearbeiten'), ' öffnet dieselbe Arbeitsfläche im Vollbild, mit allen Stiften, Seiten und Exporten. Mit ', kbd('Esc'), ' oder ', b('Fertig'), ' kommst du zurück in den Text.'),
+
       h2('Exportieren'),
       ul(
         [b('Seite als PNG'), ': Die aktuelle Seite als Bild, zum Teilen oder Einfügen.'],

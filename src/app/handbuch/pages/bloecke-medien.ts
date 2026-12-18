@@ -82,6 +82,9 @@ const page: HandbuchPage = {
       { type: 'whiteboard', attrs: { scene: { elements: [], files: {} }, svg: '' } },
       note('Die Vorschau eines Whiteboards passt sich dem hellen und dunklen Farbschema an.'),
 
+      h2('Handschrift'),
+      p('Mit ', b('/Handschrift'), ' setzt du Seiten zum Schreiben mit dem Stift in den Text. Die Karte zeigt eine Vorschau, ', b('Bearbeiten'), ' öffnet den Stift-Editor im Vollbild. Mehr dazu unter ', noteLink('handschrift', 'Handschrift'), '.'),
+
       h2('Präsentation'),
       p('Mit ', b('/Präsentation'), ' bettest du eine komplette Folienpräsentation in den Text ein. Die Karte zeigt die aktuelle Folie; ', b('Bearbeiten'), ' öffnet den Folien-Editor im Vollbild, ', b('Präsentieren'), ' startet die Vorführung. Alles zum Gestalten steht unter ', noteLink('praesentationen', 'Präsentationen'), '.'),
 
