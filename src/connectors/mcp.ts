@@ -7,7 +7,9 @@ import { listen } from '@tauri-apps/api/event';
 import { storage, type Note, type Tag } from '@/storage';
 import { createNote, createTag, tagColors } from '@/app/actions';
 import { version } from '../../package.json';
-import { getConfig } from './config';
+import { getConfig, setConfig } from './config';
+import { sharedIds, visibleNotes, withShared } from './scope';
+import { currentVaultKey } from './vaultKey';
 import { appendNodes, markdownNodes, noteMarkdown } from './notes';
 
 export interface McpInfo {
@@ -32,10 +34,17 @@ const text = (args: Args, key: string) => {
 };
 const str = { type: 'string' };
 
+/** Was der Agent sehen darf: Notizen der Freigabe (gelöschte nie) und alle Tags. */
+async function scoped() {
+  const [all, tags] = await Promise.all([storage.listNotes(), storage.listTags()]);
+  const { mcpScope } = getConfig();
+  return { notes: visibleNotes(all, tags, mcpScope, currentVaultKey()), tags, restricted: mcpScope.mode !== 'all' };
+}
+
 async function findNote(id: string): Promise<Note> {
-  const note = await storage.getNote(id);
-  // Gelöschte Notizen bleiben für Agenten unsichtbar.
-  if (!note || !(await storage.listNotes()).some((n) => n.id === id)) throw new Error('Diese Notiz gibt es nicht.');
+  const { notes } = await scoped();
+  const note = notes.some((n) => n.id === id) ? await storage.getNote(id) : undefined;
+  if (!note) throw new Error('Diese Notiz gibt es nicht oder sie ist nicht freigegeben.');
   return note;
 }
 
@@ -50,14 +59,14 @@ function summary(note: Note, tags: Tag[]) {
 
 const TOOLS: Record<string, Tool> = {
   search_notes: {
-    description: 'Durchsucht Titel und Text aller Notizen. Alle Wörter müssen vorkommen.',
+    description: 'Durchsucht Titel und Text der freigegebenen Notizen. Alle Wörter müssen vorkommen.',
     properties: { query: str },
     required: ['query'],
     async run(args) {
       const words = text(args, 'query').toLowerCase().split(/\s+/).filter(Boolean);
-      const tags = await storage.listTags();
+      const { notes, tags } = await scoped();
       const hits = [];
-      for (const n of await storage.listNotes()) {
+      for (const n of notes) {
         const body = noteMarkdown(n);
         const hay = `${n.title}\n${body}`.toLowerCase();
         if (!words.every((w) => hay.includes(w))) continue;
@@ -69,13 +78,13 @@ const TOOLS: Record<string, Tool> = {
     },
   },
   list_notes: {
-    description: 'Listet Notizen, zuletzt geänderte zuerst, optional nur mit einem Tag.',
+    description: 'Listet die freigegebenen Notizen, zuletzt geänderte zuerst, optional nur mit einem Tag.',
     properties: { tag: str, limit: { type: 'number' } },
     async run(args) {
-      const tags = await storage.listTags();
+      const { notes, tags } = await scoped();
       const wanted = typeof args.tag === 'string' ? args.tag.toLowerCase() : null;
       const limit = Math.min(200, Math.max(1, Number(args.limit) || 50));
-      return (await storage.listNotes())
+      return notes
         .map((n) => summary(n, tags))
         .filter((n) => !wanted || n.tags.some((t) => t!.toLowerCase() === wanted))
         .slice(0, limit);
@@ -91,13 +100,17 @@ const TOOLS: Record<string, Tool> = {
     },
   },
   list_tags: {
-    description: 'Listet alle Tags.',
+    description: 'Listet die Tags der freigegebenen Notizen.',
     properties: {},
-    run: async () => (await storage.listTags()).map((t) => t.name),
+    async run() {
+      const { notes, tags, restricted } = await scoped();
+      const used = new Set(notes.flatMap((n) => n.tags));
+      return tags.filter((t) => !restricted || used.has(t.id)).map((t) => t.name);
+    },
   },
   create_note: {
-    description: 'Legt eine neue Notiz aus Markdown an.',
-    properties: { title: str, markdown: str, tags: { type: 'array', items: str } },
+    description: 'Legt eine neue Notiz aus Markdown an, optional als Unterseite einer freigegebenen Notiz (parent_id).',
+    properties: { title: str, markdown: str, tags: { type: 'array', items: str }, parent_id: str },
     required: ['title', 'markdown'],
     write: true,
     async run(args) {
@@ -110,8 +123,15 @@ const TOOLS: Record<string, Tool> = {
         if (!hit) existing.push(tag);
         ids.push(tag.id);
       }
+      const parentId = typeof args.parent_id === 'string' && args.parent_id.trim() ? (await findNote(args.parent_id.trim())).id : null;
       const content = JSON.stringify({ type: 'doc', content: await markdownNodes(text(args, 'markdown')) });
-      const note = await createNote({ title: text(args, 'title'), content, tags: ids });
+      const note = await createNote({ title: text(args, 'title'), content, tags: ids, ...(parentId ? { parentId } : {}) });
+      // Bei ausgewählten Dokumenten: Was der Agent selbst anlegt, darf er auch wieder lesen.
+      const { mcpScope } = getConfig();
+      if (mcpScope.mode === 'selected' && !parentId) {
+        const vault = currentVaultKey();
+        setConfig({ mcpScope: withShared(mcpScope, vault, [...sharedIds(mcpScope, vault), note.id]) });
+      }
       return summary(note, existing);
     },
   },
@@ -153,6 +173,10 @@ export async function handleMcp(body: string): Promise<string> {
         protocolVersion: msg.params?.protocolVersion ?? '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'mitschrift', version },
+        instructions:
+          getConfig().mcpScope.mode === 'all'
+            ? 'Mitschrift: Notizen des offenen Vaults.'
+            : 'Mitschrift: Du siehst nur die Notizen, die in Mitschrift unter „Verbinden“ freigegeben sind (mit Unterseiten). Andere Notizen gibt es für dich nicht.',
       });
     case 'ping':
       return ok({});
