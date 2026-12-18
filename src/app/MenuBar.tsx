@@ -380,7 +380,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         {
           label: 'Neue Notiz aus Vorlage',
           submenu: [
-            ...builtinTemplates.map((t) => ({ label: t.name, action: () => void newNote(t.init()) })),
+            ...builtinTemplates.filter((t) => t.id !== 'praesentation').map((t) => ({ label: t.name, action: () => void newNote(t.init()) })),
             ...(ownTemplates.length ? [SEP, ...ownTemplates.map((t) => ({ label: t.name, action: () => void newNote(t.init()) }))] : []),
           ],
         },

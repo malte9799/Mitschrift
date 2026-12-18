@@ -48,6 +48,7 @@ export type BlockTypeId =
   | 'glossaryList'
   | 'mermaid'
   | 'whiteboard'
+  | 'presentation'
   | 'image'
   | 'gallery'
   | 'svg'
@@ -198,6 +199,14 @@ export const blockTypes: BlockTypeDef[] = [
     category: 'rich',
     keywords: ['whiteboard', 'zeichnen', 'skizze', 'excalidraw', 'tafel', 'malen', 'handschrift'],
     run: (editor) => editor.chain().focus().insertWhiteboard().run(),
+  },
+  {
+    id: 'presentation',
+    label: 'Präsentation',
+    icon: 'present',
+    category: 'rich',
+    keywords: ['präsentation', 'praesentation', 'folien', 'slides', 'keynote', 'vortrag', 'powerpoint'],
+    run: (editor) => editor.chain().focus().insertPresentation().run(),
   },
   {
     id: 'plot',

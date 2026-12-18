@@ -1,4 +1,5 @@
 import { sanitizeHref } from '@/lib/url';
+import { slideTexts } from '@/blocks/presentation/model';
 import { lowlight } from '@/blocks/code/CodeBlock';
 import { kindLabels, type DiagramItem, type DiagramKind } from '@/blocks/diagram/DiagramNode';
 import type { Flashcard } from '@/blocks/flashcard/FlashcardsNode';
@@ -6,7 +7,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { applyStyle, contentStyleOf, svgDataUrl } from '@/blocks/svg/model';
 import { glossaryRows, plotSummary, plotSvg, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 import { gradientStyle, safeGradient } from '@/editor/highlight';
 
@@ -246,6 +247,16 @@ function block(n: PMNode, assets: Assets): string {
       const svg = assets.mermaid.get(a.code);
       return svg ? `<figure class="mermaid">${svg}</figure>` : `<pre class="code"><code class="language-mermaid">${esc(a.code ?? '')}</code></pre>`;
     }
+    case 'presentation': {
+      const deck = presentationDeck(n);
+      return `<section class="deck">${deck.slides
+        .map((s, i) => {
+          const [first, ...rest] = slideTexts(s.data);
+          const notes = s.data.notes.trim();
+          return `<div class="deck-slide"><h4>Folie ${i + 1}${first ? `: ${esc(first.split('\n')[0])}` : ''}</h4>${[...(first?.includes('\n') ? [first.split('\n').slice(1).join('\n')] : []), ...rest].map((t) => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`).join('')}${notes ? `<p class="why"><strong>Notizen:</strong> ${esc(notes).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
+        })
+        .join('')}</section>`;
+    }
     case 'whiteboard':
       // Als <img>: Das SVG stammt aus dem Dokument und könnte beim Einfügen von außen gekommen sein.
       return a.svg ? `<figure class="whiteboard"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(a.svg)}" alt="Whiteboard"></figure>` : '';
@@ -324,7 +335,9 @@ export function previewHtml(doc: PMNode, assets: Assets, limit = 14): string {
   return (doc.content ?? [])
     .slice(0, limit)
     .map((n) =>
-      n.type === 'mermaid' && !assets.mermaid.get(n.attrs?.code)
+      n.type === 'presentation'
+        ? block({ ...n, content: n.content?.slice(0, 1) }, assets)
+        : n.type === 'mermaid' && !assets.mermaid.get(n.attrs?.code)
         ? `<figure class="pv-placeholder">Diagramm</figure>`
         : block(n, assets),
     )
@@ -399,6 +412,7 @@ figure.gallery .gallery-grid figcaption{margin:4px 0 0;font-weight:400;text-alig
 figcaption{font-size:13px;font-weight:600;color:var(--soft);margin-bottom:8px}
 figure.image figcaption{margin:6px 0 0}
 figure.mermaid svg{max-width:100%;height:auto}
+section.deck{margin:1em 0}section.deck .deck-slide{border:1px solid var(--line);border-radius:8px;padding:.6em 1em;margin:.6em 0;break-inside:avoid}section.deck h4{margin:.2em 0 .4em}
 figure.whiteboard img{display:block;max-width:100%;height:auto;margin:0 auto}
 figure.svg>div{max-width:100%;margin:0 auto;border-radius:10px;box-sizing:border-box}
 figure.svg img{display:block;width:100%;height:auto}

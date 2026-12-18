@@ -134,6 +134,7 @@ export const asideGroups: AsideGroup[] = [
       },
       { label: 'Mermaid', hint: 'Flussdiagramm aus Text', variants: one('mermaid') },
       { label: 'Whiteboard', hint: 'Freihand zeichnen und skizzieren', variants: one('whiteboard') },
+      { label: 'Präsentation', hint: 'Folien wie in Keynote, mit Vorführen', variants: one('presentation') },
       { label: 'Funktionsplot', hint: 'Funktionen im Koordinatensystem', variants: one('plot') },
     ],
   },

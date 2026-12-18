@@ -15,6 +15,8 @@ const page: HandbuchPage = {
     content: [
       p('Jede Notiz ist auch eine Präsentation. Für ein Referat, eine Lerngruppe oder um am Beamer etwas zu erklären, musst du nichts in ein anderes Programm kopieren: Ein Klick, und Mitschrift zeigt deine Notiz als Folien im Vollbild.'),
 
+      note('Das hier zeigt eine ', b('Textnotiz'), ' als Folien. Willst du Folien frei gestalten – mit Textfeldern, Formen, Übergängen und Referentenansicht –, lege eine ', noteLink('praesentationen', 'Präsentation'), ' an (Ablage › Neue Präsentation).'),
+
       h2('Präsentation starten'),
       ul(
         ['Oben rechts in der Notiz auf das ', b('Präsentieren'), '-Symbol klicken – oder ', kbd('⌥⌘P'), '.'],
