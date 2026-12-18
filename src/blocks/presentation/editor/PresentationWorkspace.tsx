@@ -1,6 +1,8 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useIsMobile } from '@/hooks/useMedia';
+import { useDocZoom } from '@/app/docZoom';
 import { resolveSrc } from '@/editor/image/files';
 import { imageFiles, storeImageFile } from '@/editor/image/files';
 import { defaultTextStyle, createImageElement, isRichEmpty, themeOf, type RichDoc, type SlideElement } from '../model';
@@ -26,6 +28,11 @@ export interface PresentationWorkspaceProps {
   readOnly?: boolean;
   /** Meldet die gerade ausgewählte Folie (Index) – für „Präsentieren ab aktueller Folie“ (⇧⌥⌘P). */
   onActiveSlide?: (index: number) => void;
+  /**
+   * Notizseite: Die Informationen erscheinen in der rechten App-Leiste (Element dort; `null`, solange sie zu ist),
+   * Zoom und Präsentieren übernimmt die App. Nicht gesetzt (Vollfenster): eigene Informationsspalte, Zoom, Präsentieren.
+   */
+  inspectorHost?: HTMLElement | null;
 }
 
 /** Folien-Editor: Folienleiste, Arbeitsfläche, Informationen, Referentennotizen. */
@@ -38,7 +45,9 @@ export function PresentationWorkspace(props: PresentationWorkspaceProps) {
 const TYPING = 'input,textarea,select,[contenteditable="true"],.pe-editing';
 const clampN = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSlide }: PresentationWorkspaceProps) {
+function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSlide, inspectorHost }: PresentationWorkspaceProps) {
+  const noteMode = inspectorHost !== undefined;
+  const docZoom = useDocZoom();
   const deck = useDeck(ref)!;
   const mobile = useIsMobile();
   const editable = !readOnly && ref.editor.isEditable;
@@ -292,11 +301,12 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
     act.paste(text);
   };
 
-  const inspectorVisible = editable && !mobile && inspectorOpen;
+  const inspectorVisible = !noteMode && editable && !mobile && inspectorOpen;
   return (
     <PECtx.Provider value={pe}>
-      <div className={`pe-root${mobile ? ' is-mobile' : ''}${editable ? '' : ' is-readonly'}`} data-own-keys="" onKeyDown={onKeyDown} onCopy={onCopy} onCut={onCut} onPaste={onPaste}>
+      <div className={`pe-root${noteMode ? ' is-embedded' : ''}${mobile ? ' is-mobile' : ''}${editable ? '' : ' is-readonly'}`} data-own-keys="" onKeyDown={onKeyDown} onCopy={onCopy} onCut={onCut} onPaste={onPaste}>
         <Toolbar
+          embedded={noteMode}
           zoom={zoom}
           setZoom={setZoom}
           inspectorOpen={mobile ? sheetOpen : inspectorOpen}
@@ -311,12 +321,13 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
         <div className="pe-main">
           <SlideRail railSel={railSel} setRailSel={setRailSel} />
           <div className="pe-center">
-            <Stage zoom={zoom} onZoom={setZoom} />
+            <Stage zoom={noteMode ? docZoom : zoom} onZoom={noteMode ? undefined : setZoom} />
             <NotesPane open={notesOpen} onToggle={() => setNotesOpen((v) => !v)} />
           </div>
           {inspectorVisible && <Inspector tab={tab} setTab={setTab} />}
         </div>
-        {mobile && editable && sheetOpen && (
+        {noteMode && inspectorHost && createPortal(editable ? <Inspector tab={tab} setTab={setTab} /> : <p className="pe-hint">Nur Lesen – diese Präsentation lässt sich hier nicht bearbeiten.</p>, inspectorHost)}
+        {!noteMode && mobile && editable && sheetOpen && (
           <>
             <div className="pe-sheet-backdrop" onClick={() => setSheetOpen(false)} />
             <div className="pe-sheet" role="dialog" aria-label="Informationen">

@@ -12,7 +12,8 @@ import { IconBtn, usePE } from './ui';
 const SHAPE_ICON = { rect: 'shapeRect', roundRect: 'shapeRect', ellipse: 'shapeEllipse', line: 'shapeLine' } as const;
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
-export function Toolbar({ zoom, setZoom, inspectorOpen, toggleInspector, onPresent, onClose, title }: { zoom: number; setZoom: (z: number) => void; inspectorOpen: boolean; toggleInspector: () => void; onPresent: (from: number, presenter?: boolean) => void; onClose?: () => void; title?: string }) {
+/** `embedded`: in der Notizseite – Zoom, Informationen und Präsentieren liegen dort in der App-Leiste. */
+export function Toolbar({ zoom, setZoom, inspectorOpen, toggleInspector, onPresent, onClose, title, embedded }: { zoom: number; setZoom: (z: number) => void; inspectorOpen: boolean; toggleInspector: () => void; onPresent: (from: number, presenter?: boolean) => void; onClose?: () => void; title?: string; embedded?: boolean }) {
   const pe = usePE();
   const { editable, mobile, index, deck } = pe;
   const [menu, setMenu] = useState<{ kind: 'layout' | 'shape' | 'zoom' | 'present'; el: HTMLElement } | null>(null);
@@ -34,7 +35,7 @@ export function Toolbar({ zoom, setZoom, inspectorOpen, toggleInspector, onPrese
   const clamp = (z: number) => Math.max(0.5, Math.min(2, z));
 
   return (
-    <div className="pe-toolbar" role="toolbar" aria-label="Werkzeuge">
+    <div className={`pe-toolbar${embedded ? ' is-embedded' : ''}`} role="toolbar" aria-label="Werkzeuge">
       {title !== undefined && <strong className="pe-tb-title">{title || 'Präsentation'}</strong>}
       {editable && (
         <>
@@ -56,7 +57,7 @@ export function Toolbar({ zoom, setZoom, inspectorOpen, toggleInspector, onPrese
             </button>
             <IconBtn icon="image" label="Bild einfügen" onClick={() => pickImage((src) => pe.insertImage(src))} text={mobile ? undefined : 'Bild'} />
           </div>
-          {!mobile && (
+          {!mobile && !embedded && (
             <>
               <span className="pe-tb-sep" />
               <div className="pe-tb-group">
@@ -67,9 +68,9 @@ export function Toolbar({ zoom, setZoom, inspectorOpen, toggleInspector, onPrese
           )}
         </>
       )}
-      {mobile && editable && <IconBtn icon="undo" label="Rückgängig" onClick={() => editor.commands.undo()} disabled={!editor.can().undo()} />}
+      {mobile && editable && !embedded && <IconBtn icon="undo" label="Rückgängig" onClick={() => editor.commands.undo()} disabled={!editor.can().undo()} />}
       <span className="pe-tb-spacer" />
-      {!mobile && (
+      {!mobile && !embedded && (
         <div className="pe-tb-group">
           <IconBtn icon="zoomOut" label="Verkleinern" onClick={() => setZoom(clamp(zoom / 1.25))} />
           <button type="button" className="pe-btn has-text pe-zoom" onClick={open('zoom')} aria-label="Zoom" aria-haspopup="dialog" title="Zoom">
@@ -78,8 +79,8 @@ export function Toolbar({ zoom, setZoom, inspectorOpen, toggleInspector, onPrese
           <IconBtn icon="zoomIn" label="Vergrößern" onClick={() => setZoom(clamp(zoom * 1.25))} />
         </div>
       )}
-      {editable && <IconBtn icon="panelRight" label={inspectorOpen ? 'Informationen ausblenden' : 'Informationen einblenden'} active={inspectorOpen} onClick={toggleInspector} />}
-      <div className="pe-tb-group pe-present">
+      {editable && !embedded && <IconBtn icon="panelRight" label={inspectorOpen ? 'Informationen ausblenden' : 'Informationen einblenden'} active={inspectorOpen} onClick={toggleInspector} />}
+      {!embedded && <div className="pe-tb-group pe-present">
         <button type="button" className="pe-btn pe-primary has-text" onClick={() => onPresent(0)} aria-label="Präsentieren ab Anfang" title="Präsentieren (ab Anfang)">
           <Icon name="play" />
           {!mobile && <span>Präsentieren</span>}
@@ -87,7 +88,7 @@ export function Toolbar({ zoom, setZoom, inspectorOpen, toggleInspector, onPrese
         <button type="button" className="pe-btn pe-primary pe-btn-narrow" onClick={open('present')} aria-label="Weitere Präsentationsoptionen" aria-haspopup="menu" title="Weitere Optionen">
           <Icon name="chevron" />
         </button>
-      </div>
+      </div>}
       {onClose && (
         <button type="button" className="pe-btn has-text pe-done" onClick={onClose} aria-label="Fertig, Fenster schließen" title="Fertig">
           <span>Fertig</span>

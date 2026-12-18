@@ -51,6 +51,20 @@ export function SidebarMenu() {
   );
 }
 
+/** Pfeil neben dem Präsentieren-Knopf einer Präsentationsnotiz. */
+export function PresentMenu({ note }: { note: ActiveNote }) {
+  return (
+    <Caret
+      label="Weitere Präsentationsoptionen"
+      entries={() => [
+        { label: 'Ab Anfang', action: () => note.presentDeck?.('start') },
+        { label: 'Ab dieser Folie', action: () => note.presentDeck?.('slide') },
+        { label: 'Mit Referentenansicht', action: () => note.presentDeck?.('slide', true) },
+      ]}
+    />
+  );
+}
+
 /** Pfeil neben dem Knopf der rechten Leiste: was sie zeigt. */
 export function PanelMenu({ note }: { note: ActiveNote }) {
   const { right } = useShellView();

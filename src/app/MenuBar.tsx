@@ -510,7 +510,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         // ⌘B/⇧⌘B werden unten von Hand geprüft: nur, wenn nichts markiert ist (sonst Fett/Zitat im Editor).
         { label: sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden', shortcut: '⌘B', action: toggleSidebar },
         {
-          label: active?.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden',
+          label: active?.presentDeck ? (active.panelOpen ? 'Informationen ausblenden' : 'Informationen einblenden') : active?.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden',
           shortcut: '⇧⌘B',
           disabled: !active || active.learning,
           action: () => active?.togglePanel(),

@@ -9,8 +9,8 @@
 
 .pe-root{--pe-rail-w:200px;--pe-insp-w:288px;flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);overflow:hidden;color:var(--ink);font-size:13.5px;outline:none}
 .pe-empty{align-items:center;justify-content:center;color:var(--ink-soft);padding:40px}
-.pe-root button{font:inherit}
-.pe-root svg:not(.ps-shape){width:16px;height:16px;flex:none}
+.pe-root button,.pe-panel-host button{font:inherit}
+.pe-root svg:not(.ps-shape),.pe-panel-host svg:not(.ps-shape){width:16px;height:16px;flex:none}
 
 /* Leiste */
 .pe-toolbar{flex:none;display:flex;align-items:center;gap:6px;min-height:46px;padding:5px 10px;background:var(--card);border-bottom:1px solid var(--line)}
@@ -169,8 +169,29 @@
 /* Nur lesen */
 .pe-root.is-readonly .pe-stage{cursor:default}
 
+/* In der Notizseite (Desktop): kein eigener Kasten – Leiste, Folien und Fläche liegen direkt auf der Seite, die Informationen in der rechten App-Leiste. */
+@media (min-width:761px){
+  .pe-root.is-embedded{border:0;border-radius:0;background:transparent}
+  .pe-root.is-embedded .pe-toolbar{min-height:44px;padding:4px 0;background:transparent}
+  .pe-root.is-embedded .pe-btn{min-width:32px}
+  .pe-root.is-embedded .pe-rail{background:transparent}
+  .pe-root.is-embedded .pe-notes{background:transparent}
+  .pe-root.is-embedded .pe-stage{border-radius:var(--radius-sm)}
+  .pe-panel-host{flex:1;height:100%;min-height:0;display:flex;flex-direction:column;padding:14px 12px 0;box-sizing:border-box;font-size:13.5px;color:var(--ink)}
+  .pe-panel-host .pe-inspector{flex:1;width:auto;border:0;background:none}
+  .pe-panel-host .pe-tabs{gap:1px;padding:0 0 6px}
+  .pe-panel-host .pe-tabs button{flex:none;height:28px;padding:0 2px;border:0;font-size:12px;font-weight:500;border-radius:var(--radius-xs)}
+  .pe-panel-host .pe-tabs button.is-active{color:var(--ink);font-weight:600;border-bottom-color:transparent}
+  .pe-panel-host .pe-tabpanel{padding:4px 0 20px}
+}
+
 /* Handy */
 @media (max-width:760px){
+  .pe-root.is-embedded{border:0;border-radius:0;background:transparent}
+  .pe-root.is-embedded .pe-toolbar,.pe-root.is-embedded .pe-rail,.pe-root.is-embedded .pe-notes{background:transparent}
+  .pe-panel-host{flex:1;min-height:0;display:flex;flex-direction:column;box-sizing:border-box;padding:8px 14px 0;font-size:14px;color:var(--ink)}
+  .pe-panel-host .pe-inspector{flex:1;width:auto;border:0;background:none}
+  .pe-panel-host .pe-tabpanel{padding:4px 0 20px}
   .note-page.is-deck{padding:8px 8px 8px}
   .pe-root{border-radius:10px;font-size:14px}
   .pe-toolbar{min-height:48px;padding:4px 6px;gap:2px;overflow-x:auto;scrollbar-width:none}

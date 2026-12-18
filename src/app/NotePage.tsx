@@ -103,6 +103,8 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   const isDeck = !!deckKind.current;
   const [deckPresenting, setDeckPresenting] = useState<{ deck: Deck; start: number; presenter: boolean } | null>(null);
   const deckSlide = useRef(0);
+  /** Präsentationsnotiz: Hier landen die Informationen des Folien-Editors (rechte Leiste). */
+  const [inspectorHost, setInspectorHost] = useState<HTMLElement | null>(null);
   const [panelOpen, setPanelOpen] = useState(() => {
     try {
       return localStorage.getItem(PANEL_KEY) !== '0' && window.innerWidth > 1100;
@@ -182,7 +184,9 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
     if (!note || !mine) return;
     setActiveNote({
       note,
-      editor,
+      // Präsentation: Menü-Befehle (Format, Blöcke einfügen) dürfen nicht in den unsichtbaren Text-Editor schreiben.
+      editor: isDeck ? null : editor,
+      deckEditor: isDeck ? editor : null,
       saved,
       learning,
       setLearning,
@@ -193,6 +197,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
       remove: onDelete,
       openHistory: () => setHistoryOpen(true),
       present,
+      presentDeck: isDeck ? (from, presenter) => presentDeck(from === 'start' ? 0 : deckSlide.current, presenter) : undefined,
       pickSplit: (anchor) => setPickAnchor((open) => (open ? null : anchor)),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Funktionen ändern sich nur mit diesen Werten
@@ -243,7 +248,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   }
 
   // In der geteilten Ansicht ist kein Platz für die Block-Leiste.
-  const showPanel = panelOpen && !learning && editor && !split && !isDeck;
+  const showPanel = panelOpen && !learning && editor && !split;
 
   /**
    * Klick in den Spalt zwischen Titel/Tags und der ersten Zeile fügt ganz oben eine
@@ -360,15 +365,15 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               <Icon name="compare" />
             </button>
           )}
-          {!learning && !secondary && !split && !isDeck && (
+          {!learning && !secondary && !split && (
             <button
               type="button"
               className={`icon-btn in-topbar${panelOpen ? ' active' : ''}`}
               onClick={togglePanel}
-              aria-label={panelOpen ? 'Block-Leiste ausblenden' : mobile ? 'Block einfügen oder Text formatieren' : 'Block-Leiste einblenden'}
-              title="Blöcke & Format"
+              aria-label={isDeck ? 'Informationen ein-/ausblenden' : panelOpen ? 'Block-Leiste ausblenden' : mobile ? 'Block einfügen oder Text formatieren' : 'Block-Leiste einblenden'}
+              title={isDeck ? 'Informationen' : 'Blöcke & Format'}
             >
-              <Icon name={mobile ? 'plus' : 'sidebar'} />
+              <Icon name={mobile ? (isDeck ? 'sliders' : 'plus') : 'sidebar'} />
             </button>
           )}
           {/* Handy: Präsentieren und Zoom wandern in ein Menü, die Leiste bleibt übersichtlich. */}
@@ -393,6 +398,8 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           onKeyDown={(e) => {
             if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
               e.preventDefault();
+              // Präsentation: Der Text-Editor ist unsichtbar, Fokus nur aus dem Titel nehmen.
+              if (isDeck) return e.currentTarget.blur();
               if (!editor) return;
               // Synchron fokussieren – Tiptaps focus() wartet einen Frame, schnelle Eingaben landeten sonst im Titel.
               (editor.view.dom as HTMLElement).focus();
@@ -423,6 +430,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
                     <PresentationWorkspace
                       deck={noteDeckRef(ed)}
                       readOnly={learning}
+                      inspectorHost={inspectorHost}
                       onActiveSlide={(i) => (deckSlide.current = i)}
                       onPresent={(from, presenter) => {
                         deckSlide.current = from;
@@ -444,8 +452,18 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               <Icon name={shared ? 'group' : 'link'} className="b-pop-icon" /> {shared ? 'Geteilt' : 'Teilen'}
             </button>
             <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); present(); }}>
-              <Icon name="present" className="b-pop-icon" /> Präsentieren
+              <Icon name="present" className="b-pop-icon" /> {isDeck ? 'Ab Anfang präsentieren' : 'Präsentieren'}
             </button>
+            {isDeck && (
+              <>
+                <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); presentDeck(deckSlide.current); }}>
+                  <Icon name="present" className="b-pop-icon" /> Ab dieser Folie
+                </button>
+                <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); presentDeck(deckSlide.current, true); }}>
+                  <Icon name="laptop" className="b-pop-icon" /> Mit Referentenansicht
+                </button>
+              </>
+            )}
             {docZoom !== 1 && (
               <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); resetZoom(); }}>
                 <Icon name="expand" className="b-pop-icon" /> Zoom {Math.round(docZoom * 100)} % zurücksetzen
@@ -484,7 +502,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           <motion.div
             className={`note-panel${mobile ? ' is-sheet' : ''}`}
             role={mobile ? 'dialog' : undefined}
-            aria-label={mobile ? 'Blöcke und Format' : undefined}
+            aria-label={mobile ? (isDeck ? 'Informationen' : 'Blöcke und Format') : undefined}
             initial={mobile ? { y: '100%' } : { x: 40, opacity: 0 }}
             animate={mobile ? { y: 0 } : { x: 0, opacity: 1 }}
             exit={mobile ? { y: '100%' } : { x: 40, opacity: 0 }}
@@ -502,7 +520,9 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
                 </button>
               </div>
             )}
-            {rightView === 'comments' && !mobile ? (
+            {isDeck ? (
+              <div className="pe-panel-host" ref={setInspectorHost} />
+            ) : rightView === 'comments' && !mobile ? (
               <CommentsPanel editor={editor} />
             ) : (
               <EditorSidebar editor={editor} note={note} onToggleStar={() => save({ starred: !note.starred })} onDelete={onDelete} onOpenHistory={() => setHistoryOpen(true)} />
