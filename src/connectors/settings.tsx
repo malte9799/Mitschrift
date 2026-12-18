@@ -301,6 +301,11 @@ function Feeds() {
   );
 }
 
+function AssistantSwitch() {
+  const { assistant } = useConnectorConfig();
+  return <input type="checkbox" role="switch" aria-label="Assistent (Beta)" checked={assistant} onChange={(e) => setConfig({ assistant: e.target.checked })} />;
+}
+
 export interface ConnectorEntry {
   group: string;
   title: string;
@@ -311,7 +316,14 @@ export interface ConnectorEntry {
 
 export const connectorEntries: ConnectorEntry[] = [
   { group: 'KI-Agenten', title: 'Agenten greifen auf deine Notizen zu', hint: 'Ein Klick richtet das Programm ein. Es kann dann Notizen suchen und lesen – schreiben nur, wenn du es erlaubst.', keywords: 'mcp claude codex cursor agent', control: <McpSetup /> },
-  { group: 'KI in Mitschrift', title: 'KI-Dienst', hint: 'Für den Assistenten unten rechts (⌥⌘A). Die offene Notiz und passende Ausschnitte anderer Notizen gehen dabei an den gewählten Dienst; mit Ollama bleibt alles auf dem Rechner.', keywords: 'claude anthropic openai chatgpt ollama modell api schlüssel', control: <ProviderSetup /> },
+  {
+    group: 'KI in Mitschrift',
+    title: 'Assistent (Beta)',
+    hint: 'Ein Chat unten rechts im Dokument (⌥⌘A): Fragen zu Mitschrift, Lernen, Notizen erstellen und verbessern. Noch in Arbeit – Antworten können holpern.',
+    keywords: 'assistent beta chat hilfezentrum lernen schreiben ki',
+    control: <AssistantSwitch />,
+  },
+  { group: 'KI in Mitschrift', title: 'KI-Dienst', hint: 'Für den Assistenten und „Frage beantworten“ (⌥⌘↩). Die offene Notiz und passende Ausschnitte anderer Notizen gehen dabei an den gewählten Dienst; mit Ollama bleibt alles auf dem Rechner.', keywords: 'claude anthropic openai chatgpt ollama modell api schlüssel', control: <ProviderSetup /> },
   { group: 'Programme', title: 'Kalender-Abos', hint: 'Termine aus Google, Apple, itslearning und anderen iCal-Kalendern, nur zum Lesen.', keywords: 'ical webcal google apple itslearning termine', control: <Feeds /> },
   { group: 'Programme', title: 'Anki', hint: 'Karteikarten im Assistenten (Menü „…“) an Anki übergeben. Anki muss laufen und das Add-on AnkiConnect haben.', keywords: 'karten ankiconnect', control: <Anki /> },
   {

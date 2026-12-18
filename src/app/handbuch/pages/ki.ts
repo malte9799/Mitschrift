@@ -27,7 +27,8 @@ const page: HandbuchPage = {
       warning('Bei Claude und OpenAI werden die offene Notiz und passende Ausschnitte anderer Notizen an den Dienst gesendet, sobald du die KI benutzt. Mit Ollama bleibt alles auf deinem Rechner.'),
 
       h2('Der Assistent'),
-      p('Unten rechts sitzt der ', b('Assistent'), ' (oder ', kbd('⌥⌘A'), '). Er kennt die offene Notiz, das Handbuch und findet passende andere Notizen. Oben im Fenster wählst du, wobei er dir helfen soll:'),
+      note('Der Assistent ist eine Beta. Schalte ihn unter Einstellungen → Konnektoren → „Assistent (Beta)“ ein.'),
+      p('Danach sitzt unten rechts der ', b('Assistent'), ' (oder ', kbd('⌥⌘A'), '). Er kennt die offene Notiz, das Handbuch und findet passende andere Notizen. Oben im Fenster wählst du, wobei er dir helfen soll:'),
       table(
         ['Modus', 'Wofür'],
         [b('Auto'), 'Alles rund um deine Notizen: fragen, zusammenfassen, verbessern, Lernstoff, Notizen finden.'],

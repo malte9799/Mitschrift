@@ -26,10 +26,10 @@ import { getVaultState } from '@/storage/vault';
 import { KeychainBanner } from './KeychainBanner';
 import { VaultImportBanner } from './VaultImportBanner';
 import { setFocusOn, useFocus } from './focusMode';
+import { useConnectorConfig } from '@/connectors/config';
 
 // Konnektoren gibt es nur in der App – im Browser wird ihr Code nie geladen (außer auf dem Dev-Server, für die Ansicht).
 const AssistantHost = lazy(() => import('@/connectors/assistant/Assistant').then((m) => ({ default: m.AssistantHost })));
-const showAssistant = isTauri || import.meta.env.DEV;
 
 const COLLAPSED_KEY = 'mitschrift-sidebar-collapsed';
 
@@ -50,6 +50,9 @@ export function AppLayout() {
 
   const navigate = useNavigate();
   const focus = useFocus();
+  // Beta: in der App nur mit Schalter (Einstellungen → Konnektoren), im Browser nur auf dem Dev-Server zur Ansicht.
+  const { assistant } = useConnectorConfig();
+  const showAssistant = isTauri ? assistant : import.meta.env.DEV;
   const { pathname } = useLocation();
   // Rückweg aus den Einstellungen (Esc, ⌘,).
   useEffect(() => rememberReturn(pathname), [pathname]);
