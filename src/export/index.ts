@@ -1,3 +1,4 @@
+import { isTauri } from '@/platform';
 import { saveFile } from '@/platform/saveFile';
 import { storage, type Note } from '@/storage';
 import { toHtml } from './html';
@@ -61,6 +62,15 @@ function printHtml(html: string, title: string) {
   });
 }
 
+/**
+ * In der Desktop-App tut `print()` im iframe nichts (WKWebView). Dort öffnet die App ein eigenes Fenster mit dem
+ * Export und darin den Druckdialog des Systems (siehe `src-tauri/src/print.rs`).
+ */
+async function printInApp(html: string, title: string) {
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('print_html', { html, title });
+}
+
 /** Exportiert eine Notiz; `doc` ist der aktuelle Editor-Inhalt, falls vorhanden. */
 export async function exportNote(note: Note, format: ExportFormat, doc?: PMNode) {
   const content: PMNode = doc ?? (note.content ? JSON.parse(note.content) : { type: 'doc', content: [] });
@@ -74,7 +84,8 @@ export async function exportNote(note: Note, format: ExportFormat, doc?: PMNode)
   const data: ExportDoc = { title: note.title, tags, doc: content, assets };
 
   if (format === 'pdf') {
-    printHtml(toHtml(data), untitled(note.title));
+    if (isTauri) await printInApp(toHtml(data), untitled(note.title));
+    else printHtml(toHtml(data), untitled(note.title));
     return;
   }
   const f = files[format];

@@ -382,7 +382,7 @@ export function AssistantHost() {
       { label: 'Alle Karten an Anki', disabled: busy, action: () => void anki(true) },
       { label: 'Meine GitHub-Issues', disabled: busy, action: () => void github() },
       { type: 'separator' },
-      { label: 'KI-Dienst einstellen …', action: () => go('/einstellungen/konnektoren') },
+      { label: 'KI-Dienst einstellen …', action: () => go('/verbinden') },
     ]);
 
   const submit = () => {
@@ -538,7 +538,7 @@ export function AssistantHost() {
                   <Icon name="sparkle" />
                   {MODES[mode].label}
                 </button>
-                <span className="as-model" title="Einstellungen → Konnektoren">
+                <span className="as-model" title="Verbinden → KI-Dienst">
                   {PROVIDERS[config.provider]}
                   {model ? ` · ${model}` : ''}
                 </span>
@@ -652,8 +652,8 @@ function AssistantMsg({ m, canInsert, canFix, onInsert, onNew, onFix }: MsgProps
       {m.error && (
         <div className="as-error" role="alert">
           {m.error}
-          {/(Schlüssel|Modell|Konnektoren|antwortet mit 401)/.test(m.error) && (
-            <button type="button" className="b-btn" onClick={() => go('/einstellungen/konnektoren')}>
+          {/(Schlüssel|Modell|Konnektoren|Verbinden|antwortet mit 401)/.test(m.error) && (
+            <button type="button" className="b-btn" onClick={() => go('/verbinden')}>
               KI-Dienst einrichten
             </button>
           )}

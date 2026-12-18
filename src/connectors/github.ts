@@ -56,7 +56,7 @@ export async function githubLogin(): Promise<string> {
 
 /** Die mir zugewiesenen offenen Issues und PRs als Aufgabenliste. */
 export async function myOpenItems(): Promise<PMNode[]> {
-  if (!(await getSecret('github'))) throw new Error('Hinterlege zuerst ein GitHub-Token (Einstellungen → Konnektoren).');
+  if (!(await getSecret('github'))) throw new Error('Hinterlege zuerst ein GitHub-Token („Verbinden“ in der Seitenleiste).');
   const items = await api<ApiIssue[]>('/issues?filter=assigned&state=open&per_page=50');
   if (!items.length) return [];
   return [

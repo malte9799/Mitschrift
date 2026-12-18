@@ -50,7 +50,7 @@ export function AppLayout() {
 
   const navigate = useNavigate();
   const focus = useFocus();
-  // Beta: in der App nur mit Schalter (Einstellungen → Konnektoren), im Browser nur auf dem Dev-Server zur Ansicht.
+  // Beta: in der App nur mit Schalter (Verbinden → KI in Mitschrift), im Browser nur auf dem Dev-Server zur Ansicht.
   const { assistant } = useConnectorConfig();
   const showAssistant = isTauri ? assistant : import.meta.env.DEV;
   const { pathname } = useLocation();

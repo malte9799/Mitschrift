@@ -1,4 +1,5 @@
 import { Icon } from '@/ui/Icon';
+import { isTauri } from '@/platform';
 import { CTX_SEP, showContextMenu, type CtxEntry } from '@/ui/contextMenu';
 import type { ActiveNote } from './activeNote';
 import { toggleFocus, useFocus } from './focusMode';
@@ -11,6 +12,8 @@ const optional = [
   ['/lernen', 'Lernen'],
   ['/glossar', 'Glossar'],
   ['/handbuch', 'Handbuch'],
+  // „Verbinden“ gibt es nur in der App (in der Entwicklung auch im Browser).
+  ...(isTauri || import.meta.env.DEV ? [['/verbinden', 'Verbinden'] as const] : []),
 ] as const;
 
 function Caret({ label, entries }: { label: string; entries: () => CtxEntry[] }) {

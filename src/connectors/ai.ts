@@ -35,7 +35,7 @@ const ollamaUrl = () => getConfig().ollamaUrl.replace(/\/+$/, '');
 
 async function key(provider: 'anthropic' | 'openai') {
   const value = await getSecret(provider);
-  if (!value) throw new Error(`Für ${PROVIDERS[provider]} ist noch kein API-Schlüssel hinterlegt (Einstellungen → Konnektoren).`);
+  if (!value) throw new Error(`Für ${PROVIDERS[provider]} ist noch kein API-Schlüssel hinterlegt („Verbinden“ in der Seitenleiste).`);
   return value;
 }
 
@@ -177,7 +177,7 @@ async function askOllama(model: string, o: AskOptions) {
 export async function ask(options: AskOptions): Promise<string> {
   const { provider, models } = getConfig();
   const model = models[provider];
-  if (!model) throw new Error(`Wähle zuerst ein Modell für ${PROVIDERS[provider]} (Einstellungen → Konnektoren).`);
+  if (!model) throw new Error(`Wähle zuerst ein Modell für ${PROVIDERS[provider]} („Verbinden“ in der Seitenleiste).`);
   if (provider === 'anthropic') return askClaude(model, options);
   return provider === 'openai' ? askOpenAi(model, options) : askOllama(model, options);
 }

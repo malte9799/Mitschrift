@@ -20,6 +20,7 @@ import { plural } from '@/ui/plural';
 import { formatShortcut } from '@/ui/shortcut';
 import { FOCUS_SEARCH_EVENT } from './activeNote';
 import { addSavedSearch, useSavedSearches } from '@/search/saved';
+import { promptDialog } from '@/ui/Dialog';
 
 type Layout = 'grid' | 'mosaic' | 'list';
 type Group = 'none' | 'tag' | 'date';
@@ -696,9 +697,10 @@ export function HomePage() {
                       type="button"
                       className="b-pop-item"
                       onClick={() => {
-                        const name = window.prompt('Name der gespeicherten Suche', query.trim());
-                        if (name !== null) addSavedSearch(name, query);
                         setMenu(null);
+                        void promptDialog('Name der gespeicherten Suche', query.trim(), { confirmLabel: 'Speichern' }).then((name) => {
+                          if (name !== null) addSavedSearch(name, query);
+                        });
                       }}
                     >
                       <Icon name="star" className="b-pop-icon" />

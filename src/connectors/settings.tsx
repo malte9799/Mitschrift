@@ -1,21 +1,19 @@
-/** Bedienelemente für den Bereich „Konnektoren“ in den Einstellungen (nur in der App). */
-import { useEffect, useState, type ReactNode } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+/** Bedienelemente der Konnektoren auf der Seite „Verbinden“ (nur in der App). */
+import { useEffect, useState } from 'react';
 import { openExternal } from '@/platform/openExternal';
 import { CLAUDE_MODELS, PROVIDERS, listModels } from './ai';
 import { ankiVersion } from './anki';
 import { setConfig, useConnectorConfig, type ProviderId } from './config';
 import { githubLogin } from './github';
 import { listFeeds, saveFeeds, syncFeeds } from './ical';
-import { resetMcpToken, startMcp, stopMcp, type McpInfo } from './mcp';
 import { getSecret, setSecret, type SecretName } from './secrets';
 
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+export const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-type Status = { ok: boolean; text: string } | null;
+export type Status = { ok: boolean; text: string } | null;
 
 /** Prüft eine Verbindung von selbst – beim Öffnen und wann immer sich `key` ändert. `null` als `key`: nichts zu prüfen. */
-function useStatus(key: string | null, run: () => Promise<string>): Status {
+export function useStatus(key: string | null, run: () => Promise<string>): Status {
   const [status, setStatus] = useState<Status>(null);
   useEffect(() => {
     if (key === null) return setStatus(null);
@@ -33,7 +31,7 @@ function useStatus(key: string | null, run: () => Promise<string>): Status {
   return status;
 }
 
-function State({ status }: { status: Status }) {
+export function State({ status }: { status: Status }) {
   return status ? (
     <span className={`cn-state${status.ok ? '' : ' is-error'}`} role="status">
       {status.text}
@@ -83,7 +81,7 @@ function SecretField({ name, placeholder, help, verify }: { name: SecretName; pl
   );
 }
 
-function Snippet({ title, code }: { title: string; code: string }) {
+export function Snippet({ title, code }: { title: string; code: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="cn-snippet">
@@ -98,103 +96,7 @@ function Snippet({ title, code }: { title: string; code: string }) {
   );
 }
 
-interface Agent {
-  id: string;
-  label: string;
-  state: 'missing' | 'available' | 'connected' | 'outdated';
-}
-
-const AGENT_STATE: Record<Agent['state'], string> = {
-  missing: 'Nicht installiert',
-  available: 'Nicht verbunden',
-  connected: 'Verbunden',
-  outdated: 'Zeigt auf eine andere Mitschrift-Installation',
-};
-
-function McpSetup() {
-  const { mcpEnabled, mcpWrite } = useConnectorConfig();
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [info, setInfo] = useState<McpInfo | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [notes, setNotes] = useState<Record<string, Status>>({});
-  const [error, setError] = useState('');
-  const refresh = () => invoke<Agent[]>('agent_list').then(setAgents, (err) => setError(message(err)));
-  useEffect(() => void refresh(), []);
-  useEffect(() => {
-    if (mcpEnabled) startMcp().then(setInfo, (err) => setError(message(err)));
-    else {
-      setInfo(null);
-      void stopMcp().catch(() => undefined);
-    }
-  }, [mcpEnabled]);
-
-  /** Ein Klick: Zugriff einschalten und das Programm einrichten. */
-  async function set(agent: Agent, connect: boolean) {
-    setBusy(agent.id);
-    setNotes((n) => ({ ...n, [agent.id]: null }));
-    try {
-      if (connect) {
-        await startMcp();
-        setConfig({ mcpEnabled: true });
-      }
-      await invoke('agent_set', { id: agent.id, connect });
-      if (connect) setNotes((n) => ({ ...n, [agent.id]: { ok: true, text: `Verbunden – ${agent.label} einmal neu starten.` } }));
-    } catch (err) {
-      setNotes((n) => ({ ...n, [agent.id]: { ok: false, text: message(err) } }));
-    }
-    await refresh();
-    setBusy(null);
-  }
-
-  return (
-    <div className="cn-block">
-      <ul className="cn-list">
-        {agents.map((a) => (
-          <li key={a.id}>
-            <span className={`cn-dot is-${a.state}`} aria-hidden="true" />
-            <span className="cn-grow">
-              <span>{a.label}</span>
-              <State status={notes[a.id] ?? { ok: true, text: AGENT_STATE[a.state] }} />
-            </span>
-            {a.state === 'outdated' && (
-              <button type="button" className="b-btn" disabled={!!busy} onClick={() => void set(a, true)}>Neu verbinden</button>
-            )}
-            {a.state === 'available' && (
-              <button type="button" className="b-btn" disabled={!!busy} onClick={() => void set(a, true)} aria-label={`${a.label} verbinden`}>
-                {busy === a.id ? 'Verbindet …' : 'Verbinden'}
-              </button>
-            )}
-            {(a.state === 'connected' || a.state === 'outdated') && (
-              <button type="button" className="b-btn" disabled={!!busy} onClick={() => void set(a, false)} aria-label={`${a.label} trennen`}>Trennen</button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <label className="cn-line">
-        <input type="checkbox" role="switch" checked={mcpEnabled} onChange={(e) => setConfig({ mcpEnabled: e.target.checked })} />
-        Zugriff aktiv (solange Mitschrift läuft)
-      </label>
-      <label className="cn-line">
-        <input type="checkbox" role="switch" checked={mcpWrite} onChange={(e) => setConfig({ mcpWrite: e.target.checked })} />
-        Agenten dürfen Notizen anlegen und ergänzen
-      </label>
-      {error && <State status={{ ok: false, text: error }} />}
-      {info && (
-        <details>
-          <summary>Anderes Programm von Hand einrichten</summary>
-          <Snippet title="MCP-Konfiguration" code={JSON.stringify({ mcpServers: { mitschrift: { command: info.command, args: ['--mcp'] } } }, null, 2)} />
-          <Snippet title="Per HTTP" code={`${info.url}\nAuthorization: Bearer ${info.token}`} />
-          <p className="cn-state">Die ChatGPT-App kann nur Server aus dem Internet verbinden und erreicht Mitschrift deshalb nicht.</p>
-          <button type="button" className="b-btn" onClick={() => void resetMcpToken().then(setInfo, (err) => setError(message(err)))}>
-            HTTP-Schlüssel neu erzeugen
-          </button>
-        </details>
-      )}
-    </div>
-  );
-}
-
-function ProviderSetup() {
+export function ProviderSetup() {
   const config = useConnectorConfig();
   const { provider } = config;
   const [models, setModels] = useState<string[]>([]);
@@ -247,7 +149,7 @@ function ProviderSetup() {
   );
 }
 
-function Anki() {
+export function Anki() {
   const [attempt, setAttempt] = useState(0);
   const status = useStatus(String(attempt), () => ankiVersion().then(() => 'Verbunden'));
   return (
@@ -260,7 +162,7 @@ function Anki() {
   );
 }
 
-function Feeds() {
+export function Feeds() {
   const [feeds, setFeeds] = useState<string[]>([]);
   const [url, setUrl] = useState('');
   const [state, setState] = useState('');
@@ -301,40 +203,16 @@ function Feeds() {
   );
 }
 
-function AssistantSwitch() {
+/** Beta-Schalter für den Assistenten unten rechts. */
+export function AssistantSwitch() {
   const { assistant } = useConnectorConfig();
   return <input type="checkbox" role="switch" aria-label="Assistent (Beta)" checked={assistant} onChange={(e) => setConfig({ assistant: e.target.checked })} />;
 }
 
-export interface ConnectorEntry {
-  group: string;
-  title: string;
-  hint: string;
-  keywords: string;
-  control: ReactNode;
+export function GithubSetup() {
+  return (
+    <div className="cn-block">
+      <SecretField name="github" placeholder="Token einfügen" help="https://github.com/settings/personal-access-tokens/new" verify={async () => `Angemeldet als ${await githubLogin()}`} />
+    </div>
+  );
 }
-
-export const connectorEntries: ConnectorEntry[] = [
-  { group: 'KI-Agenten', title: 'Agenten greifen auf deine Notizen zu', hint: 'Ein Klick richtet das Programm ein. Es kann dann Notizen suchen und lesen – schreiben nur, wenn du es erlaubst.', keywords: 'mcp claude codex cursor agent', control: <McpSetup /> },
-  {
-    group: 'KI in Mitschrift',
-    title: 'Assistent (Beta)',
-    hint: 'Ein Chat unten rechts im Dokument (⌥⌘A): Fragen zu Mitschrift, Lernen, Notizen erstellen und verbessern. Noch in Arbeit – Antworten können holpern.',
-    keywords: 'assistent beta chat hilfezentrum lernen schreiben ki',
-    control: <AssistantSwitch />,
-  },
-  { group: 'KI in Mitschrift', title: 'KI-Dienst', hint: 'Für den Assistenten und „Frage beantworten“ (⌥⌘↩). Die offene Notiz und passende Ausschnitte anderer Notizen gehen dabei an den gewählten Dienst; mit Ollama bleibt alles auf dem Rechner.', keywords: 'claude anthropic openai chatgpt ollama modell api schlüssel', control: <ProviderSetup /> },
-  { group: 'Programme', title: 'Kalender-Abos', hint: 'Termine aus Google, Apple, itslearning und anderen iCal-Kalendern, nur zum Lesen.', keywords: 'ical webcal google apple itslearning termine', control: <Feeds /> },
-  { group: 'Programme', title: 'Anki', hint: 'Karteikarten im Assistenten (Menü „…“) an Anki übergeben. Anki muss laufen und das Add-on AnkiConnect haben.', keywords: 'karten ankiconnect', control: <Anki /> },
-  {
-    group: 'Programme',
-    title: 'GitHub',
-    hint: 'Zeigt den Status verlinkter Issues und Pull Requests und holt deine offenen Aufgaben. Ein Token mit Leserechten genügt.',
-    keywords: 'issues pull request token',
-    control: (
-      <div className="cn-block">
-        <SecretField name="github" placeholder="Token einfügen" help="https://github.com/settings/personal-access-tokens/new" verify={async () => `Angemeldet als ${await githubLogin()}`} />
-      </div>
-    ),
-  },
-];

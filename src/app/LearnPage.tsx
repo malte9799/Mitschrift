@@ -14,6 +14,7 @@ import { loadLearnPrefs, resetReviews, saveLearnPrefs, saveReview, studyStats, u
 import type { LayoutContext } from './AppLayout';
 import { noteHref } from './noteLinks';
 import { plural } from '@/ui/plural';
+import { confirmDialog } from '@/ui/Dialog';
 
 /** Lernen: fällige und neue Karteikarten aus allen Notizen, mit FSRS-Planer, Tagesstapel und Statistik. */
 export function LearnPage() {
@@ -238,9 +239,11 @@ export function LearnPage() {
               <button
                 type="button"
                 className="b-btn"
-                onClick={() => {
-                  if (window.confirm('Lernstand aller Karten zurücksetzen? Die Karten selbst bleiben erhalten.')) void resetReviews([...reviews.keys()]);
-                }}
+                onClick={() =>
+                  void confirmDialog('Lernstand aller Karten zurücksetzen? Die Karten selbst bleiben erhalten.', { confirmLabel: 'Zurücksetzen', danger: true }).then(
+                    (ok) => (ok ? resetReviews([...reviews.keys()]) : undefined),
+                  )
+                }
               >
                 Lernstand zurücksetzen
               </button>

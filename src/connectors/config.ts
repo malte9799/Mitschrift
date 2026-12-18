@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { DEFAULT_SCOPE, normalizeScope, type McpScope } from './scope';
 
 export type ProviderId = 'anthropic' | 'openai' | 'ollama';
 
@@ -7,6 +8,8 @@ export interface ConnectorConfig {
   mcpEnabled: boolean;
   /** Dürfen Agenten Notizen anlegen und ergänzen? */
   mcpWrite: boolean;
+  /** Welche Dokumente Agenten sehen (siehe `scope.ts`). */
+  mcpScope: McpScope;
   provider: ProviderId;
   models: Record<ProviderId, string>;
   ollamaUrl: string;
@@ -18,6 +21,7 @@ const KEY = 'mitschrift-connectors';
 const DEFAULTS: ConnectorConfig = {
   mcpEnabled: false,
   mcpWrite: false,
+  mcpScope: DEFAULT_SCOPE,
   provider: 'anthropic',
   models: { anthropic: 'claude-opus-5-5', openai: '', ollama: '' },
   ollamaUrl: 'http://localhost:11434',
@@ -27,7 +31,7 @@ const DEFAULTS: ConnectorConfig = {
 function load(): ConnectorConfig {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ConnectorConfig>;
-    return { ...DEFAULTS, ...stored, models: { ...DEFAULTS.models, ...stored.models } };
+    return { ...DEFAULTS, ...stored, models: { ...DEFAULTS.models, ...stored.models }, mcpScope: normalizeScope(stored.mcpScope) };
   } catch {
     return DEFAULTS;
   }
