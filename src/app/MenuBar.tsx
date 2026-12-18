@@ -35,7 +35,8 @@ import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
 import { usePrefs } from './prefs';
 import { isSettingsPath, setSettingsActions, settingsPath, settingsReturn } from './settingsNav';
-import { openAiDialog } from '@/connectors/events';
+import { toggleAssistant } from '@/connectors/events';
+import { useConnectorConfig } from '@/connectors/config';
 import { pasteInto } from '@/ui/clipboard';
 import { ContextMenuHost } from '@/ui/contextMenu';
 import { checkForUpdates } from './appUpdate';
@@ -234,6 +235,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const ownTemplates = userTemplates(allNotes ?? []);
   // Editor-Befehle nur im Bearbeiten-Modus.
   const ed = active && !active.learning ? active.editor : null;
+  const assistantOn = useConnectorConfig().assistant;
   const hasSelection = !!ed && !ed.state.selection.empty;
 
   async function newNote(init?: Parameters<typeof createNote>[0]) {
@@ -408,7 +410,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
         { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
         { label: 'Teilen …', disabled: !note, action: () => note && requestShare(note.id) },
-        ...(isTauri ? [{ label: 'KI-Assistent & Konnektoren …', shortcut: '⌥⌘A', bind: true, action: openAiDialog }, { label: 'Frage an der Schreibmarke beantworten', shortcut: '⌥⌘↩', disabled: !ed, action: () => ed && void import('@/connectors/answer').then((m) => m.answerAtCursor(ed)) }] : []),
+        ...(isTauri && assistantOn ? [{ label: 'Assistent', shortcut: '⌥⌘A', bind: true, action: toggleAssistant }] : []),
+        ...(isTauri ? [{ label: 'Frage an der Schreibmarke beantworten', shortcut: '⌥⌘↩', disabled: !ed, action: () => ed && void import('@/connectors/answer').then((m) => m.answerAtCursor(ed)) }] : []),
         { label: 'Notiz löschen …', disabled: !note, action: () => active?.remove() },
       ],
     },

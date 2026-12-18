@@ -203,6 +203,12 @@ export function Feeds() {
   );
 }
 
+/** Beta-Schalter für den Assistenten unten rechts. */
+export function AssistantSwitch() {
+  const { assistant } = useConnectorConfig();
+  return <input type="checkbox" role="switch" aria-label="Assistent (Beta)" checked={assistant} onChange={(e) => setConfig({ assistant: e.target.checked })} />;
+}
+
 export function GithubSetup() {
   return (
     <div className="cn-block">

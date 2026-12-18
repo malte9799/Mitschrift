@@ -83,7 +83,7 @@ export function DatenschutzPage() {
           <tr>
             <td>Desktop-App, nur wenn du es unter „Verbindungen“ einschaltest</td>
             <td>Anthropic oder OpenAI (KI), api.github.com, deine Kalender-Feeds; Ollama und Anki laufen auf deinem Rechner</td>
-            <td>Mit deinem eigenen Schlüssel bzw. Token: die Notizinhalte, die du der KI gibst, bzw. die GitHub-Abfrage. Das läuft direkt zwischen dir und dem Anbieter, nicht über uns. Die Zugangsdaten liegen im Schlüsselbund deines Systems.</td>
+            <td>Mit deinem eigenen Schlüssel bzw. Token: die Notizinhalte, die du der KI gibst (beim Assistenten: die offene Notiz mit Anhängen und passende Ausschnitte anderer Notizen), bzw. die GitHub-Abfrage. Das läuft direkt zwischen dir und dem Anbieter, nicht über uns. Die Zugangsdaten liegen im Schlüsselbund deines Systems.</td>
           </tr>
         </tbody>
       </table>

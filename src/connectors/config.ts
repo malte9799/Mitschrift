@@ -13,6 +13,8 @@ export interface ConnectorConfig {
   provider: ProviderId;
   models: Record<ProviderId, string>;
   ollamaUrl: string;
+  /** Beta: Assistent unten rechts im Dokument. */
+  assistant: boolean;
 }
 
 const KEY = 'mitschrift-connectors';
@@ -23,6 +25,7 @@ const DEFAULTS: ConnectorConfig = {
   provider: 'anthropic',
   models: { anthropic: 'claude-opus-5-5', openai: '', ollama: '' },
   ollamaUrl: 'http://localhost:11434',
+  assistant: false,
 };
 
 function load(): ConnectorConfig {
