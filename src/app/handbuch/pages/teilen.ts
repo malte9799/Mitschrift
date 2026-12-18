@@ -35,7 +35,7 @@ const page: HandbuchPage = {
 
       h2('Jemanden entfernen'),
       important('Wenn du jemanden entfernst, erneuert Mitschrift den Schlüssel. Damit ist auch der alte Link tot – du bekommst einen neuen. Schon Gelesenes kann niemand vergessen machen.'),
-      tip('Bilder und Dateien in geteilten Notizen werden noch nicht mitgeteilt.'),
+      tip('Randnotizen und Kommentare werden mitgeteilt – wer bearbeiten darf, kann sie auch ändern. Bilder und Dateien werden beim Teilen noch nicht übertragen.'),
     ],
   }),
 };

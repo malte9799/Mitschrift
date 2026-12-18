@@ -25,6 +25,7 @@ function fakeEngine(metas: Record<string, NoteMeta>, contents: Record<string, st
       calls.setMeta.push([id, f]);
       metas[id] = { ...(metas[id] ?? meta()), ...f };
     },
+    addMissingSideNotes: async () => undefined,
     readContent: async (id: string) => contents[id] ?? '',
     replaceContent: async (id: string) => void calls.replaced.push(id),
     pullContent: async (id: string) => void calls.pulled.push(id),

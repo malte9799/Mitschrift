@@ -1,10 +1,11 @@
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
-import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
+import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap';
 import type { Schema } from '@tiptap/pm/model';
 import type { Note, PropValue } from '@/storage/types';
 import { MissingKeyError, decrypt, docIdFor, encrypt, fromBase64, pack, toBase64, unpack, type KeyRing } from './crypto';
 import type { SyncDb } from './db';
+import { importSideNotes, noteContent, sideNoteMap, sideNotesOf } from './sideNotes';
 import { HttpStatusError, isDenied, type Connection, type Transport, type WireUpdate } from './transport';
 
 /** Metadaten einer Notiz im Index-Dokument (je Feld eigener Wert, spätere Änderung gewinnt). */

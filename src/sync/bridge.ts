@@ -1,9 +1,8 @@
-import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
 import { emitExternalChange } from '@/storage/changes';
 import { getActiveAdapter, type NotePatch, type SyncHooks } from '@/storage';
 import type { Note, StorageAdapter } from '@/storage/types';
-import { FIELD, type Applier, type NoteMeta, type SyncEngine } from './engine';
+import { type Applier, type NoteMeta, type SyncEngine } from './engine';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -15,18 +14,6 @@ function emit(ids: string[]) {
 /** Übernimmt Änderungen eines anderen Geräts mit dessen Zeitstempel (jeder Speicher kann das; Rückfall: normales Aktualisieren). */
 function putSynced(a: StorageAdapter, id: string, patch: Partial<Note>) {
   return a.putSynced ? a.putSynced(id, patch) : a.updateNote(id, patch);
-}
-
-/** `sideNotes` (Randnotizen) liegen im Tiptap-JSON neben dem Text, aber nicht im Y.Doc – lokal vorhandene behalten. */
-function withSideNotes(json: string, previous: string): string {
-  if (!previous) return json;
-  try {
-    const sideNotes = JSON.parse(previous).sideNotes;
-    if (sideNotes?.length) return JSON.stringify({ ...JSON.parse(json), sideNotes });
-  } catch {
-    /* alter Inhalt war kein JSON */
-  }
-  return json;
 }
 
 function fields(meta: NoteMeta) {
@@ -84,10 +71,8 @@ export function createApplier(engine: () => SyncEngine, adapter: () => StorageAd
       const local = await adapter().getNote(id);
       if (!local) return; // kommt mit den Metadaten (siehe oben)
       if (opts?.initial && local.updatedAt > (engine().getMeta(id)?.updatedAt ?? 0)) return; // siehe metaChanged
-      const frag = doc.getXmlFragment(FIELD);
-      if (!frag.length) return;
-      const content = withSideNotes(JSON.stringify(yXmlFragmentToProsemirrorJSON(frag)), local.content);
-      if (content === local.content) return;
+      const content = await engine().contentOf(doc, local.content);
+      if (!content || content === local.content) return;
       // Bearbeitungszeit aus dem Index (vom Gerät, das geändert hat). Das eigene Echo nach dem Hochladen
       // ändert so nur die Schreibweise des JSON, nicht die Zeit.
       await putSynced(adapter(), id, { content, updatedAt: engine().getMeta(id)?.updatedAt ?? local.updatedAt });

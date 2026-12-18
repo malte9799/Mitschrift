@@ -93,6 +93,7 @@ async function reconcileNote(deps: ReconcileDeps, note: Note, deep: boolean, see
   const { engine: e, applier } = deps;
   if (!e.hasNote(note.id)) return note;
   const meta = e.getMeta(note.id)!;
+  if (!meta.deleted) await e.addMissingSideNotes(note.id, note.content);
   const remoteTime = meta.updatedAt ?? 0;
   const cmp = note.updatedAt - remoteTime;
   if (meta.deleted) {
