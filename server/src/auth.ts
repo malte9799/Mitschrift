@@ -185,6 +185,14 @@ function passkeyNotice(mailer: ReturnType<typeof createMailer>, waitUntil?: (p: 
   } satisfies BetterAuthPlugin;
 }
 
+/**
+ * Better Auth legt nach einer Anmeldung über einen Anbieter dessen Zugriffs-, Aktualisierungs- und ID-Token in der Tabelle `account` ab
+ * (Stand 1.7.30: keine Option, das abzuschalten; `encryptOAuthTokens` verschlüsselt nur). Mitschrift ruft nie eine Schnittstelle des Anbieters
+ * auf, die Token wären totes Gewicht (und bei einem Datenleck ein Schlüssel zum Konto beim Anbieter). Darum werden sie beim Anlegen und
+ * Aktualisieren der Verknüpfung verworfen; gespeichert bleiben nur Anbieter und Kennung der Person dort.
+ */
+export const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null } as const;
+
 export function authOptions(env: Env, waitUntil?: (p: Promise<unknown>) => void) {
   const mailer = createMailer(env);
   const socialProviders: NonNullable<BetterAuthOptions['socialProviders']> = {};
@@ -213,6 +221,10 @@ export function authOptions(env: Env, waitUntil?: (p: Promise<unknown>) => void)
     //   Microsoft-Anmeldung klappt also nur, wenn der Mandant diese Claims liefert; sonst wird sie abgelehnt (gewollt).
     account: { accountLinking: { enabled: true, trustedProviders: [] } },
     databaseHooks: {
+      account: {
+        create: { before: async () => ({ data: { ...NO_PROVIDER_TOKENS } }) },
+        update: { before: async () => ({ data: { ...NO_PROVIDER_TOKENS } }) },
+      },
       user: {
         create: {
           // Neue Konten nur mit bestätigter Adresse (E-Mail-Code setzt `emailVerified` immer): sonst könnte jemand ein Konto
