@@ -33,7 +33,10 @@ export function DatenschutzPage() {
         <li>Deine Notizen, Einstellungen und Dateien liegen im Browser-Speicher (IndexedDB, localStorage) bzw. in dem Ordner, den du in der App wählst. Das bleibt auf deinem Gerät.</li>
         <li>Die App legt sich per Service Worker in den Browser-Cache, damit sie offline läuft.</li>
         <li>
-          <strong>Keine Cookies</strong>, außer nach der Anmeldung für den Sync: ein Sitzungs-Cookie (<code>better-auth.session_token</code>), das nötig ist, um dich eingeloggt zu halten. In der Desktop-App (seit Version 0.8.0) liegt stattdessen ein Anmelde-Token im Schlüsselbund deines Systems, nicht im lokalen Speicher der App.
+          <strong>Keine Cookies</strong>, außer für die Anmeldung beim Sync: ein Sitzungs-Cookie (<code>better-auth.session_token</code>), das nötig ist, um dich eingeloggt zu halten. Meldest du dich mit einem Passkey an oder legst einen an, kommt für höchstens 5 Minuten ein zweites, signiertes Cookie dazu (<code>better-auth-passkey</code>, HttpOnly); es verweist auf eine kurzlebige Anfrage auf unserem Server und verschwindet danach. In der Desktop-App (seit Version 0.8.0) liegt stattdessen ein Anmelde-Token im Schlüsselbund deines Systems, nicht im lokalen Speicher der App.
+        </li>
+        <li>
+          Im lokalen Speicher steht der Eintrag <code>mitschrift:has-account</code>. Er vermerkt nur, dass auf diesem Gerät schon einmal ein Konto genutzt wurde. Ohne ihn fragt die App beim Start den Server gar nicht erst an.
         </li>
         <li>Mit Konto liegen zusätzlich verschlüsselte Schlüssel in der IndexedDB deines Geräts.</li>
       </ul>
@@ -98,16 +101,22 @@ export function DatenschutzPage() {
       <p>Konto und Sync sind optional. Wenn du dich anmeldest, verarbeiten wir:</p>
       <ul>
         <li>
-          <strong>Konto:</strong> E-Mail-Adresse, Anzeigename, Zeitpunkte, Anmeldeweg (E-Mail-Code, bei Bedarf Google, Apple, GitHub oder Microsoft; dann erhalten wir von dort E-Mail-Adresse und Namen).
+          <strong>Konto:</strong> E-Mail-Adresse, Anzeigename, Zeitpunkte, Anmeldeweg (E-Mail-Code, Passkey, bei Bedarf Google, Apple, GitHub oder Microsoft; dann erhalten wir von dort E-Mail-Adresse, Namen und die Adresse des Profilbilds, siehe Abschnitt 6).
+        </li>
+        <li>
+          <strong>Passkeys zum Anmelden:</strong> Legst du einen an, speichern wir je Passkey den öffentlichen Schlüssel, die Kennung (Credential-ID), den Namen, den du ihm gibst, einen Signaturzähler, die Geräteart, ob er gesichert (synchronisiert) ist, die Übertragungswege (z. B. USB oder Bluetooth), die AAGUID (sie verrät das Modell bzw. den Anbieter des Passkeys, etwa einen Passwort-Manager) und den Zeitpunkt. <strong>Biometrische Daten erreichen uns nie</strong>: Fingerabdruck oder Gesicht prüft dein Gerät, wir bekommen nur das Ergebnis. Der Passkey bleibt, bis du ihn entfernst oder dein Konto löschst. Beim Anlegen und Anmelden liegt außerdem für 5 Minuten eine zufällige Prüfaufgabe (Challenge) in unserer Datenbank. Davon getrennt sind die Entsperr-Passkeys für die Verschlüsselung: Dort kann ein Passkey zusätzlich einen „verpackten“ Schlüssel halten, den der Server nicht öffnen kann.
         </li>
         <li>
           <strong>Sitzungen:</strong> je Gerät ein Eintrag mit Ablaufzeit, IP-Adresse und Browsertyp, damit du deine Geräte siehst und abmelden kannst.
         </li>
         <li>
-          <strong>Anmelde-E-Mails:</strong> Ein Code geht per E-Mail über den Dienst <strong>Resend</strong> (US-Unternehmen) an deine Adresse. Zur Missbrauchsabwehr zählen wir Code-Anfragen je E-Mail-Adresse und IP-Adresse (höchstens 5 bzw. 20 pro Stunde); diese Zähler löschen wir spätestens nach 24 Stunden.
+          <strong>Anmelde-E-Mails:</strong> Ein Code geht per E-Mail über den Dienst <strong>Resend</strong> (US-Unternehmen) an deine Adresse. Änderst du die E-Mail-Adresse, geht erst ein Code an die bisherige, dann einer an die neue Adresse. Wenn du einen Passkey zum Anmelden hinzufügst, schicken wir dir eine Hinweis-Mail mit dem Zeitpunkt und dem Rat, ihn zu entfernen, falls du das nicht warst. Zur Missbrauchsabwehr zählen wir: Code-Anfragen (mindestens 45 Sekunden Abstand, höchstens 3 je 10 Minuten für dieselbe Adresse von derselben IP, 10 pro Stunde je Adresse, 20 pro Stunde je IP), Eingaben von Codes (je Adresse, je Adresse und IP, je IP), Passkey-Anmeldungen je IP sowie die Anfragen der Desktop-App-Anmeldung je IP bzw. Konto. IPv6-Adressen kürzen wir dabei auf ihr /64-Präfix (den Teil, der meist einem ganzen Anschluss gehört). Diese Zähler löschen wir spätestens nach 24 Stunden.
         </li>
         <li>
           <strong>Geräte koppeln und entsperren:</strong> kurzlebige Anfragen (2 Minuten gültig) mit Browsertyp und grobem Ort (Stadt/Land laut Cloudflare), damit du erkennst, welches Gerät fragt.
+        </li>
+        <li>
+          <strong>Anmeldung der Desktop-App über den Browser:</strong> Die App öffnet notes.maltee.dev im Browser deines Systems. Die kurzlebige Anfrage (3 Minuten gültig) speichert einen Prüfwert (Hash eines Geheimnisses, das nur die App kennt), eine grobe Gerätebezeichnung (System und Browser aus dem User-Agent), das Land laut Cloudflare und, nachdem du im Browser bestätigt hast, die Konto-Kennung und den Hash des Einmal-Codes. Keine IP-Adresse. Sie wird etwa eine Stunde nach Ablauf gelöscht.
         </li>
         <li>
           <strong>Cloud-Kopien deiner Vaults:</strong> welche Cloud-Kopien (Sync) es gibt, wem sie gehören und mit welcher Rolle, Zeitpunkte. Die Namen deiner Vaults sind verschlüsselt; der Server sieht sie nicht. Einladungen zu Vaults (Teams kommen später) speichern wir nur als Prüfwert.
@@ -146,7 +155,10 @@ export function DatenschutzPage() {
           <strong>Cloudflare</strong> (Proxy, Workers, D1-Datenbank in Westeuropa, Durable Objects mit EU-Jurisdiktion): Die gespeicherten Daten liegen in der EU. Die Anfragen laufen über das weltweite Netz von Cloudflare und werden dort kurz verarbeitet.
         </li>
         <li>
-          <strong>Resend</strong>: Versand der Anmelde-E-Mails (deine Adresse und der Code) und der Einladungs-E-Mails beim Teilen (Adresse der eingeladenen Person, Name der einladenden Person; kein Inhalt).
+          <strong>Resend</strong>: Versand der Anmelde- und Wechsel-Codes, der Hinweis-Mail zu neuen Passkeys (deine Adresse, Text mit Zeitpunkt) und der Einladungs-E-Mails beim Teilen (Adresse der eingeladenen Person, Name der einladenden Person; kein Inhalt).
+        </li>
+        <li>
+          <strong>Google, Apple, GitHub, Microsoft</strong> (nur, wenn du dich damit anmeldest; derzeit noch nicht eingerichtet): Du meldest dich dann beim Anbieter an, der deine Daten dort als eigener Verantwortlicher nach seiner Datenschutzerklärung verarbeitet. Wir erhalten E-Mail-Adresse, Namen, ob der Anbieter die Adresse als bestätigt meldet, und, falls vorhanden, die Adresse des Profilbilds. Zugriffs-, Aktualisierungs- und ID-Token des Anbieters speichern wir nicht (wir rufen seine Schnittstellen auch nie auf); gespeichert bleibt nur, dass dein Konto mit diesem Anbieter verknüpft ist.
         </li>
         <li>
           <strong>GitHub</strong>: Hosting der Web-App, Downloads und Updates der Desktop-App.
@@ -163,9 +175,10 @@ export function DatenschutzPage() {
       <h2>7. Wie lange wir Daten speichern</h2>
       <ul>
         <li>Ein Aufräum-Lauf auf unserem Server läuft täglich (nachts) und löscht, was unten als abgelaufen genannt ist. Bis dahin können abgelaufene Zeilen noch bis zu einem Tag liegen bleiben; sie sind aber nicht mehr nutzbar.</li>
-        <li>Anmeldecodes (und E-Mail-Wechsel, beide mit deiner Adresse): 5 Minuten gültig, danach spätestens beim nächsten Lauf gelöscht.</li>
+        <li>Anmeldecodes, E-Mail-Wechsel (beide mit deiner Adresse) und Passkey-Prüfaufgaben: 5 Minuten gültig, danach spätestens beim nächsten Lauf gelöscht.</li>
+        <li>Passkeys zum Anmelden: bis du sie entfernst (Einstellungen → Konto) oder dein Konto löschst.</li>
         <li>Sitzungen: gültig für 7 Tage ab der letzten Nutzung (Standardwert der Anmelde-Bibliothek); du kannst sie jederzeit unter Einstellungen → Konto beenden. Abgelaufene Sitzungen löschen wir beim nächsten Lauf.</li>
-        <li>Kopplungs- und Entsperr-Anfragen (2 Minuten gültig), Einladungen zu Vaults (7 Tage gültig) und Verbindungs-Tickets: nach Ablauf beim nächsten Lauf (Kopplungen und Entsperr-Anfragen nach etwa einer Stunde). Eine abgelaufene Einladung bleibt nur so lange liegen, wie noch jemand auf die Schlüssel-Freigabe wartet; danach wird sie gelöscht. Einladungen zum Teilen (Notiz oder Ordner) laufen nicht ab; sie bleiben, bis du die Person entfernst oder die Freigabe beendest.</li>
+        <li>Kopplungs- und Entsperr-Anfragen (2 Minuten gültig), Anfragen zur App-Anmeldung über den Browser (3 Minuten gültig), Einladungen zu Vaults (7 Tage gültig) und Verbindungs-Tickets: nach Ablauf beim nächsten Lauf (Kopplungen, Entsperr-Anfragen und App-Anmeldungen etwa eine Stunde nach Ablauf). Eine abgelaufene Einladung bleibt nur so lange liegen, wie noch jemand auf die Schlüssel-Freigabe wartet; danach wird sie gelöscht. Einladungen zum Teilen (Notiz oder Ordner) laufen nicht ab; sie bleiben, bis du die Person entfernst oder die Freigabe beendest.</li>
         <li>Zähler zur Missbrauchsabwehr (mit IP-Adresse bzw. E-Mail-Adresse im Schlüssel, auch für Besucher von Link-Freigaben): spätestens 24 Stunden, gelöscht beim nächsten Lauf.</li>
         <li>Konto, Cloud-Kopien und Verschlüsseltes: bis du löschst. Unter Einstellungen → Konto → „Konto löschen“ entfernen wir sofort alle Zeilen zu deinem Konto und die Daten deiner eigenen Cloud-Kopien und Freigaben.</li>
         <li>

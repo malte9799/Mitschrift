@@ -16,6 +16,13 @@ describe('Anmeldung über Anbieter', () => {
   it('keine vertrauten Anbieter: Verknüpfen nur mit vom Anbieter bestätigter Adresse', () => {
     expect(opts.account.accountLinking.trustedProviders).toEqual([]);
   });
+  it('Token des Anbieters werden beim Anlegen und Aktualisieren der Verknüpfung verworfen', async () => {
+    const create = opts.databaseHooks.account.create.before as (a: unknown) => Promise<{ data: Record<string, unknown> }>;
+    const update = opts.databaseHooks.account.update.before as (a: unknown) => Promise<{ data: Record<string, unknown> }>;
+    const gone = { accessToken: null, refreshToken: null, idToken: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null };
+    expect((await create({ accessToken: 'a', refreshToken: 'r', idToken: 'i' })).data).toEqual(gone);
+    expect((await update({ accessToken: 'a' })).data).toEqual(gone);
+  });
   it('neue Konten nur mit bestätigter Adresse', async () => {
     const before = opts.databaseHooks.user.create.before as (u: { emailVerified?: boolean }) => Promise<unknown>;
     expect(await before({ emailVerified: false })).toBe(false);
