@@ -2,6 +2,41 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## 1.2.0
+
+Sync ist keine Beta mehr, Anmelden geht mit Passkey und in der Desktop-App über den Browser. Dazu eine eigene Seite „Verbinden“ und ein Assistent unten rechts (Beta).
+
+### Konto & Sync
+- **Sync ohne Beta:** Der Schalter „Sync (experimentell)“ ist weg, Konto und Sync sind immer da. Ohne Konto spricht die App nicht mit dem Server.
+- **Mit Passkey anmelden:** Knopf „Mit Passkey anmelden“ im Anmeldedialog, Passkeys verwalten unter Einstellungen → Konto. Neue Passkeys melden sich per Mail.
+- **Desktop-App: Anmelden im Browser.** „Im Browser anmelden“ öffnet den gewohnten Browser, dort bestätigt man Gerät und Ort, die App meldet sich danach von selbst an.
+- **Randnotizen und Kommentare** werden jetzt zwischen Geräten und in geteilten Notizen abgeglichen.
+- E-Mail-Adresse ändern braucht jetzt einen Code an die alte und an die neue Adresse; andere Sitzungen werden danach abgemeldet.
+
+### Verbinden
+- Die Konnektoren haben eine eigene Seite **Verbinden** mit bewegtem Sternenhimmel (im hellen Theme ein Morgenhimmel). Zu finden in der Seitenleiste und unter „Ansicht“.
+- **KI-Agenten sehen nur, was du freigibst:** alle Dokumente, ausgewählte Dokumente (mit Unterseiten) oder nur Tagesnotizen. Was ein Agent selbst anlegt, ist mit freigegeben.
+
+### Assistent (Beta)
+- Ein Chat unten rechts statt des alten KI-Dialogs, mit den Modi Hilfezentrum, Lernen und Schreiben. Er kennt die offene Notiz und das Handbuch.
+- Vorschläge kommen als Karte mit „In Notiz einfügen“ oder „Als neue Notiz“, nie ungefragt. Rechtschreibung und Stil verbessert er als Korrektur-Block.
+- Einschalten unter Verbinden → KI in Mitschrift → „Assistent (Beta)“. ⌥⌘A öffnet ihn.
+
+### Mac-App
+- PDF-Export und „Drucken …“ funktionieren, ebenso „Diese Seite drucken“ im Handbuch.
+- Der Wiederherstellungsschlüssel lässt sich herunterladen, Anhänge und Links öffnen in der passenden App.
+- Rückfragen (Lernstand zurücksetzen, Sync beitreten, Suche speichern) erscheinen wieder.
+
+### Behoben
+- Eine Notiz nur zu öffnen, ändert ihr Bearbeitungsdatum nicht mehr.
+- Auf dem Handy kommt man aus der Bibliothek wieder zur Seitenleiste.
+- Der Pfeil neben den Leisten-Knöpfen sitzt wieder mittig.
+- Bleibt die Web-App auf einer alten Version hängen (so geschehen in Safari), setzt sie sich selbst zurück und lädt die neue.
+
+### Hinter den Kulissen
+- Sicherheits-Prüfung von Anmeldung, Sync und Zahlungen mit vielen kleinen Härtungen.
+- Die Datenschutzerklärung beschreibt Passkeys, die App-Anmeldung, die neuen Mails und Limits.
+
 ## 1.1.1
 
 Eine neu gebaute Block-Leiste und ein Handbuch, das jede Funktion vorführt.
