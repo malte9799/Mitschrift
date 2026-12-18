@@ -24,6 +24,7 @@ const views: Record<string, [string, IconName]> = {
   '/kalender': ['Kalender', 'calendar'],
   '/lernen': ['Lernen', 'cards'],
   '/glossar': ['Glossar', 'book'],
+  '/verbinden': ['Verbinden', 'link'],
   '/dateien': ['Dateien', 'folder'],
   '/papierkorb': ['Papierkorb', 'trash'],
 };

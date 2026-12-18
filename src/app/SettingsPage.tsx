@@ -30,7 +30,6 @@ import { FilesView } from './FilesView';
 import { TrashView } from './TrashView';
 import { VaultManager } from './VaultManager';
 import type { LayoutContext } from './AppLayout';
-import type { ConnectorEntry } from '@/connectors/settings';
 
 /** Menü-Aktionen plus Navigation innerhalb der App. */
 type Actions = SettingsActions & { openRoute: (path: string) => void };
@@ -44,7 +43,6 @@ const SECTION_INTRO: Record<SectionId, string> = {
   writing: 'Wie Text in Notizen aussieht und sich schreibt.',
   learning: 'Wie oft und wie viel du wiederholst.',
   appearance: 'Design, Farben und der Cursor.',
-  connectors: 'KI-Agenten und andere Programme an deine Notizen anschließen.',
   files: 'Alle Bilder, PDFs und Anhänge: ansehen, herunterladen, aufräumen.',
   trash: `Gelöschte Notizen bleiben ${TRASH_DAYS} Tage hier und lassen sich wiederherstellen.`,
   vaults: 'Weitere Vaults anlegen, öffnen, umbenennen oder entfernen.',
@@ -243,10 +241,7 @@ function useEntries(actions: Actions): Entry[] {
   const billing = useBilling(account.user?.id);
   const [status, setStatus] = useState<StorageStatus | null>(null);
   const [denied, setDenied] = useState(false);
-  const [connectors, setConnectors] = useState<ConnectorEntry[]>([]);
-  useEffect(() => {
-    if (isTauri) void import('@/connectors/settings').then((m) => setConnectors(m.connectorEntries));
-  }, []);
+  const navigate = useNavigate();
   useEffect(() => {
     void storageStatus().then(setStatus);
   }, []);
@@ -285,7 +280,22 @@ function useEntries(actions: Actions): Entry[] {
   );
 
   return [
-    ...connectors.map((c) => ({ ...c, section: 'connectors' as const })),
+    ...(isTauri
+      ? [
+          {
+            section: 'general' as const,
+            group: 'Verbinden',
+            title: 'KI-Agenten und Programme',
+            hint: 'MCP-Zugriff für Claude, Codex und Cursor, KI-Dienst, Kalender-Abos, Anki und GitHub stehen jetzt auf der Seite „Verbinden“ in der Seitenleiste.',
+            keywords: 'konnektoren mcp claude codex cursor agent ollama openai anthropic api schlüssel ical webcal kalender anki github verbinden',
+            control: (
+              <button type="button" className="b-btn" onClick={() => navigate('/verbinden')}>
+                Öffnen
+              </button>
+            ),
+          },
+        ]
+      : []),
     {
       section: 'general',
       group: 'Dokument',

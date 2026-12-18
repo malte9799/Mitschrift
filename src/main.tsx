@@ -13,6 +13,7 @@ import { HandbuchPage } from './app/HandbuchPage';
 import { GlossaryPage } from './app/GlossaryPage';
 import { CalendarPage } from './app/CalendarPage';
 import { LearnPage } from './app/LearnPage';
+import ConnectPage from './app/ConnectPage';
 import { requestPersistence } from './storage/persist';
 import { initPwaUpdates } from './app/pwaUpdate';
 import { initAppUpdates } from './app/appUpdate';
@@ -51,8 +52,10 @@ import './styles/menubar.css';
 import './styles/tools.css';
 import './styles/images.css';
 import './styles/connectors.css';
+import './styles/connect.css';
 import './styles/shell.css';
 import './styles/settings.css';
+import { confirmDialog } from './ui/Dialog';
 
 // Vor allem anderen: Reste des früheren Sync-Schalters aufräumen (`?beta=sync` in alten Links, gespeicherter Schalter).
 migrateLegacyMarker();
@@ -100,6 +103,9 @@ const router = createBrowserRouter(
             { path: '/glossar', element: <GlossaryPage /> },
             { path: '/kalender', element: <CalendarPage /> },
             { path: '/lernen', element: <LearnPage /> },
+            { path: '/verbinden', element: <ConnectPage /> },
+            // Die Konnektoren lagen früher in den Einstellungen.
+            { path: '/einstellungen/konnektoren', element: <Navigate to="/verbinden" replace /> },
             // Dateien und Papierkorb liegen in den Einstellungen (Vault); alte Adressen führen dorthin.
             { path: '/dateien', element: <Navigate to="/einstellungen/dateien" replace /> },
             { path: '/papierkorb', element: <Navigate to="/einstellungen/papierkorb" replace /> },
@@ -139,10 +145,11 @@ function offerJoinFromHash(kind: string) {
   if (!c) return;
   history.replaceState(null, '', location.pathname + location.search);
   if ((kind !== 'browser' && kind !== 'folder') || getSyncConfig()?.spaceId === c.spaceId) return;
-  if (confirm('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.')) {
+  void confirmDialog('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.', { confirmLabel: 'Beitreten' }).then((ok) => {
+    if (!ok) return;
     setPendingJoin(c);
     void currentUser().then((u) => u || openLogin('Melde dich an, um dem Bereich beizutreten.'), () => openLogin('Melde dich an, um dem Bereich beizutreten.'));
-  }
+  });
 }
 
 // Besucher einer Link-Freigabe brauchen weder Speicher noch Sync noch die App-Oberfläche.

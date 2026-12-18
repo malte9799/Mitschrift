@@ -13,8 +13,16 @@ export const CLAUDE_MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
 ];
 
+/** Ein früherer Beitrag im Chat (nur Text). */
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
 export interface AskOptions {
   system: string;
+  /** Bisheriger Verlauf vor `prompt` – für den Chat im Assistenten. */
+  history?: ChatTurn[];
   prompt: string;
   /** PDFs und Bilder aus der Notiz. */
   files?: AiFile[];
@@ -27,7 +35,7 @@ const ollamaUrl = () => getConfig().ollamaUrl.replace(/\/+$/, '');
 
 async function key(provider: 'anthropic' | 'openai') {
   const value = await getSecret(provider);
-  if (!value) throw new Error(`Für ${PROVIDERS[provider]} ist noch kein API-Schlüssel hinterlegt (Einstellungen → Konnektoren).`);
+  if (!value) throw new Error(`Für ${PROVIDERS[provider]} ist noch kein API-Schlüssel hinterlegt („Verbinden“ in der Seitenleiste).`);
   return value;
 }
 
@@ -84,7 +92,10 @@ async function askClaude(model: string, o: AskOptions) {
       max_tokens: 16000,
       system: o.system,
       output_config: { effort: 'medium' },
-      messages: [{ role: 'user', content: [...attachments, { type: 'text', text: o.prompt }] }],
+      messages: [
+        ...(o.history ?? []).map((t) => ({ role: t.role, content: t.text })),
+        { role: 'user' as const, content: [...attachments, { type: 'text' as const, text: o.prompt }] },
+      ],
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     },
     { signal: o.signal },
@@ -106,6 +117,7 @@ async function askOpenAi(model: string, o: AskOptions) {
       stream: true,
       messages: [
         { role: 'system', content: o.system },
+        ...(o.history ?? []).map((t) => ({ role: t.role, content: t.text })),
         {
           role: 'user',
           content: [
@@ -147,6 +159,7 @@ async function askOllama(model: string, o: AskOptions) {
       options: { num_ctx: 16384 },
       messages: [
         { role: 'system', content: o.system },
+        ...(o.history ?? []).map((t) => ({ role: t.role, content: t.text })),
         { role: 'user', content: o.prompt, ...(images.length ? { images } : {}) },
       ],
     }),
@@ -164,7 +177,7 @@ async function askOllama(model: string, o: AskOptions) {
 export async function ask(options: AskOptions): Promise<string> {
   const { provider, models } = getConfig();
   const model = models[provider];
-  if (!model) throw new Error(`Wähle zuerst ein Modell für ${PROVIDERS[provider]} (Einstellungen → Konnektoren).`);
+  if (!model) throw new Error(`Wähle zuerst ein Modell für ${PROVIDERS[provider]} („Verbinden“ in der Seitenleiste).`);
   if (provider === 'anthropic') return askClaude(model, options);
   return provider === 'openai' ? askOpenAi(model, options) : askOllama(model, options);
 }

@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import { isTauri } from '@/platform';
 import type { IconName } from '@/ui/Icon';
 
 /** Einstellungen als eigene Seite: Pfade der Bereiche, Rückweg und die Aktionen, die das Menü bereitstellt. */
 
 export const SETTINGS_PATH = '/einstellungen';
 
-export type SectionId = 'vault' | 'vaultSync' | 'files' | 'trash' | 'vaults' | 'general' | 'writing' | 'learning' | 'appearance' | 'connectors' | 'account' | 'shortcuts' | 'about';
+export type SectionId = 'vault' | 'vaultSync' | 'files' | 'trash' | 'vaults' | 'general' | 'writing' | 'learning' | 'appearance' | 'account' | 'shortcuts' | 'about';
 
 /** Bereich ↔ Adresse, z. B. `/einstellungen/darstellung`. */
 export const SECTION_SLUG: Record<SectionId, string> = {
@@ -19,7 +18,6 @@ export const SECTION_SLUG: Record<SectionId, string> = {
   writing: 'schreiben',
   learning: 'lernen',
   appearance: 'erscheinungsbild',
-  connectors: 'konnektoren',
   account: 'konto',
   shortcuts: 'tastenkuerzel',
   about: 'info',
@@ -67,7 +65,6 @@ export const NAV: { id: SectionId; label: string; icon: IconName }[][] = [
     { id: 'writing', label: 'Schreiben', icon: 'pencil' },
     { id: 'learning', label: 'Lernen', icon: 'cards' },
     { id: 'appearance', label: 'Darstellung', icon: 'palette' },
-    ...(isTauri ? [{ id: 'connectors' as const, label: 'Konnektoren', icon: 'link' as const }] : []),
   ],
   [
     { id: 'account', label: 'Konto', icon: 'user' },

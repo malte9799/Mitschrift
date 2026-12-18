@@ -9,16 +9,13 @@ import { AddDevice, OfferPaste, PairShow } from './PairViews';
 import { passkeySupport } from './passkey';
 import { AddPasskeyButton } from './PasskeyViews';
 import { LockedScreen } from './UnlockViews';
+import { saveFile } from '@/platform/saveFile';
 
 /** Dateiname und Inhalt der Sicherung des Wiederherstellungsschlüssels. */
 function downloadRecovery(recovery: string) {
   const text = `Mitschrift – Wiederherstellungsschlüssel\n\n${recovery}\n\nMit diesem Schlüssel entsperrst du deine verschlüsselten Notizen, wenn du alle Geräte verloren hast.\nBewahre ihn sicher auf (Passwortmanager oder ausgedruckt). Wer ihn kennt, kann dein Konto entschlüsseln; ohne ihn ist bei Geräteverlust nichts zu retten.\n`;
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'mitschrift-wiederherstellungsschluessel.txt';
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Über saveFile: in der Desktop-App tut ein `<a download>` mit Blob nichts, dort kommt der Speichern-Dialog.
+  return saveFile(new Blob([text], { type: 'text/plain;charset=utf-8' }), 'mitschrift-wiederherstellungsschluessel.txt');
 }
 
 /** Wiederherstellungsschlüssel anzeigen; erst wer die erste Gruppe abtippt, darf bestätigen. */
@@ -44,7 +41,7 @@ function RecoveryStep({ recovery, busy, error, confirmLabel, onConfirm }: { reco
         >
           {copied ? 'Kopiert' : 'Kopieren'}
         </button>
-        <button type="button" className="b-btn" onClick={() => downloadRecovery(recovery)}>
+        <button type="button" className="b-btn" onClick={() => void downloadRecovery(recovery)}>
           Als Textdatei sichern
         </button>
       </span>

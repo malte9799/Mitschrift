@@ -409,6 +409,7 @@ button.tag-main{cursor:pointer}
   background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-lg);
 }
 .dialog p{margin:0 0 20px;font-size:15px;line-height:1.5;color:var(--ink)}
+.dialog .dialog-input{display:block;width:100%;margin:-8px 0 20px}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
 .dialog-actions .b-btn{min-width:88px}
 /* Frage mit mehreren Antworten (choiceDialog): Knöpfe untereinander, volle Breite */

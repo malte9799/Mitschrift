@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { isTopDialog, useFocusTrap } from './useFocusTrap';
 
-/** Ersatz für window.confirm/alert im App-Design (die nativen Dialoge folgen nicht dem Theme). */
+/**
+ * Ersatz für window.confirm/alert/prompt im App-Design (die nativen Dialoge folgen nicht dem Theme – und in der
+ * Desktop-App, WKWebView, erscheinen sie gar nicht: confirm liefert dort immer false, prompt null).
+ */
 interface DialogRequest {
   message: string;
   confirmLabel: string;
@@ -10,6 +13,8 @@ interface DialogRequest {
   danger: boolean;
   /** Mehrere Antworten statt Ja/Nein (siehe `choiceDialog`); `resolve` bekommt dann den Wert der gewählten Antwort. */
   choices?: { value: string; label: string; danger?: boolean }[];
+  /** Texteingabe (siehe `promptDialog`); `resolve` bekommt dann den eingegebenen Text. */
+  input?: { initial: string };
   resolve: (ok: boolean | string) => void;
 }
 
@@ -51,6 +56,22 @@ export function choiceDialog<T extends string>(message: string, choices: { value
   });
 }
 
+/** Frage mit Texteingabe. Liefert den Text (getrimmt), `null` bei Abbrechen. */
+export function promptDialog(message: string, initial = '', opts: { confirmLabel?: string; cancelLabel?: string } = {}): Promise<string | null> {
+  current?.resolve(false);
+  return new Promise<string | null>((resolve) => {
+    current = {
+      message,
+      confirmLabel: opts.confirmLabel ?? 'OK',
+      cancelLabel: opts.cancelLabel ?? 'Abbrechen',
+      danger: false,
+      input: { initial },
+      resolve: (v) => resolve(typeof v === 'string' ? v : null),
+    };
+    listeners.forEach((l) => l());
+  });
+}
+
 export function alertDialog(message: string) {
   return show({ message, confirmLabel: 'OK', cancelLabel: null, danger: false }).then(() => undefined);
 }
@@ -68,9 +89,13 @@ export function DialogHost() {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const textId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('');
+  useEffect(() => setText(req?.input?.initial ?? ''), [req]);
+  const submit = () => (req?.input ? close(text.trim()) : close(true));
 
   // Fokus-Falle; bei Löschen & Co. startet der Fokus auf „Abbrechen“, damit Enter nichts Zerstörerisches auslöst.
-  useFocusTrap(dialogRef, !!req, () => (req?.danger ? cancelRef.current : null) ?? confirmRef.current ?? cancelRef.current, req);
+  useFocusTrap(dialogRef, !!req, () => (req?.input ? inputRef.current : null) ?? (req?.danger ? cancelRef.current : null) ?? confirmRef.current ?? cancelRef.current, req);
 
   useEffect(() => {
     if (!req) return;
@@ -103,6 +128,21 @@ export function DialogHost() {
             transition={{ type: 'spring', bounce: 0.25, duration: 0.35 }}
           >
             <p id={textId} style={{ whiteSpace: 'pre-line' }}>{req.message}</p>
+            {req.input && (
+              <input
+                ref={inputRef}
+                className="b-pop-input dialog-input"
+                value={text}
+                aria-labelledby={textId}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (text.trim()) submit();
+                  }
+                }}
+              />
+            )}
             <div className={`dialog-actions${req.choices ? ' dialog-choices' : ''}`}>
               {req.choices?.map((c) => (
                 <button key={c.value} type="button" className={`b-btn ${c.danger ? 'b-btn-danger' : 'b-btn-primary'}`} onClick={() => close(c.value)}>
@@ -119,7 +159,8 @@ export function DialogHost() {
                   ref={confirmRef}
                   type="button"
                   className={`b-btn ${req.danger ? 'b-btn-danger' : 'b-btn-primary'}`}
-                  onClick={() => close(true)}
+                  disabled={!!req.input && !text.trim()}
+                  onClick={submit}
                 >
                   {req.confirmLabel}
                 </button>

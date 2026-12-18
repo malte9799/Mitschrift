@@ -39,10 +39,11 @@ veröffentlicht das Release.
 
 ## Konnektoren (nur Desktop-App)
 
-Unter Einstellungen → Konnektoren:
+Auf der Seite **Verbinden** in der Seitenleiste (`src/app/ConnectPage.tsx`, früher Einstellungen → Konnektoren):
 
 - **KI-Agenten** – Claude Desktop, Claude Code, Codex und Cursor per Klick verbinden (`src-tauri/src/agents.rs`). Dahinter ein lokaler MCP-Server (`src/connectors/mcp.ts`, `src-tauri/src/connectors.rs`). Claude, Codex, Cursor u. a.
   suchen und lesen Notizen, auf Wunsch legen sie auch an und ergänzen. Nur auf `127.0.0.1`, mit Schlüssel, nur solange die App läuft.
+  Freigabe: alle Dokumente, ausgewählte Dokumente (mit Unterseiten) oder nur Tagesnotizen, je Vault (`src/connectors/scope.ts`).
 - **KI-Assistent** (⌥⌘A) – Claude, OpenAI oder Ollama: Zusammenfassung, eigene Fragen und Lern-Blöcke (Karteikarten, Quiz,
   Lückentext, Zuordnen, Reihenfolge, offene Fragen) aus der Notiz oder zu einem Thema.
 - **Fragen in der Notiz** (⌥⌘↩ oder `/Frage beantworten`) – die Antwort erscheint unter der Frage. Grundlage sind Text und

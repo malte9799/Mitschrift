@@ -28,7 +28,7 @@ import { TagManager } from './TagManager';
 import { InstallButton } from './InstallButton';
 import { VaultSwitcher, useCurrentVault } from './VaultSwitcher';
 import { CloudBadge } from './CloudBadge';
-import { builtinStorageName } from '@/platform';
+import { builtinStorageName, isTauri } from '@/platform';
 import { SettingsSideNav } from './SettingsSideNav';
 import { SIDE_OVERLAY_QUERY, isSettingsPath, settingsPath, settingsReturn } from './settingsNav';
 import { useMedia } from '@/hooks/useMedia';
@@ -413,6 +413,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
             })}
           {!hiddenItems.includes('/lernen') && item(learnDue ? `Lernen · ${learnDue} fällig` : 'Lernen', 'cards', location.pathname === '/lernen', () => go('/lernen'))}
           {!hiddenItems.includes('/glossar') && item('Glossar', 'book', location.pathname === '/glossar', () => go('/glossar'))}
+          {(isTauri || import.meta.env.DEV) && !hiddenItems.includes('/verbinden') && item('Verbinden', 'link', location.pathname === '/verbinden', () => go('/verbinden'))}
           {sharedOn && shared.items.length > 0 && item(shared.unseen ? `Mit mir geteilt · ${shared.unseen} neu` : 'Mit mir geteilt', 'group', location.pathname.startsWith('/geteilt'), () => go('/geteilt'))}
           {!hiddenItems.includes('/handbuch') && item('Handbuch', 'sparkle', location.pathname.startsWith('/handbuch'), () => go('/handbuch'))}
         </div>
