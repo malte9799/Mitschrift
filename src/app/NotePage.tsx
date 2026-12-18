@@ -30,6 +30,11 @@ import { onExternalChange } from '@/storage/changes';
 import { HistoryDialog } from '@/editor/history/HistoryDialog';
 import type { PMNode } from '@/export/model';
 import { Presentation, buildSlides, slideAt } from './Presentation';
+import { isPresentationContent } from '@/blocks/presentation/model';
+import { noteDeckRef, readDeck } from '@/blocks/presentation/ops';
+import { PresentationWorkspace } from '@/blocks/presentation/editor/PresentationWorkspace';
+import { DeckPresentation } from '@/blocks/presentation/present/DeckPresentation';
+import type { Deck } from '@/blocks/presentation/model';
 import { SharePopover } from './SharePopover';
 import { clearShareRequest, useShareRequest } from './shareStore';
 import { useItemShare } from '@/sync/sharing';
@@ -92,6 +97,12 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   const [learning, setLearning] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [presenting, setPresenting] = useState<{ doc: PMNode; start: number } | null>(null);
+  /** Präsentationsnotiz: Folien-Editor statt Text. Beim Öffnen festgelegt (der Inhalt wechselt die Art nicht). */
+  const deckKind = useRef<boolean | null>(null);
+  if (note && deckKind.current === null) deckKind.current = isPresentationContent(note.content);
+  const isDeck = !!deckKind.current;
+  const [deckPresenting, setDeckPresenting] = useState<{ deck: Deck; start: number; presenter: boolean } | null>(null);
+  const deckSlide = useRef(0);
   const [panelOpen, setPanelOpen] = useState(() => {
     try {
       return localStorage.getItem(PANEL_KEY) !== '0' && window.innerWidth > 1100;
@@ -205,8 +216,14 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   if (loading) return null;
   if (!note) return secondary ? <SplitGone /> : <Navigate to="/" replace />;
 
+  function presentDeck(from: number, presenter = false) {
+    const deck = editor ? readDeck(noteDeckRef(editor)) : null;
+    if (deck) setDeckPresenting({ deck, start: from, presenter });
+  }
+
   function present(fromCursor = false) {
     if (!note) return;
+    if (isDeck) return presentDeck(fromCursor ? deckSlide.current : 0);
     let doc: PMNode = { type: 'doc', content: [] };
     try {
       doc = editor ? (editor.getJSON() as PMNode) : note.content ? JSON.parse(note.content) : doc;
@@ -226,7 +243,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   }
 
   // In der geteilten Ansicht ist kein Platz für die Block-Leiste.
-  const showPanel = panelOpen && !learning && editor && !split;
+  const showPanel = panelOpen && !learning && editor && !split && !isDeck;
 
   /**
    * Klick in den Spalt zwischen Titel/Tags und der ersten Zeile fügt ganz oben eine
@@ -295,7 +312,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           </span>
         </div>
 
-        <div className="mode-switch" role="tablist" aria-label="Modus">
+        {!isDeck && <div className="mode-switch" role="tablist" aria-label="Modus">
           {(
             [
               ['edit', 'Bearbeiten', 'pencil'],
@@ -311,7 +328,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               </button>
             );
           })}
-        </div>
+        </div>}
 
         <div className="note-bar-right">
           {docZoom !== 1 && (
@@ -343,7 +360,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               <Icon name="compare" />
             </button>
           )}
-          {!learning && !secondary && !split && (
+          {!learning && !secondary && !split && !isDeck && (
             <button
               type="button"
               className={`icon-btn in-topbar${panelOpen ? ' active' : ''}`}
@@ -363,7 +380,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
         </div>
       </header>
 
-      <motion.main className="note-page" onMouseDown={focusEndBelowEditor} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
+      <motion.main className={`note-page${isDeck ? ' is-deck' : ''}`} onMouseDown={isDeck ? undefined : focusEndBelowEditor} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
         <NoteBreadcrumbs id={id} />
         <textarea
           ref={titleRef}
@@ -384,7 +401,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           }}
         />
         <NoteTags value={note.tags} readOnly={learning} onChange={(tags) => save({ tags })} />
-        <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />
+        {!isDeck && <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />}
         <AnimatePresence>
           {learning && (
             <motion.p className="learn-banner" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
@@ -392,8 +409,32 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
             </motion.p>
           )}
         </AnimatePresence>
-        {collab !== null && <NoteEditor noteId={id} content={note.content} learning={learning} onChange={(json) => save({ content: json })} onEditorReady={setEditor} collab={collab} />}
-        <NoteRelations id={id} readOnly={learning} editor={editor} />
+        {collab !== null && (
+          <NoteEditor
+            noteId={id}
+            content={note.content}
+            learning={learning}
+            onChange={(json) => save({ content: json })}
+            onEditorReady={setEditor}
+            collab={collab}
+            renderBody={
+              isDeck
+                ? (ed) => (
+                    <PresentationWorkspace
+                      deck={noteDeckRef(ed)}
+                      readOnly={learning}
+                      onActiveSlide={(i) => (deckSlide.current = i)}
+                      onPresent={(from, presenter) => {
+                        deckSlide.current = from;
+                        presentDeck(from, presenter);
+                      }}
+                    />
+                  )
+                : undefined
+            }
+          />
+        )}
+        {!isDeck && <NoteRelations id={id} readOnly={learning} editor={editor} />}
       </motion.main>
 
       {moreAnchor && (
@@ -423,6 +464,15 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
 
       {historyOpen && <HistoryDialog note={note} onClose={() => setHistoryOpen(false)} />}
 
+      {deckPresenting && (
+        <DeckPresentation
+          deck={deckPresenting.deck}
+          startAt={deckPresenting.start}
+          presenter={deckPresenting.presenter}
+          onSlideChange={(i) => (deckSlide.current = i)}
+          onClose={() => setDeckPresenting(null)}
+        />
+      )}
       {presenting && <Presentation note={note} doc={presenting.doc} startAt={presenting.start} onClose={() => setPresenting(null)} />}
 
       <AnimatePresence>

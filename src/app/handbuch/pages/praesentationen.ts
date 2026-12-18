@@ -1,0 +1,84 @@
+import type { HandbuchPage } from '@/app/handbuch/registry';
+import { b, h2, h3, kbd, note, noteLink, p, table, tip, ul } from '@/app/handbuch/blocks';
+
+const page: HandbuchPage = {
+  key: 'praesentationen',
+  title: 'Präsentationen',
+  parent: 'main',
+  order: 45,
+  section: 'learn',
+  art: 'present',
+  blurb: 'Folien gestalten wie in Keynote – mit Übergängen und Referentenansicht.',
+  doc: () => ({
+    type: 'doc',
+    content: [
+      p('Eine Präsentation in Mitschrift ist ein eigener Notiztyp: Du gestaltest Folien frei – mit Textfeldern, Formen und Bildern – und führst sie danach im Vollbild vor. Sie liegt wie jede andere Notiz in deiner Seitenleiste, lässt sich suchen, taggen und teilen.'),
+
+      h2('Eine Präsentation anlegen'),
+      ul(
+        [b('Ablage › Neue Präsentation'), ' im Menü.'],
+        ['In der Seitenleiste auf den Pfeil neben ', b('Neues Dokument'), ' klicken und ', b('Präsentation'), ' wählen.'],
+        ['Über die Befehlspalette (', kbd('⌘K'), '): „Neue Präsentation“ tippen.'],
+      ),
+      p('Du bekommst eine Titelfolie. Alles Weitere fügst du an der linken Folienleiste und in der Werkzeugleiste hinzu.'),
+
+      h2('Folien bearbeiten'),
+      ul(
+        [b('Folien'), ': Links siehst du alle Folien als Miniaturen. Mit dem Plus legst du eine neue an, per Ziehen sortierst du um, per Rechtsklick duplizierst, überspringst oder löschst du sie.'],
+        [b('Layouts'), ': Titel, Titel und Inhalt, zwei Spalten, Zitat und weitere – ein Layout setzt nur Platzhalter; du kannst alles danach frei verschieben.'],
+        [b('Textfelder'), ': Doppelklick auf ein Feld, dann tippen. Fett, kursiv, Listen und Überschriften gehen wie im Rest von Mitschrift.'],
+        [b('Formen'), ': Rechteck, Ellipse, Pfeil, Stern und mehr. Füllung, Rand und Transparenz stellst du rechts ein; in Formen kannst du auch schreiben.'],
+        [b('Bilder'), ': Ziehe ein Bild auf die Folie oder füge es ein.'],
+        [b('Themen'), ': Hell, Dunkel, Papier, Kontrast und mehr ändern Farben und Schriften der ganzen Präsentation auf einmal.'],
+      ),
+      tip('Mit Shift beim Ziehen sperrst du die Richtung, beim Skalieren bleibt das Seitenverhältnis. Hilfslinien rasten an Mitte und Rändern ein.'),
+
+      h3('Tastenkürzel im Editor'),
+      table(
+        ['Taste', 'Aktion'],
+        [kbd('⌘A'), 'Alles auswählen'],
+        [kbd('⌘D'), 'Duplizieren'],
+        [[kbd('⌘C'), ' ', kbd('⌘X'), ' ', kbd('⌘V')], 'Kopieren, Ausschneiden, Einfügen – auch zwischen Folien'],
+        [kbd('⌫'), 'Löschen'],
+        [kbd('⌘Z'), 'Rückgängig (', kbd('⇧⌘Z'), ' wiederholt)'],
+        [[kbd('⌘]'), ' ', kbd('⌘[')], 'Eine Ebene nach vorn / hinten (mit ', kbd('⌥'), ' ganz nach vorn / hinten)'],
+        [kbd('↵'), 'Ausgewählten Text bearbeiten (oder einfach lostippen)'],
+        [[kbd('←'), kbd('→'), kbd('↑'), kbd('↓')], 'Auswahl um 1 verschieben, mit ', kbd('⇧'), ' um 10'],
+        [kbd('Esc'), 'Textbearbeitung beenden, Auswahl aufheben'],
+        [[kbd('⇧'), ' beim Ziehen'], 'Gerade verschieben, Seitenverhältnis halten, in 15°-Schritten drehen'],
+        [[kbd('⌥'), ' beim Ziehen'], 'Kopie ziehen'],
+      ),
+
+      h2('Übergänge, Aufbauten und Magisch bewegen'),
+      ul(
+        [b('Übergang'), ': Wie eine Folie ins Bild kommt – Überblenden, Schieben, Zoom und mehr. Du stellst ihn je Folie ein.'],
+        [b('Aufbau'), ': Elemente erscheinen Schritt für Schritt – per Klick, gleichzeitig oder automatisch danach. So erzählst du Punkt für Punkt.'],
+        [b('Magisch bewegen'), ': Liegt dasselbe Element auf zwei Folien nacheinander, gleitet es beim Übergang an seinen neuen Platz – samt Größe, Farbe und Drehung. Dupliziere dazu die Folie und verändere das Element auf der Kopie.'],
+      ),
+
+      h2('Vorführen und Referentenansicht'),
+      p('Starte mit ', b('Präsentieren'), ' im Editor – ab der ersten oder der aktuellen Folie.'),
+      table(
+        ['Taste', 'Aktion'],
+        [[kbd('→'), ', ', kbd('Leertaste'), ', ', kbd('↵')], 'Weiter (zeigt auch den nächsten Aufbau)'],
+        [kbd('←'), 'Zurück'],
+        [[kbd('Pos1'), ' / ', kbd('Ende')], 'Erste / letzte Folie'],
+        [['Zahl + ', kbd('↵')], 'Zu dieser Folie springen'],
+        [kbd('G'), 'Folienübersicht'],
+        [[kbd('B'), ' / ', kbd('W')], 'Schwarzer / weißer Bildschirm'],
+        [kbd('L'), 'Laserpointer'],
+        [kbd('F'), 'Vollbild'],
+        [kbd('P'), 'Referentenansicht'],
+        [kbd('Esc'), 'Beenden'],
+      ),
+      p('Die ', b('Referentenansicht'), ' zeigt dir aktuelle und nächste Folie, deine Notizen, die Uhr und die Laufzeit. Das Publikum sieht nur die Folie – am besten legst du die Präsentation auf den Beamer und die Referentenansicht auf deinen Bildschirm.'),
+      note('Das hier ist der Folien-Editor. Wie du eine normale Textnotiz als Folien zeigst, steht unter ', noteLink('praesentieren', 'Präsentieren'), '.'),
+
+      h2('Präsentation als Block im Text'),
+      p('Du kannst eine Präsentation auch in eine normale Notiz einbetten: ', b('/Präsentation'), ' einfügen (oder ', b('/folien'), ', ', b('/keynote'), '). Im Text erscheint eine Karte mit der aktuellen Folie, Pfeilen zum Blättern und den Knöpfen ', b('Bearbeiten'), ' und ', b('Präsentieren'), '. Der Editor öffnet sich im Vollbild – mit Esc oder ', b('Fertig'), ' kommst du zurück.'),
+      p('Eine Präsentationsnotiz lässt sich in andere Notizen verlinken; dort erscheint ihre erste Folie als Vorschau. Beim Export als Text, Markdown oder PDF landen Folientexte und Notizen als Abschnitte je Folie im Dokument, und die Suche findet sie ebenfalls (', b('ist:präsentation'), ' zeigt nur Präsentationen).'),
+    ],
+  }),
+};
+
+export default page;
