@@ -156,10 +156,11 @@ export function templateLines(p: InkPageAttrs): { lines: [number, number, number
 }
 
 /** Papier (Farbe + Vorlage) auf einen Canvas zeichnen. */
-export function drawPaper(ctx: CanvasRenderingContext2D, p: InkPageAttrs) {
+export function drawPaper(ctx: CanvasRenderingContext2D, p: InkPageAttrs, bg?: CanvasImageSource | null) {
   const { w, h } = pageDims(p);
   ctx.fillStyle = p.color;
   ctx.fillRect(0, 0, w, h);
+  if (bg) ctx.drawImage(bg, 0, 0, w, h);
   const t = templateLines(p);
   ctx.strokeStyle = lineColor(p.color);
   ctx.fillStyle = ctx.strokeStyle;
@@ -188,12 +189,16 @@ export function drawPaper(ctx: CanvasRenderingContext2D, p: InkPageAttrs) {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** Eine Seite als eigenständiges SVG. `paper: false` lässt Papier und Linien weg. */
-export function pageToSvg(page: InkPage, opts: { paper?: boolean } = {}): string {
+/**
+ * Eine Seite als eigenständiges SVG. `paper: false` lässt Papier, Hintergrund und Linien weg.
+ * `bgHref`: Hintergrundbild als Data-URI (ein SVG als <img> lädt keine Blob-URLs).
+ */
+export function pageToSvg(page: InkPage, opts: { paper?: boolean; bgHref?: string } = {}): string {
   const { w, h } = pageDims(page);
   const parts: string[] = [];
   if (opts.paper !== false) {
     parts.push(`<rect width="${w}" height="${h}" fill="${esc(page.color)}"/>`);
+    if (opts.bgHref) parts.push(`<image href="${esc(opts.bgHref)}" width="${w}" height="${h}" preserveAspectRatio="none"/>`);
     const t = templateLines(page);
     const lc = lineColor(page.color);
     if (t.lines.length) parts.push(`<path d="${t.lines.map(([a, b, c, d]) => `M${a} ${b}L${c} ${d}`).join('')}" stroke="${lc}" stroke-width="0.6" fill="none"/>`);

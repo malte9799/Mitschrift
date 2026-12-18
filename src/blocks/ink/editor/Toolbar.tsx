@@ -193,7 +193,7 @@ export function Toolbar(p: Props) {
       )}
       {menu?.kind === 'page' && (
         <Popover anchor={menu.el} onClose={close} className="ik-pop ik-pop-wide" align="end" label="Seite">
-          <PageMenu ink={ink} doc={doc} pageIndex={p.pageIndex} />
+          <PageMenu ink={ink} doc={doc} pageIndex={p.pageIndex} onClose={close} />
         </Popover>
       )}
       {menu?.kind === 'export' && (

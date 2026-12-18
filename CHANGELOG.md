@@ -13,6 +13,7 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Export:** Eine Seite als PNG, die ganze Notiz als PDF. In HTML erscheinen die Seiten als Bilder, in Markdown und Text als Platzhalter „[Handschrift: N Seiten]“.
 - **Sync:** Jeder Strich wird einzeln abgeglichen, sodass sich gleichzeitiges Schreiben auf zwei Geräten nicht gegenseitig überschreibt. Handschrift wird noch nicht durchsucht und nicht in Text umgewandelt.
 - **Handschrift importieren:** Ablage → Importieren → Handschrift importieren … liest Xournal++ (.xopp), Xournal (.xoj) und InkML (.inkml) ein. Jede Datei wird eine neue Handschrift-Notiz mit Strichen, Farben, Textmarker und Seitenvorlage; Bilder, Textfelder und PDF-Hintergründe werden übersprungen und in der Zusammenfassung gezählt. Am Handy steht der Eintrag unter „Mehr“.
+- **PDF importieren und beschriften:** Ablage → Importieren → Handschrift importieren … nimmt jetzt auch PDFs (z. B. Folien, Arbeitsblätter oder aus GoodNotes/Notability exportierte Dateien): Jede PDF-Seite wird ein Seitenhintergrund im Originalformat, auf dem du schreibst; Tinten-Anmerkungen im PDF werden zu echten Strichen. In einer bestehenden Handschrift fügt Seite → PDF einfügen … die Seiten hinter der aktuellen ein, Seite → Hintergrund entfernen löst das Bild wieder. Die Hintergründe erscheinen auch in Vorschau, Seitenübersicht sowie in PNG-, PDF- und HTML-Export. PDF-Seiten liegen als Bild nur auf diesem Gerät, bis Dateien zwischen Geräten abgeglichen werden.
 
 ## 1.2.0
 

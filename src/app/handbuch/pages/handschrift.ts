@@ -76,9 +76,13 @@ const page: HandbuchPage = {
       ul(
         [b('Xournal++ und Xournal'), ' (.xopp, .xoj): Striche, Farben, Textmarker und Seitenvorlagen kommen mit.'],
         [b('InkML'), ' (.inkml): Alle Striche landen auf einer A4-Seite.'],
+        [b('PDF'), ' (.pdf): Jede Seite wird ein Seitenhintergrund, auf dem du schreibst – Folien, Arbeitsblätter, Skripte. Tinten-Anmerkungen im PDF werden zu echten Strichen, die du bearbeiten kannst.'],
       ),
-      p('Nicht übernommen werden Bilder, Textfelder und PDF-Hintergründe. Wie viele es waren, siehst du danach in der Zusammenfassung.'),
-      note('GoodNotes, Notability und Apple Notizen speichern ihre Handschrift in eigenen, nicht offengelegten Formaten. Exportiere dort als PDF – der PDF-Import kommt als Nächstes.'),
+      p('Bei Xournal++ und InkML werden Bilder und Textfelder nicht übernommen, bei Xournal++ auch keine PDF-Hintergründe (dafür das PDF selbst importieren). Wie viele es waren, siehst du danach in der Zusammenfassung.'),
+      note('GoodNotes, Notability und Apple Notizen speichern ihre Handschrift in eigenen, nicht offengelegten Formaten. Exportiere dort über „Als PDF exportieren“ und importiere das PDF hier: Der Hintergrund und eigene Seitenformate bleiben erhalten; die Schrift selbst ist dann Teil des Bildes und lässt sich nicht mehr einzeln bearbeiten.'),
+      p(b('PDF in eine bestehende Notiz einfügen')),
+      p('Öffne in der Handschrift ', b('Seite → PDF einfügen …'), ': Die Seiten des PDFs kommen hinter die aktuelle Seite, mit einem einzigen Rückgängig-Schritt. Über ', b('Seite → Hintergrund entfernen'), ' wird das PDF-Bild einer Seite wieder entfernt. Bei mehr als 200 Seiten fragt Mitschrift vorher nach.'),
+      note('PDF-Seiten werden noch nicht zwischen Geräten abgeglichen: Das Bild liegt nur auf dem Gerät, auf dem du importiert hast. Deine Striche werden normal abgeglichen; auf anderen Geräten fehlt der Hintergrund, bis Dateien abgeglichen werden.'),
 
       h2('Sync'),
       p('Jeder Strich wird einzeln abgeglichen. Schreibst du auf zwei Geräten gleichzeitig, gehen beide Striche nicht verloren.'),
@@ -87,7 +91,7 @@ const page: HandbuchPage = {
       p('Diese Dinge sind noch nicht da:'),
       ul(
         'Handschrift durchsuchen oder in Text umwandeln',
-        'PDFs importieren und beschriften',
+        'PDF-Seiten zwischen Geräten abgleichen',
         'Bilder und Textfelder auf Seiten',
         'Audio-Aufnahme zum Mitschreiben',
         'Abdeckband (Tape)',

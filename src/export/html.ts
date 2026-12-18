@@ -260,7 +260,7 @@ function block(n: PMNode, assets: Assets): string {
     }
     case 'ink':
       // Jede Seite als <img> mit SVG-Datenadresse (Papier inklusive).
-      return inkDoc(n).pages.map((p, i) => `<figure class="whiteboard"><img src="${svgDataUri(pageToSvg(p))}" alt="Handschrift, Seite ${i + 1}"></figure>`).join('');
+      return inkDoc(n).pages.map((p, i) => `<figure class="whiteboard"><img src="${svgDataUri(pageToSvg(p, { bgHref: assets.inkBgs?.get(p.bg) }))}" alt="Handschrift, Seite ${i + 1}"></figure>`).join('');
     case 'whiteboard':
       // Als <img>: Das SVG stammt aus dem Dokument und könnte beim Einfügen von außen gekommen sein.
       return a.svg ? `<figure class="whiteboard"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(a.svg)}" alt="Whiteboard"></figure>` : '';

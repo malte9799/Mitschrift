@@ -6,7 +6,9 @@ import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { plural } from '@/ui/plural';
 import { buildImport, countImport, toImportFiles } from './markdown';
 import { inkToJSON } from '@/blocks/ink/model';
-import { INK_IMPORT_ACCEPT, parseInkFile } from './ink';
+import { INK_IMPORT_ACCEPT, isPdfFile, parseInkFile } from './ink';
+import { importPdf, PdfCancelled, PDF_CONFIRM_PAGES, PDF_PROGRESS_PAGES } from './ink/pdf';
+import { setVaultImportProgress } from './vaultProgress';
 
 export type ImportKind = 'files' | 'folder';
 
@@ -73,7 +75,7 @@ function pickInk(): Promise<File[]> {
   });
 }
 
-/** Menü „Handschrift importieren“: Xournal++/Xournal/InkML-Dateien, je Datei eine neue Handschrift-Notiz. Gibt die Id der ersten neuen Notiz zurück. */
+/** Menü „Handschrift importieren“: Xournal++/Xournal/InkML-Dateien und PDFs, je Datei eine neue Handschrift-Notiz. Gibt die Id der ersten neuen Notiz zurück. */
 export async function runInkImport(): Promise<string | undefined> {
   try {
     const files = await pickInk();
@@ -81,10 +83,26 @@ export async function runInkImport(): Promise<string | undefined> {
     let created = 0;
     let firstId: string | undefined;
     const sk = { images: 0, texts: 0, backgrounds: 0, traces: 0 };
+    let pdfNotes = 0;
+    let pdfAnnots = 0;
+    let cancelled = 0;
     const errors: string[] = [];
     for (const f of files) {
       try {
-        const r = await parseInkFile(f);
+        let r;
+        if (isPdfFile(f)) {
+          try {
+            const p = await importPdf(f, {
+              confirmPages: (n) => (n > PDF_CONFIRM_PAGES ? confirmDialog(`„${f.name}“ hat ${n} Seiten. Der Import kann dauern und braucht viel Speicher. Fortfahren?`, { confirmLabel: 'Importieren' }) : Promise.resolve(true)),
+              onProgress: (done, total) => setVaultImportProgress(total > PDF_PROGRESS_PAGES ? { phase: 'pdf', done, total } : null),
+            });
+            r = { ...p, skipped: { images: 0, texts: 0, backgrounds: 0, traces: 0 } };
+            pdfNotes++;
+            pdfAnnots += p.skipped.annotations;
+          } finally {
+            setVaultImportProgress(null);
+          }
+        } else r = await parseInkFile(f);
         const note = await storage.createNote({ title: r.title, content: JSON.stringify({ type: 'doc', content: [inkToJSON(r.doc)] }) });
         firstId ??= note.id;
         created++;
@@ -93,6 +111,10 @@ export async function runInkImport(): Promise<string | undefined> {
         sk.backgrounds += r.skipped.backgrounds;
         sk.traces += r.skipped.traces;
       } catch (err) {
+        if (err instanceof PdfCancelled) {
+          cancelled++;
+          continue;
+        }
         errors.push(`${f.name}: ${err instanceof Error && err.message ? err.message : 'nicht lesbar'}`);
       }
     }
@@ -102,10 +124,12 @@ export async function runInkImport(): Promise<string | undefined> {
       sk.texts ? plural(sk.texts, 'Textfeld', 'Textfelder') : '',
       sk.backgrounds ? (sk.backgrounds === 1 ? '1 PDF-Hintergrund' : `${sk.backgrounds} PDF-Hintergründe`) : '',
       sk.traces ? plural(sk.traces, 'nicht lesbarer Strich', 'nicht lesbare Striche') : '',
+      pdfAnnots ? plural(pdfAnnots, 'PDF-Anmerkung', 'PDF-Anmerkungen') : '',
     ].filter(Boolean);
     const msg = [
-      created ? `${plural(created, 'Notiz', 'Notizen')} importiert.` : 'Es wurde nichts importiert.',
+      created ? `${plural(created, 'Notiz', 'Notizen')} importiert.` : cancelled ? 'Import abgebrochen.' : 'Es wurde nichts importiert.',
       skipped.length ? `Übersprungen: ${skipped.join(', ')}.` : '',
+      pdfNotes ? 'PDF-Seiten liegen als Bild nur auf diesem Gerät, bis Dateien abgeglichen werden.' : '',
       errors.length ? `Nicht gelesen: ${errors.join('; ')}` : '',
     ].filter(Boolean);
     await alertDialog(msg.join(' '));

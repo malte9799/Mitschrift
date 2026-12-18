@@ -1,16 +1,18 @@
 /** Export einer Handschrift: PNG je Seite, SVG je Seite, PDF mit allen Seiten. */
 import { pageDims, type InkDoc, type InkPage } from '../model';
 import { drawPaper, drawStroke, paintOrder, pageToSvg } from '../render';
+import { loadInkBg } from './useInkBg';
 import { buildPdf, type PdfPage } from './pdf';
 
-function renderPage(page: InkPage, scale: number): HTMLCanvasElement {
+async function renderPage(page: InkPage, scale: number): Promise<HTMLCanvasElement> {
+  const bg = page.bg ? await loadInkBg(page.bg) : null;
   const { w, h } = pageDims(page);
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w * scale));
   c.height = Math.max(1, Math.round(h * scale));
   const ctx = c.getContext('2d')!;
   ctx.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
-  drawPaper(ctx, page);
+  drawPaper(ctx, page, bg);
   for (const s of paintOrder(page.strokes)) drawStroke(ctx, s);
   return c;
 }
@@ -20,7 +22,7 @@ const toBlob = (c: HTMLCanvasElement, type: string, q?: number) =>
 
 /** Eine Seite als PNG. `scale` = Pixel je pt (2 ≈ 144 dpi). */
 export async function exportPagePng(page: InkPage, scale: number): Promise<Blob> {
-  return toBlob(renderPage(page, scale), 'image/png');
+  return toBlob(await renderPage(page, scale), 'image/png');
 }
 
 /** Eine Seite als SVG (Vektor). */
@@ -32,7 +34,7 @@ export function exportPageSvg(page: InkPage): Blob {
 export async function exportInkPdf(doc: InkDoc, title: string): Promise<Blob> {
   const pages: PdfPage[] = [];
   for (const p of doc.pages) {
-    const c = renderPage(p, 2);
+    const c = await renderPage(p, 2);
     const jpeg = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.92)).arrayBuffer());
     const { w, h } = pageDims(p);
     pages.push({ w, h, jpeg, iw: c.width, ih: c.height });

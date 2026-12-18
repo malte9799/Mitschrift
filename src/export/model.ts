@@ -1,5 +1,6 @@
 import { inkFromJSON, type InkDoc } from '@/blocks/ink/model';
 import { deckFromJSON, type Deck, type PresentationJSON } from '@/blocks/presentation/model';
+import { inkBgDataUri } from '@/blocks/ink/editor/previewSrc';
 import { resolveSrc } from '@/editor/image/files';
 import { hasVisualEdit, imageKey, type ImageEdit } from '@/editor/image/model';
 import { renderEdited } from '@/editor/image/pixels';
@@ -47,6 +48,8 @@ export interface Assets {
   /** `${display}:${latex}` → gerendertes MathML (Formeln). */
   math: Map<string, string>;
   /** Glossar für das Abkürzungsverzeichnis: alle Begriffe und die in der Notiz vorkommenden. */
+  /** Hintergrundbilder von Handschrift-Seiten (`file:<id>` → Data-URI, verkleinert). */
+  inkBgs?: Map<string, string>;
   glossary?: { all: TermLike[]; used: TermLike[] };
 }
 
@@ -138,7 +141,15 @@ export async function collectAssets(doc: PMNode, opts: { png?: boolean; mermaid?
   });
 
   const assets: Assets = { images: new Map(), mermaid: new Map(), math: new Map() };
+  const inkBgs = new Set<string>();
+  walk(doc, (n) => {
+    if (n.type === 'ink') for (const p of inkDoc(n).pages) if (p.bg) inkBgs.add(p.bg);
+  });
   await Promise.all([
+    ...[...inkBgs].map(async (bg) => {
+      const uri = await inkBgDataUri(bg, 1400);
+      if (uri) (assets.inkBgs ??= new Map()).set(bg, uri);
+    }),
     ...[...images].map(async ([key, { src, edit }]) => {
       try {
         let url = src;

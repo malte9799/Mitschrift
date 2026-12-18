@@ -5,6 +5,7 @@ import { pageDims, PEN_COLORS, type InkPage } from '../model';
 import { drawPaper, drawStroke, paintOrder } from '../render';
 import { emptyScene, LASER_MS, paintOverlay, unionBounds, type PageCtl, type Registry } from './pageCtl';
 import { useInView } from './useInView';
+import { useInkBg } from './useInkBg';
 
 const MAX_SIDE = 4096;
 
@@ -37,6 +38,7 @@ export const PageView = memo(function PageView({ page, index, total, rasterScale
   const visible = useInView(elRef, scrollRoot, '120% 0px', index < 2);
   const { w, h } = pageDims(page);
   const [colorOpen, setColorOpen] = useState(false);
+  const bgImg = useInkBg(page.bg);
 
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const k = Math.max(0.2, Math.min(rasterScale * dpr, MAX_SIDE / Math.max(w, h)));
@@ -110,8 +112,8 @@ export const PageView = memo(function PageView({ page, index, total, rasterScale
     const ctx = cv?.getContext('2d');
     if (!cv || !ctx) return;
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    drawPaper(ctx, { template, size, orientation, color, w: pw, h: ph, bg });
-  }, [visible, template, size, orientation, color, pw, ph, bg, px.w, px.h, k]);
+    drawPaper(ctx, { template, size, orientation, color, w: pw, h: ph, bg }, bgImg);
+  }, [visible, template, size, orientation, color, pw, ph, bg, bgImg, px.w, px.h, k]);
 
   // Tinte: nur wenn sich die Strichliste dieser Seite geändert hat (oder die Größe).
   useLayoutEffect(() => {

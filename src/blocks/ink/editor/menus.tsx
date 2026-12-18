@@ -1,15 +1,52 @@
 /** Menüs der Leiste: Papier der Seite, Export. */
 import { useState } from 'react';
 import { Icon } from '@/ui/Icon';
-import { alertDialog } from '@/ui/Dialog';
+import { alertDialog, confirmDialog } from '@/ui/Dialog';
+import { setVaultImportProgress } from '@/import/vaultProgress';
 import { saveFile } from '@/platform/saveFile';
 import { safeFilename } from '@/export/model';
 import { PAGE_SIZES, PAGE_TEMPLATES, PAPER_COLORS, SIZE_LABELS, TEMPLATE_LABELS, type InkDoc, type InkPageAttrs } from '../model';
-import { setPageAttrs, type InkRef } from '../ops';
+import { importPdf, PdfCancelled, PDF_CONFIRM_PAGES, PDF_PROGRESS_PAGES } from '@/import/ink/pdf';
+import { insertPages, setPageAttrs, type InkRef } from '../ops';
 import { exportInkPdf, exportPagePng, exportPageSvg } from './exportInk';
 
 /** Vorlage, Größe, Ausrichtung und Papierfarbe – für diese Seite oder alle. */
-export function PageMenu({ ink, doc, pageIndex }: { ink: InkRef; doc: InkDoc; pageIndex: number }) {
+function pickPdf(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf,application/pdf';
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}
+
+/** PDF wählen und seine Seiten nach der aktuellen Seite einfügen (ein Rückgängig-Schritt). */
+async function insertPdf(ink: InkRef, after: number) {
+  const file = await pickPdf();
+  if (!file) return;
+  try {
+    try {
+      const r = await importPdf(file, {
+        confirmPages: (n) => (n > PDF_CONFIRM_PAGES ? confirmDialog(`Das PDF hat ${n} Seiten. Das Einfügen kann dauern und braucht viel Speicher. Fortfahren?`, { confirmLabel: 'Einfügen' }) : Promise.resolve(true)),
+        onProgress: (done, total) => setVaultImportProgress(total > PDF_PROGRESS_PAGES ? { phase: 'pdf', done, total } : null),
+      });
+      insertPages(ink, after + 1, r.doc.pages);
+      const note = r.skipped.annotations ? ` ${r.skipped.annotations === 1 ? '1 PDF-Anmerkung' : `${r.skipped.annotations} PDF-Anmerkungen`} wurden nicht übernommen.` : '';
+      await alertDialog(`${r.doc.pages.length === 1 ? '1 Seite' : `${r.doc.pages.length} Seiten`} eingefügt. PDF-Seiten liegen als Bild nur auf diesem Gerät, bis Dateien abgeglichen werden.${note}`);
+    } catch (err) {
+      if (!(err instanceof PdfCancelled)) throw err;
+    } finally {
+      setVaultImportProgress(null);
+    }
+  } catch (err) {
+    console.error(err);
+    await alertDialog(`PDF konnte nicht eingefügt werden${err instanceof Error && err.message ? `: ${err.message}` : '.'}`);
+  }
+}
+
+export function PageMenu({ ink, doc, pageIndex, onClose }: { ink: InkRef; doc: InkDoc; pageIndex: number; onClose?: () => void }) {
   const [all, setAll] = useState(false);
   const page = doc.pages[pageIndex] ?? doc.pages[0];
   if (!page) return null;
@@ -54,6 +91,17 @@ export function PageMenu({ ink, doc, pageIndex }: { ink: InkRef; doc: InkDoc; pa
           <button key={c} type="button" className={`ik-swatch ik-paper${page.color === c ? ' is-active' : ''}`} style={{ background: c }} aria-label={`Papierfarbe ${c}`} aria-pressed={page.color === c} onClick={() => apply({ color: c })} />
         ))}
       </div>
+      <div className="ik-menu-label">Hintergrund</div>
+      {page.bg && (
+        <button type="button" className="b-pop-item ik-pop-item" onClick={() => { setPageAttrs(ink, pageIndex, { bg: '' }); onClose?.(); }}>
+          <Icon name="image" />
+          <span>Hintergrund entfernen</span>
+        </button>
+      )}
+      <button type="button" className="b-pop-item ik-pop-item" onClick={() => { onClose?.(); void insertPdf(ink, pageIndex); }}>
+        <Icon name="file" />
+        <span>PDF einfügen …</span>
+      </button>
     </div>
   );
 }

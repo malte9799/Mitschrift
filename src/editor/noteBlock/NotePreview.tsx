@@ -3,6 +3,7 @@ import type { Note } from '@/storage';
 import { resolveSrc } from '@/editor/image/files';
 import { inkFromContent, isInkContent } from '@/blocks/ink/model';
 import { pageToSvg, svgDataUri } from '@/blocks/ink/render';
+import { pageSrc } from '@/blocks/ink/editor/previewSrc';
 import { deckFromContent, isPresentationContent, normalizeSlide, slideTexts, themeOf, type SlideData } from '@/blocks/presentation/model';
 import { SlideView } from '@/blocks/presentation/render/SlideView';
 
@@ -184,11 +185,16 @@ export function NotePreview({ note }: { note: Note }) {
   const deck = useMemo(() => (isPresentationContent(note.content) ? deckFromContent(note.content) : null), [note.content]);
 
   // Handschrift: erste Seite als Bild.
-  const inkSrc = useMemo(() => {
-    if (!isInkContent(note.content)) return null;
-    const page = inkFromContent(note.content)?.pages[0];
-    return page ? svgDataUri(pageToSvg(page)) : null;
-  }, [note.content]);
+  const inkPage = useMemo(() => (isInkContent(note.content) ? (inkFromContent(note.content)?.pages[0] ?? null) : null), [note.content]);
+  const [inkSrc, setInkSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setInkSrc(inkPage ? svgDataUri(pageToSvg(inkPage)) : null);
+    if (inkPage?.bg) void pageSrc(inkPage, 500).then((s) => alive && setInkSrc(s));
+    return () => {
+      alive = false;
+    };
+  }, [inkPage]);
 
   useLayoutEffect(() => {
     const el = ref.current;

@@ -7,12 +7,12 @@ import { BarButton, useBlockBar } from '@/editor/BlockBar';
 import { InkWorkspace } from './editor/InkWorkspace';
 import { pageDims, type InkPage } from './model';
 import { useInk, type InkRef } from './ops';
-import { pageToSvg, svgDataUri } from './render';
+import { usePageSrc } from './editor/previewSrc';
 import { takeOpenOnMount } from './InkNode';
 
 /** Vorschau einer Seite; Seiten behalten ihre Identität, solange sie sich nicht ändern. */
 function PagePreview({ page }: { page: InkPage }) {
-  const src = useMemo(() => svgDataUri(pageToSvg(page)), [page]);
+  const src = usePageSrc(page, 1200);
   const { w, h } = pageDims(page);
   return <img className="ib-img" src={src} width={w} height={h} alt="" draggable={false} />;
 }

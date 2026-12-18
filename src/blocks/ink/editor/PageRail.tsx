@@ -4,6 +4,7 @@ import { Icon } from '@/ui/Icon';
 import { confirmDialog } from '@/ui/Dialog';
 import type { InkDoc, InkPage } from '../model';
 import { pageToSvg, svgDataUri } from '../render';
+import { pageSrc } from './previewSrc';
 import { addPageAfter, deletePages, duplicatePage, movePage, type InkRef } from '../ops';
 import { useInView } from './useInView';
 
@@ -22,8 +23,21 @@ const Thumb = memo(function Thumb({ page, index, total, active, editable, ink, o
   useEffect(() => {
     if (!visible) return;
     if (thumbCache.has(page)) return setSrc(thumbOf(page));
-    const t = window.setTimeout(() => setSrc(thumbOf(page)), src ? 500 : 0);
-    return () => window.clearTimeout(t);
+    let alive = true;
+    const t = window.setTimeout(() => {
+      if (!page.bg) return setSrc(thumbOf(page));
+      // Mit Hintergrundbild: erst ohne Bild zeigen, dann mit.
+      setSrc((cur) => cur ?? svgDataUri(pageToSvg(page)));
+      void pageSrc(page, 400).then((s) => {
+        if (!alive) return;
+        thumbCache.set(page, s);
+        setSrc(s);
+      });
+    }, src ? 500 : 0);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `src` nur für die Verzögerung
   }, [visible, page]);
 
