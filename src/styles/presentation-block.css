@@ -14,7 +14,7 @@
 .pb-prev{transform:rotate(90deg)}
 .pb-next{transform:rotate(-90deg)}
 .pb-pos{min-width:96px;text-align:center;font-variant-numeric:tabular-nums}
-.b-presentation-window{position:fixed;inset:0;z-index:1000;background:var(--paper);animation:wb-in .18s var(--ease) both}
+.b-presentation-window{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--paper);animation:wb-in .18s var(--ease) both}
 
 /* Präsentationsnotiz als Karte (noteBlock): erste Folie statt Textseite */
 .np-sheet.np-deck{height:auto;width:96%;left:2%;top:10%;border-radius:6px;background:none}
@@ -22,3 +22,5 @@
 
 /* Präsentationsnotiz in der Seitenleiste */
 .side-deck{width:12px;height:12px;margin-right:4px;color:var(--ink-soft);flex:none;vertical-align:-1px}
+/* Menüs und Popover über dem Vollfenster des Folien-Editors (sie hängen am body, das Fenster liegt bei z-index 1000). */
+body:has(.b-presentation-window) .b-pop{z-index:1010}

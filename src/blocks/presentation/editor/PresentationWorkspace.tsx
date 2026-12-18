@@ -215,7 +215,11 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
       editor.commands.redo();
       return;
     }
-    if (t.closest('.pe-toolbar,.pe-inspector,.pe-notes,.b-pop,.pe-rail')) {
+    // Werkzeugleiste: Nach „Form“, „Text“ usw. bleibt der Fokus auf dem Knopf. Tasten wie Entf oder Pfeile sollen
+    // dann trotzdem auf die Auswahl wirken (wie in Keynote) – nur Enter/Leertaste gehören dem Knopf.
+    const inToolbar = !!t.closest('.pe-toolbar') && !t.closest('.b-pop');
+    if (inToolbar && (e.key === 'Enter' || e.key === ' ')) return;
+    if (!inToolbar && t.closest('.pe-inspector,.pe-notes,.b-pop,.pe-rail')) {
       if (!t.closest('.pe-rail')) return;
       if (!mod) return;
     }
