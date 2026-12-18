@@ -5,6 +5,7 @@ import { passkey } from '@better-auth/passkey';
 import { bearer, emailOTP } from 'better-auth/plugins';
 import type { Env } from './env';
 import { createMailer } from './mail';
+import { claimAppLogin, coarseDevice, startAppLogin } from './appLogin';
 import { claimPairing } from './pairing';
 import { claimGrant } from './unlock';
 import { HttpError, d1Db } from './spaces';
@@ -112,6 +113,47 @@ function devicePairing(env: Env) {
         const session = await ctx.context.internalAdapter.createSession(user.id);
         await setSessionCookie(ctx, { session, user });
         return ctx.json({ userId: user.id, sealedAmk: claim.sealedAmk });
+      }),
+    },
+  } satisfies BetterAuthPlugin;
+}
+
+/**
+ * Anmeldung der Desktop-App über den System-Browser (Ablauf und Sicherheit: appLogin.ts). Als Plugin, damit Better Auth die Sitzung
+ * wie bei jeder Anmeldung ausstellt: `set-auth-token` (Bearer) für die App. Bestätigen läuft über die eigene Route `/api/app-login/approve`.
+ */
+function appLogin(env: Env) {
+  const wrap = (e: unknown): never => {
+    if (e instanceof HttpError) throw new APIError(e.status === 429 ? 'TOO_MANY_REQUESTS' : 'BAD_REQUEST', { message: e.message });
+    throw e;
+  };
+  return {
+    id: 'app-login',
+    endpoints: {
+      appLoginStart: createAuthEndpoint('/app-login/start', { method: 'POST' }, async (ctx) => {
+        const body = (ctx.body ?? {}) as { challenge?: unknown };
+        try {
+          // Woher die Anfrage kommt, sieht die Person später auf der Bestätigungsseite (gegen untergeschobene Anfragen).
+          const req = ctx.request as (Request & { cf?: { country?: string } }) | undefined;
+          const info = { device: coarseDevice(req?.headers.get('user-agent')), country: req?.cf?.country ?? null };
+          return ctx.json(await startAppLogin(d1Db(env.DB), body.challenge, info));
+        } catch (e) {
+          return wrap(e);
+        }
+      }),
+      appLoginClaim: createAuthEndpoint('/app-login/claim', { method: 'POST' }, async (ctx) => {
+        const body = (ctx.body ?? {}) as { requestId?: unknown; code?: unknown; verifier?: unknown };
+        let userId: string;
+        try {
+          userId = (await claimAppLogin(d1Db(env.DB), body.requestId, body.code, body.verifier)).userId;
+        } catch (e) {
+          return wrap(e);
+        }
+        const user = await ctx.context.internalAdapter.findUserById(userId);
+        if (!user) throw new APIError('BAD_REQUEST', { message: 'Die Anmeldung ist abgelaufen oder ungültig. Bitte in der App neu starten.' });
+        const session = await ctx.context.internalAdapter.createSession(user.id);
+        await setSessionCookie(ctx, { session, user });
+        return ctx.json({ userId: user.id });
       }),
     },
   } satisfies BetterAuthPlugin;

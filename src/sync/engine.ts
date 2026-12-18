@@ -435,10 +435,29 @@ export class SyncEngine {
     const schema = await this.o.schema();
     try {
       prosemirrorJSONToYXmlFragment(schema, json, e.doc.getXmlFragment(FIELD));
+      importSideNotes(e.doc, schema, json);
     } catch (err) {
       console.warn(`[Sync] Inhalt der Notiz ${id} ließ sich nicht übernehmen`, err);
     }
     this.dropIfUnused(noteKey(id));
+  }
+
+  /** Randnotizen aus dem Speicher nachreichen, die der Bereich noch nicht kennt (vor deren Sync hochgeladene Notizen). */
+  async addMissingSideNotes(id: string, content: string) {
+    if (!this.hasNote(id) || !content.includes('"sideNotes"')) return;
+    // Unvollständiger/unlesbarer Stand: nichts hineinschreiben, das später hochgeladen würde.
+    if (this.tainted.has(await this.docId(noteKey(id)))) return;
+    // Billige Vorprüfung: Fehlt keine ID in der Map, entfällt die Umwandlung des ganzen Textes.
+    const stored = sideNotesOf(content);
+    const e = await this.loadDoc(noteKey(id));
+    const map = sideNoteMap(e.doc);
+    if (stored.some((n) => !map.has(n.id)) && e.doc.getXmlFragment(FIELD).length) importSideNotes(e.doc, await this.o.schema(), contentToDocJson(content));
+    this.dropIfUnused(noteKey(id));
+  }
+
+  /** Notiz-JSON (Text und Randnotizen) aus einem Dokument dieses Bereichs. */
+  async contentOf(doc: Y.Doc, previous: string): Promise<string> {
+    return noteContent(doc, await this.o.schema(), previous);
   }
 
   /** Gibt den Inhalt der Notiz aus dem Bereich an den lokalen Speicher weiter (siehe `Applier.contentChanged`). */

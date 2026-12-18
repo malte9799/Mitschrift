@@ -25,6 +25,7 @@ import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
 import { betaEnabled, initBeta } from './sync/beta';
+import { AppLoginPage } from './app/AppLoginPage';
 import { PairPage } from './app/PairPage';
 import { ImpressumPage } from './legal/ImpressumPage';
 import { DatenschutzPage } from './legal/DatenschutzPage';
@@ -107,6 +108,8 @@ const router = createBrowserRouter(
             { path: '/impressum', element: <ImpressumPage /> },
             { path: '/datenschutz', element: <DatenschutzPage /> },
             ...(betaEnabled() ? [{ path: '/koppeln', element: <PairPage /> }] : []),
+            // Anmeldung der Desktop-App über den Browser.
+            { path: '/app-login', element: <AppLoginPage /> },
             { path: '*', element: <ErrorPage /> },
           ],
         },

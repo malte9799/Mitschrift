@@ -69,7 +69,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
 
   it('kennt alle Tabellen (neue Tabelle: hier und in deleteAccountData berücksichtigen)', () => {
     expect(tables()).toEqual(
-      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'share_gone', 'share_member', 'space', 'space_gone', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
+      ['account', 'account_keys', 'app_login', 'billing_event', 'd1_migrations', 'device_grant', 'passkey', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'share_gone', 'share_member', 'space', 'space_gone', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
         .filter((n) => n !== 'd1_migrations')
         .sort(),
     );
@@ -94,6 +94,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
     t.raw.prepare('INSERT INTO ws_ticket (token_hash, space_id, user_id, expires_at) VALUES (?, ?, ?, 9)').run('h3', 'user-channel', id);
     t.raw.prepare("INSERT INTO passkey_wrap (user_id, credential_id, salt, wrapped_amk, label, created_at) VALUES (?, 'cred', 's', 'w', 'Mac', 0)").run(id);
     t.raw.prepare("INSERT INTO device_grant (id, kind, user_id, created_at, expires_at) VALUES ('g1', 'request', ?, 0, 9)").run(id);
+    t.raw.prepare("INSERT INTO app_login (id, challenge, status, user_id, created_at, expires_at) VALUES ('al1', 'c', 'approved', ?, 0, 9)").run(id);
     t.raw.prepare("INSERT INTO pairing (id, poll_hash, device_key, created_at, expires_at, status, approver_id) VALUES ('p1', 'h', 'k', 0, 9, 'approved', ?)").run(id);
     t.raw.prepare("INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES ('v1', 'sign-in-otp-zoe@example.com', 'x', 0, 0, 0)").run();
     t.raw.prepare("INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES ('v2', ?, 'x', 0, 0, 0)").run(`change-email-otp-${id}:neu@example.org`);
