@@ -1,5 +1,5 @@
 /** Inspektor „Animieren“: Aufbau des Elements und Folienübergang. */
-import { BUILD_EFFECTS, SHAPES, TRANSITIONS, richText, type Build, type BuildEffect, type BuildTrigger, type Direction, type SlideElement, type TransitionType } from '../model';
+import { BUILD_EFFECTS, DEFAULT_MORPH, SHAPES, TRANSITIONS, richText, type Build, type BuildEffect, type BuildTrigger, type Direction, type MorphOptions, type SlideElement, type TransitionType } from '../model';
 import { updateSlide } from '../ops';
 import { updateAllSlides } from './deckOps';
 import { IconBtn, NumField, Row, Section, Seg, Select, Slider, usePE } from './ui';
@@ -30,6 +30,8 @@ export function AnimateTab() {
   const setBuild = (p: Partial<Build>) => single && pe.patch([single.id], (e) => ({ build: { ...(e.build as Build), ...p } }) as Partial<SlideElement>);
   const t = slide.data.transition;
   const meta = TRANSITIONS.find((x) => x.id === t.type);
+  const morph: MorphOptions = { ...DEFAULT_MORPH, ...t.morph };
+  const setMorph = (m: Partial<MorphOptions>) => pe.updateSlide((d) => ({ ...d, transition: { ...d.transition, morph: { ...DEFAULT_MORPH, ...d.transition.morph, ...m } } }));
   const builds = slide.data.elements.filter((e) => e.build).sort((a, b) => a.build!.order - b.build!.order);
 
   const chooseEffect = (id: BuildEffect | 'none') => {
@@ -115,7 +117,17 @@ export function AnimateTab() {
             <Slider label="Dauer des Übergangs" min={100} max={3000} step={50} value={t.duration} format={(v) => `${(v / 1000).toFixed(2)} s`} onChange={(v) => pe.updateSlide((d) => ({ ...d, transition: { ...d.transition, duration: v } }))} />
           </Row>
         )}
-        {t.type === 'magic' && <p className="pe-hint-s">Elemente mit gleicher Kennung bewegen sich weich zur nächsten Folie (z. B. nach „Duplizieren“).</p>}
+        {t.type === 'magic' && (
+          <>
+            <Row label="Abgleich">
+              <Select label="Abgleich der Objekte" value={morph.match} disabled={!editable} options={[{ id: 'auto', label: 'Automatisch' }, { id: 'id', label: 'Nur gleiche Objekte' }]} onChange={(v) => setMorph({ match: v as MorphOptions['match'] })} />
+            </Row>
+            <Row label="Text">
+              <Select label="Text beim Morphen" value={morph.text} disabled={!editable} options={[{ id: 'object', label: 'Ganze Objekte' }, { id: 'word', label: 'Wörter' }, { id: 'char', label: 'Zeichen' }]} onChange={(v) => setMorph({ text: v as MorphOptions['text'] })} />
+            </Row>
+            <p className="pe-hint-s">Ähnliche Objekte der beiden Folien (Formen, Bilder, Texte) werden einander zugeordnet und gehen weich ineinander über. „Nur gleiche Objekte“ verbindet nur Kopien desselben Objekts (z. B. nach „Duplizieren“).</p>
+          </>
+        )}
         {editable && (
           <button type="button" className="pe-linkbtn" onClick={() => updateAllSlides(pe.ref, (d) => ({ ...d, transition: { ...t } }))}>
             Auf alle Folien anwenden

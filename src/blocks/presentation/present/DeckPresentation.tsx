@@ -7,7 +7,8 @@ import { isTauri } from '@/platform';
 import { SLIDE_H, slideWidth, themeOf, type Deck, type SlideData } from '../model';
 import { FitSlide } from './FitSlide';
 import { PresenterView, type TimerApi } from './PresenterView';
-import { SlideLayer } from './SlideLayer';
+import { SlideLayer, TransitionContext } from './SlideLayer';
+import { planMorph } from './morph';
 import { effectiveTransition, layerVariants, type TransitionCtx } from './transitions';
 import { autoSteps, enter, firstState, jumpTo, lastState, nextState, opposite, playable, prevState, stepCount, type PlayState } from './playback';
 
@@ -103,8 +104,8 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
       const incoming = slides[to.index].data;
       const t = sameSlide || !from ? incoming.transition : effectiveTransition(outgoing, incoming, back, reduced, opposite);
       const magic = !sameSlide && !!from && t.type === 'magic';
-      const bgSame = !!outgoing && JSON.stringify(outgoing.background) === JSON.stringify(incoming.background);
-      const ctx: TransitionCtx = { t: magic && !bgSame ? { ...t, type: 'magic' } : t, toIds: new Set(incoming.elements.map((e) => e.id)) };
+      const plan = magic ? planMorph(outgoing!.elements, incoming.elements, { aspect: deck.aspect, morph: t.morph }) : undefined;
+      const ctx: TransitionCtx = { t, plan, fromIds: plan ? new Set(plan.pairs.map((p) => p.from.id)) : undefined };
       const auto = autoSteps(incoming);
       return {
         ...to,
@@ -112,10 +113,10 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
         ctx,
         magicFrom: magic ? outgoing : null,
         hold: !back && !sameSlide && auto > 0 && to.step <= auto && !!from,
-        clearBg: magic && bgSame,
+        clearBg: magic,
       };
     },
-    [slides, reduced],
+    [slides, reduced, deck.aspect],
   );
 
   const [nav, setNavState] = useState<Nav>(() => {
@@ -423,6 +424,7 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
         <div ref={viewRef} className="pp-view" onClick={onStageClick} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
           {stageW > 0 && (
             <div className="pp-stage" style={{ width: stageW, height: stageH }}>
+              <TransitionContext.Provider value={nav.ctx}>
               <AnimatePresence initial={false} custom={nav.ctx}>
                 <motion.div key={nav.index} className="pp-layer" style={{ zIndex: nav.serial }} custom={nav.ctx} variants={layerVariants} initial="enter" animate="center" exit="exit">
                   <SlideLayer
@@ -433,10 +435,13 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
                     step={shownStep}
                     magicFrom={nav.magicFrom}
                     magicMs={nav.ctx.t.duration}
+                    plan={nav.ctx.plan}
+                    textMode={nav.ctx.t.morph?.text ?? 'object'}
                     clearBg={nav.clearBg}
                   />
                 </motion.div>
               </AnimatePresence>
+              </TransitionContext.Provider>
             </div>
           )}
         </div>

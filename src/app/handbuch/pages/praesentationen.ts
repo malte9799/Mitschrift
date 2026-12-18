@@ -49,11 +49,13 @@ const page: HandbuchPage = {
         [[kbd('⌥'), ' beim Ziehen'], 'Kopie ziehen'],
       ),
 
-      h2('Übergänge, Aufbauten und Magisch bewegen'),
+      h2('Übergänge, Aufbauten und Morphen'),
       ul(
         [b('Übergang'), ': Wie eine Folie ins Bild kommt – Überblenden, Schieben, Zoom und mehr. Du stellst ihn je Folie ein.'],
         [b('Aufbau'), ': Elemente erscheinen Schritt für Schritt – per Klick, gleichzeitig oder automatisch danach. So erzählst du Punkt für Punkt.'],
-        [b('Magisch bewegen'), ': Liegt dasselbe Element auf zwei Folien nacheinander, gleitet es beim Übergang an seinen neuen Platz – samt Größe, Farbe und Drehung. Dupliziere dazu die Folie und verändere das Element auf der Kopie.'],
+        [b('Morphen (Magisch bewegen)'), ': Mitschrift sucht zu jedem Objekt der nächsten Folie sein Gegenstück – dieselbe Kopie, dasselbe Bild, ähnlicher Text oder eine Form in der Nähe – und lässt es fließend übergehen: Position, Größe, Drehung, Farbe und sogar die Form (aus einem Rechteck wird ein Kreis oder ein Stern). Am einfachsten: Folie duplizieren und auf der Kopie verändern.'],
+        [b('Abgleich'), ': ', b('Automatisch'), ' ordnet auch ähnliche Formen, Bilder und Texte zu, ', b('Nur gleiche Objekte'), ' nur echte Kopien.'],
+        [b('Text'), ': ', b('Ganze Objekte'), ' blendet geänderten Text über, bei ', b('Wörter'), ' oder ', b('Zeichen'), ' wandern gleiche Wörter bzw. Buchstaben an ihre neue Stelle.'],
       ),
 
       h2('Vorführen und Referentenansicht'),

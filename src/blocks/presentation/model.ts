@@ -210,7 +210,18 @@ export type ElementType = SlideElement['type'];
 
 export type TransitionType = 'none' | 'fade' | 'slide' | 'push' | 'zoom' | 'wipe' | 'magic';
 
+/** Einstellungen für „Morphen“ (Übergang `magic`). Fehlt das Feld: automatisch, ganze Objekte. */
+export interface MorphOptions {
+  /** `auto`: ähnliche Objekte werden zugeordnet; `id`: nur Objekte mit gleicher Kennung. */
+  match: 'auto' | 'id';
+  /** Wie Text bewegt wird: ganze Textfelder, Wort für Wort oder Zeichen für Zeichen. */
+  text: 'object' | 'word' | 'char';
+}
+
+export const DEFAULT_MORPH: MorphOptions = { match: 'auto', text: 'object' };
+
 export interface Transition {
+  morph?: MorphOptions;
   type: TransitionType;
   /** ms */
   duration: number;
@@ -262,7 +273,7 @@ export const TRANSITIONS: { id: TransitionType; label: string; directional: bool
   { id: 'push', label: 'Verdrängen', directional: true },
   { id: 'zoom', label: 'Zoomen', directional: false },
   { id: 'wipe', label: 'Wischen', directional: true },
-  { id: 'magic', label: 'Magisch bewegen', directional: false },
+  { id: 'magic', label: 'Morphen (Magisch bewegen)', directional: false },
 ];
 
 export const BUILD_EFFECTS: { id: BuildEffect; label: string; directional: boolean }[] = [

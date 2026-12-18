@@ -4,13 +4,16 @@
  */
 import type { Variants } from 'motion/react';
 import type { Direction, SlideData, Transition } from '../model';
+import type { MorphPlan } from './morph';
 
 /** Wird als `custom` an AnimatePresence und die Ebene gereicht. */
 export interface TransitionCtx {
   /** Wirksamer Übergang (bereits für Rückwärts/reduzierte Bewegung angepasst). */
   t: Transition;
-  /** Element-IDs der neuen Folie (für „Magisch bewegen“). */
-  toIds: ReadonlySet<string>;
+  /** Zuordnung der Objekte für „Morphen“ (nur bei `magic`). */
+  plan?: MorphPlan;
+  /** IDs der alten Objekte, die in ein neues übergehen (werden auf der alten Ebene nicht gezeichnet). */
+  fromIds?: ReadonlySet<string>;
 }
 
 const EASE = [0.4, 0, 0.2, 1] as const;
