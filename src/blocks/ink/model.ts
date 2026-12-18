@@ -22,7 +22,9 @@ export const INK_TOOLS: InkTool[] = ['ball', 'fountain', 'brush', 'pencil', 'hig
 export type PageTemplate = 'blank' | 'ruled' | 'narrow' | 'grid' | 'dotted' | 'cornell';
 export const PAGE_TEMPLATES: PageTemplate[] = ['blank', 'ruled', 'narrow', 'grid', 'dotted', 'cornell'];
 
-export type PageSize = 'a4' | 'a5' | 'letter' | 'square';
+/** `custom`: Maße stehen in `w`/`h` (z. B. aus einem PDF importierte Seite). */
+export type PageSize = 'a4' | 'a5' | 'letter' | 'square' | 'custom';
+/** Wählbare Größen (ohne `custom`). */
 export const PAGE_SIZES: PageSize[] = ['a4', 'a5', 'letter', 'square'];
 export type Orientation = 'portrait' | 'landscape';
 
@@ -45,6 +47,11 @@ export interface InkPageAttrs {
   orientation: Orientation;
   /** Papierfarbe (#rrggbb). */
   color: string;
+  /** Breite/Höhe in pt – nur bei `size: 'custom'`, sonst 0. */
+  w: number;
+  h: number;
+  /** Hintergrundbild der Seite (`file:<id>`, z. B. PDF-Seite), sonst ''. Liegt unter Linien und Tinte. */
+  bg: string;
 }
 
 export interface InkPage extends InkPageAttrs {
@@ -60,18 +67,19 @@ export interface InkDoc {
 
 export const PAPER_COLORS = ['#ffffff', '#fbf7ec', '#f4f1ea', '#eef3f8', '#1f2328'] as const;
 
-export const DEFAULT_PAGE: InkPageAttrs = { template: 'ruled', size: 'a4', orientation: 'portrait', color: '#ffffff' };
+export const DEFAULT_PAGE: InkPageAttrs = { template: 'ruled', size: 'a4', orientation: 'portrait', color: '#ffffff', w: 0, h: 0, bg: '' };
 
 /** Seitengrößen hochkant in pt. */
-const SIZES: Record<PageSize, [number, number]> = {
+const SIZES: Record<Exclude<PageSize, 'custom'>, [number, number]> = {
   a4: [595, 842],
   a5: [420, 595],
   letter: [612, 792],
   square: [700, 700],
 };
 
-export function pageDims(p: Pick<InkPageAttrs, 'size' | 'orientation'>): { w: number; h: number } {
-  const [a, b] = SIZES[p.size] ?? SIZES.a4;
+export function pageDims(p: Pick<InkPageAttrs, 'size' | 'orientation'> & Partial<Pick<InkPageAttrs, 'w' | 'h'>>): { w: number; h: number } {
+  if (p.size === 'custom' && p.w && p.h && p.w > 0 && p.h > 0) return { w: p.w, h: p.h };
+  const [a, b] = SIZES[p.size as Exclude<PageSize, 'custom'>] ?? SIZES.a4;
   return p.orientation === 'landscape' ? { w: b, h: a } : { w: a, h: b };
 }
 
@@ -94,7 +102,7 @@ export const TEMPLATE_LABELS: Record<PageTemplate, string> = {
   cornell: 'Cornell',
 };
 
-export const SIZE_LABELS: Record<PageSize, string> = { a4: 'A4', a5: 'A5', letter: 'US Letter', square: 'Quadrat' };
+export const SIZE_LABELS: Record<PageSize, string> = { a4: 'A4', a5: 'A5', letter: 'US Letter', square: 'Quadrat', custom: 'Eigenes Format' };
 
 export const TOOL_LABELS: Record<InkTool, string> = {
   ball: 'Kugelschreiber',
@@ -123,10 +131,15 @@ export function newPage(attrs: Partial<InkPageAttrs> = {}): InkPage {
 
 export function normalizePageAttrs(a: Partial<Record<keyof InkPageAttrs, unknown>> | undefined): InkPageAttrs {
   const template = PAGE_TEMPLATES.includes(a?.template as PageTemplate) ? (a!.template as PageTemplate) : DEFAULT_PAGE.template;
-  const size = PAGE_SIZES.includes(a?.size as PageSize) ? (a!.size as PageSize) : DEFAULT_PAGE.size;
+  const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN);
+  const w = num(a?.w);
+  const h = num(a?.h);
+  const custom = a?.size === 'custom' && w > 0 && h > 0 && w < 20000 && h < 20000;
+  const size = custom ? 'custom' : PAGE_SIZES.includes(a?.size as PageSize) ? (a!.size as PageSize) : DEFAULT_PAGE.size;
+  const bg = typeof a?.bg === 'string' && a.bg.startsWith('file:') ? a.bg : '';
   const orientation: Orientation = a?.orientation === 'landscape' ? 'landscape' : 'portrait';
   const color = typeof a?.color === 'string' && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : DEFAULT_PAGE.color;
-  return { template, size, orientation, color };
+  return { template, size, orientation, color, w: custom ? w : 0, h: custom ? h : 0, bg };
 }
 
 /* ---------------------------------------------------------------- Punkt-Kodierung */

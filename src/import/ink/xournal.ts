@@ -55,13 +55,18 @@ export function parseXournal(bytes: Uint8Array, fileName = ''): InkImport {
     const strokes: InkStroke[] = [];
     for (const layer of kids(pg, 'layer')) readLayer(layer, strokes, skipped);
     const dst = closestPage(w, h);
+    // Passt eine Standardgröße (±2 pt), wird sie übernommen; sonst bleibt das Originalformat (eigenes Format).
+    const exact = Math.abs(dst.w - w) <= 2 && Math.abs(dst.h - h) <= 2;
     pages.push({
       id: newId(),
       template,
-      size: dst.size,
-      orientation: dst.orientation,
+      size: exact ? dst.size : 'custom',
+      orientation: exact ? dst.orientation : w > h ? 'landscape' : 'portrait',
       color,
-      strokes: fitStrokes(strokes, w, h, dst.w, dst.h),
+      w: exact ? 0 : w,
+      h: exact ? 0 : h,
+      bg: '',
+      strokes: exact ? fitStrokes(strokes, w, h, dst.w, dst.h) : strokes,
     });
   }
   if (!pages.length) throw new Error('Die Datei enthält keine Seiten.');

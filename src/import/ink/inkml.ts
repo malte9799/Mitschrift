@@ -91,6 +91,6 @@ export function parseInkml(bytes: Uint8Array, fileName = ''): InkImport {
       s.pts[k + 1] += margin;
     }
   }
-  const page: InkPage = { id: newId(), template: 'blank', size: 'a4', orientation: 'portrait', color: '#ffffff', strokes: fitted };
+  const page: InkPage = { id: newId(), template: 'blank', size: 'a4', orientation: 'portrait', color: '#ffffff', w: 0, h: 0, bg: '', strokes: fitted };
   return { doc: { pages: [page] }, title: titleFrom(fileName, 'InkML'), skipped };
 }

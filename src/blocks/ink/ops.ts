@@ -199,8 +199,10 @@ export function insertPages(ref: InkRef, at: number, pages: InkPage[]) {
 export function addPageAfter(ref: InkRef, after: number) {
   const doc = readInk(ref);
   const prev = doc?.pages[Math.max(0, Math.min(after, (doc?.pages.length ?? 1) - 1))];
-  const { template, size, orientation, color } = prev ?? normalizePageAttrs(undefined);
-  return insertPages(ref, after + 1, [{ id: newId(), template, size, orientation, color, strokes: [] }]);
+  // Hintergrundbild (z. B. PDF-Seite) nicht übernehmen – neue Seite ist leer, aber gleich groß.
+  const attrs = { ...(prev ?? normalizePageAttrs(undefined)), bg: '' };
+  const { template, size, orientation, color, w, h, bg } = attrs;
+  return insertPages(ref, after + 1, [{ id: newId(), template, size, orientation, color, w, h, bg, strokes: [] }]);
 }
 
 export function duplicatePage(ref: InkRef, index: number) {

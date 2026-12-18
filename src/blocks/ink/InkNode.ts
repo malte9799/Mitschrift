@@ -82,6 +82,9 @@ export const InkPageNode = Node.create({
       size: plain('size', DEFAULT_PAGE.size),
       orientation: plain('orientation', DEFAULT_PAGE.orientation),
       color: plain('color', DEFAULT_PAGE.color),
+      bg: plain('bg', ''),
+      w: { default: 0, parseHTML: (el: HTMLElement) => Number(el.getAttribute('data-w')) || 0, renderHTML: (a: Record<string, unknown>) => ({ 'data-w': String(a.w) }) },
+      h: { default: 0, parseHTML: (el: HTMLElement) => Number(el.getAttribute('data-h')) || 0, renderHTML: (a: Record<string, unknown>) => ({ 'data-h': String(a.h) }) },
     };
   },
 

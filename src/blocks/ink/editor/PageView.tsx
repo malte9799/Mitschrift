@@ -104,14 +104,14 @@ export const PageView = memo(function PageView({ page, index, total, rasterScale
   }, [ctl, registry, page.id, onPageRef]);
 
   // Papier: nur bei geänderten Eigenschaften oder Größe.
-  const { template, size, orientation, color } = page;
+  const { template, size, orientation, color, w: pw, h: ph, bg } = page;
   useLayoutEffect(() => {
     const cv = paperRef.current;
     const ctx = cv?.getContext('2d');
     if (!cv || !ctx) return;
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    drawPaper(ctx, { template, size, orientation, color });
-  }, [visible, template, size, orientation, color, px.w, px.h, k]);
+    drawPaper(ctx, { template, size, orientation, color, w: pw, h: ph, bg });
+  }, [visible, template, size, orientation, color, pw, ph, bg, px.w, px.h, k]);
 
   // Tinte: nur wenn sich die Strichliste dieser Seite geändert hat (oder die Größe).
   useLayoutEffect(() => {
