@@ -7,7 +7,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { applyStyle, contentStyleOf, svgDataUrl } from '@/blocks/svg/model';
 import { glossaryRows, plotSummary, plotSvg, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 import { gradientStyle, safeGradient } from '@/editor/highlight';
 
@@ -169,6 +169,8 @@ function block(n: PMNode, assets: Assets): string {
       return `<blockquote>${blocks(n.content, assets)}</blockquote>`;
     case 'noteBlock':
       return block(noteBlockAsParagraph(n), assets);
+    case 'presentationLink':
+      return block(presentationLinkAsParagraph(n), assets);
     case 'smartLink':
       return block(smartLinkAsParagraph(n), assets);
     case 'mathBlock': {

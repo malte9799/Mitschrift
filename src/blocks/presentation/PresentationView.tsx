@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { Icon } from '@/ui/Icon';
@@ -6,8 +6,7 @@ import { useEditable } from '@/editor/useEditable';
 import { BarButton, useBlockBar } from '@/editor/BlockBar';
 import { PresentationWorkspace } from './editor/PresentationWorkspace';
 import { DeckPresentation } from './present/DeckPresentation';
-import { SlideView } from './render/SlideView';
-import { slideTitle, themeOf } from './model';
+import { DeckCard } from './DeckCard';
 import { readDeck, useDeck, type DeckRef } from './ops';
 import { takeOpenOnMount } from './PresentationNode';
 
@@ -31,18 +30,6 @@ export function PresentationView({ editor, getPos }: NodeViewProps) {
     if (editing || play) (editor.view.dom as HTMLElement).blur();
   }, [editing, play, editor]);
 
-  // Breite der Vorschau folgen
-  const stageRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(Math.floor(el.clientWidth)));
-    ro.observe(el);
-    setWidth(Math.floor(el.clientWidth));
-    return () => ro.disconnect();
-  }, [deck === null]);
-
   // Esc schließt das Editor-Fenster (das Vorführen behandelt Esc selbst).
   useEffect(() => {
     if (!editing || play) return;
@@ -57,12 +44,7 @@ export function PresentationView({ editor, getPos }: NodeViewProps) {
   }, [editing, play]);
 
   if (!deck) return <NodeViewWrapper className="b-block b-presentation" data-interactive="" />;
-  const count = deck.slides.length;
-  const i = Math.min(index, count - 1);
-  const slide = deck.slides[i];
-  const theme = themeOf(deck.theme);
-  const ratio = deck.aspect === '4:3' ? '4 / 3' : '16 / 9';
-  const go = (d: number) => setIndex((x) => Math.max(0, Math.min(count - 1, x + d)));
+  const i = Math.min(index, deck.slides.length - 1);
   const startPlay = (from: number, presenter = false) => setPlay({ from, presenter });
 
   return (
@@ -74,45 +56,25 @@ export function PresentationView({ editor, getPos }: NodeViewProps) {
         </>,
       )}
       <div contentEditable={false}>
-        <div className="b-block-head">
-          <span className="b-block-badge">
-            <Icon name="present" /> Präsentation
-          </span>
-          <span className="pb-side">
-            <span className="pb-count">{count === 1 ? '1 Folie' : `${count} Folien`}</span>
-            {editable && (
-              <button type="button" className="b-chip-btn" onClick={() => setEditing(true)}>
-                <Icon name="pencil" /> Bearbeiten
+        <DeckCard
+          deck={deck}
+          index={i}
+          onIndex={setIndex}
+          onSlideClick={() => (editable ? setEditing(true) : startPlay(i))}
+          slideLabel={editable ? 'Präsentation bearbeiten' : 'Präsentation ansehen'}
+          actions={
+            <>
+              {editable && (
+                <button type="button" className="b-chip-btn" onClick={() => setEditing(true)}>
+                  <Icon name="pencil" /> Bearbeiten
+                </button>
+              )}
+              <button type="button" className="b-chip-btn" onClick={() => startPlay(i)}>
+                <Icon name="present" /> Präsentieren
               </button>
-            )}
-            <button type="button" className="b-chip-btn" onClick={() => startPlay(i)}>
-              <Icon name="present" /> Präsentieren
-            </button>
-          </span>
-        </div>
-
-        <div className="pb-stage" ref={stageRef} style={{ aspectRatio: ratio }}>
-          <button
-            type="button"
-            className="pb-slide"
-            onClick={() => (editable ? setEditing(true) : startPlay(i))}
-            aria-label={editable ? 'Präsentation bearbeiten' : 'Präsentation ansehen'}
-          >
-            {width > 0 && <SlideView data={slide.data} theme={theme} aspect={deck.aspect} width={width} mode="thumb" />}
-          </button>
-        </div>
-
-        <div className="pb-nav">
-          <button type="button" className="pb-arrow" onClick={() => go(-1)} disabled={i === 0} aria-label="Vorherige Folie">
-            <Icon name="chevron" className="pb-prev" />
-          </button>
-          <span className="pb-pos" title={slideTitle(slide.data) || undefined}>
-            Folie {i + 1} von {count}
-          </span>
-          <button type="button" className="pb-arrow" onClick={() => go(1)} disabled={i >= count - 1} aria-label="Nächste Folie">
-            <Icon name="chevron" className="pb-next" />
-          </button>
-        </div>
+            </>
+          }
+        />
       </div>
 
       {editing &&

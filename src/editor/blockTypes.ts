@@ -3,6 +3,7 @@ import type { IconName } from '@/ui/Icon';
 import { calloutLabels } from './CalloutNode';
 import { dividerLabels } from './Divider';
 import { startNoteBlockPicker } from './NoteLink';
+import { startPresentationPicker } from '@/blocks/presentation/PresentationPicker';
 import { insertInlineMath } from './math/MathNodes';
 import { insertFootnote } from './Footnote';
 import { lockSelection } from '@/blocks/revision/lock';
@@ -206,7 +207,7 @@ export const blockTypes: BlockTypeDef[] = [
     icon: 'present',
     category: 'rich',
     keywords: ['präsentation', 'praesentation', 'folien', 'slides', 'keynote', 'vortrag', 'powerpoint'],
-    run: (editor) => editor.chain().focus().insertPresentation().run(),
+    run: (editor) => void startPresentationPicker(editor),
   },
   {
     id: 'plot',

@@ -24,3 +24,14 @@
 .side-deck{width:12px;height:12px;margin-right:4px;color:var(--ink-soft);flex:none;vertical-align:-1px}
 /* Menüs und Popover über dem Vollfenster des Folien-Editors (sie hängen am body, das Fenster liegt bei z-index 1000). */
 body:has(.b-presentation-window) .b-pop{z-index:1010}
+
+/* Verknüpfte Präsentationsnotiz (presentationLink) */
+.pb-link{flex:1 1 0;min-width:0;margin:0 12px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}
+.pb-link:hover{color:var(--accent);text-decoration:underline}
+
+/* Auswahl beim Einfügen */
+.pp-pop{width:320px;max-width:calc(100vw - 16px)}
+.pp-list{max-height:260px;overflow-y:auto}
+.pp-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-date{flex:none;font-size:12px;color:var(--ink-faint)}
+.pp-pop .b-pop-item.is-hot{background:var(--hover)}

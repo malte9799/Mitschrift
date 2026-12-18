@@ -88,6 +88,7 @@ const page: HandbuchPage = {
 
       h2('Präsentation als Block im Text'),
       p('Du kannst eine Präsentation auch in eine normale Notiz einbetten: ', b('/Präsentation'), ' einfügen (oder ', b('/folien'), ', ', b('/keynote'), '). Im Text erscheint eine Karte mit der aktuellen Folie, Pfeilen zum Blättern und den Knöpfen ', b('Bearbeiten'), ' und ', b('Präsentieren'), '. Der Editor öffnet sich im Vollbild – mit Esc oder ', b('Fertig'), ' kommst du zurück.'),
+      p('Gibt es schon Präsentationsnotizen, fragt dich ', b('/Präsentation'), ', ob du eine ', b('neue Präsentation'), ' anlegen oder eine ', b('vorhandene'), ' wählen willst. Eine gewählte Präsentation bleibt mit ihrer Notiz verbunden: Die Karte zeigt immer den aktuellen Stand, jede Änderung dort erscheint überall. Die Knöpfe heißen dann ', b('Öffnen'), ' und ', b('Präsentieren'), '.'),
       p('Eine Präsentationsnotiz lässt sich in andere Notizen verlinken; dort erscheint ihre erste Folie als Vorschau. Beim Export als Text, Markdown oder PDF landen Folientexte und Notizen als Abschnitte je Folie im Dokument, und die Suche findet sie ebenfalls (', b('ist:präsentation'), ' zeigt nur Präsentationen).'),
     ],
   }),

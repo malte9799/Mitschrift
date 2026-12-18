@@ -35,9 +35,12 @@ const doc: DebugDoc = {
   key: 'presentation',
   title: 'Debug: Präsentation',
   blocks: ['presentation'],
-  doc: debugPage(
-    'Block öffnen (Bearbeiten), Folien umblättern, „Präsentieren“ starten: Aufbau mit Klick, Übergang „Magisch bewegen“ (Folie 3 → 4), Referentenansicht mit Notizen.',
-    deckToJSON(deck) as unknown as ReturnType<typeof block>,
-  ),
+  version: 2,
+  doc: (ids) =>
+    debugPage(
+      'Block öffnen (Bearbeiten), Folien umblättern, „Präsentieren“ starten: Aufbau mit Klick, Übergang „Magisch bewegen“ (Folie 3 → 4), Referentenansicht mit Notizen. Darunter eine verknüpfte Präsentationsnotiz (Öffnen, Präsentieren); in einer leeren Zeile „/Präsentation“ tippt die Auswahl an.',
+      deckToJSON(deck) as unknown as ReturnType<typeof block>,
+      block('presentationLink', { noteId: ids['praesentation-notiz'], title: 'Debug: Präsentationsnotiz' }),
+    ),
 };
 export default doc;

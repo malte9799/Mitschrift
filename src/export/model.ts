@@ -71,6 +71,12 @@ export function noteBlockAsParagraph(n: PMNode): PMNode {
   return { type: 'paragraph', content: [{ type: 'text', text: untitled(String(a.title ?? '')), marks: [{ type: 'link', attrs: { href: `/n/${a.id}` } }] }] };
 }
 
+/** Verknüpfte Präsentationsnotiz für Exporte: ein Absatz mit dem Link auf die Notiz. */
+export function presentationLinkAsParagraph(n: PMNode): PMNode {
+  const a = n.attrs ?? {};
+  return { type: 'paragraph', content: [{ type: 'text', text: untitled(String(a.title ?? '')), marks: [{ type: 'link', attrs: { href: `/n/${a.noteId}` } }] }] };
+}
+
 /** Smart-Link-Block (Karte/Bild/Video/Audio) für Exporte: ein Absatz mit dem externen Link. */
 export function smartLinkAsParagraph(n: PMNode): PMNode {
   const a = n.attrs ?? {};
