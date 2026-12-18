@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { isTauri } from '@/platform';
 import type { IconName } from '@/ui/Icon';
-import { betaEnabled } from '@/sync/beta';
 
 /** Einstellungen als eigene Seite: Pfade der Bereiche, Rückweg und die Aktionen, die das Menü bereitstellt. */
 
@@ -77,8 +76,8 @@ export const NAV: { id: SectionId; label: string; icon: IconName }[][] = [
   ],
 ];
 
-/** Navigation ohne Bereiche, die gerade nicht gelten (Konto nur mit Sync), und ohne leere Gruppen. */
-export const visibleNav = () => NAV.map((g) => g.filter((i) => i.id !== 'account' || betaEnabled())).filter((g) => g.length > 0);
+/** Navigation ohne leere Gruppen. */
+export const visibleNav = () => NAV.filter((g) => g.length > 0);
 
 /** Zuletzt offener Bereich (am Desktop öffnet `/einstellungen` dort). */
 let last: SectionId = 'vault';

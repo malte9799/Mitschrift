@@ -15,7 +15,6 @@ import { getActiveAdapter } from '@/storage';
 import { emitExternalChange } from '@/storage/changes';
 import { activeAppVaultId } from '@/storage/appVaults';
 import { getFolderAdapter, getVaultState } from '@/storage/vault';
-import { betaEnabled } from './beta';
 import { fromBase64Url, generateSecret, generateSpaceId } from './crypto';
 import { SyncDb } from './db';
 import type { OpenNote, SyncEngine } from './engine';
@@ -92,7 +91,6 @@ export function setSharingEngine(e: SyncEngine | null) {
 /** Beim Start, nach Anmeldung und wenn sich der Sync-Zustand ändert. Mehrfach aufrufbar. */
 export async function startSharing(): Promise<void> {
   const my = ++token;
-  if (!betaEnabled()) return stopSharing();
   const key = vaultKey();
   const storage = registryStorage();
   if (!key || !storage) return stopSharing();

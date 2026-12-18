@@ -61,7 +61,7 @@ Sync ist eine **Option eines Vaults**, kein globaler Schalter: ein Vault wird al
 - **Name in der Cloud:** mit dem Bereichs-Schlüssel verschlüsselt (`space.name_enc`), an den Bereich gebunden; Umbenennen aktualisiert ihn.
 - **Zweites Gerät:** Nach der Anmeldung zeigt die Vault-Verwaltung „In der Cloud“ (eigene, aktive Bereiche, die hier noch nicht verknüpft sind) mit „Im App-Speicher öffnen“ oder „In Ordner laden“ (nur wo Ordner gehen; der Ordner muss neu oder leer sein). Danach ist es ein normaler lokaler Vault mit Sync.
 - **Ausschalten:** „Cloud-Kopie behalten“ trennt nur dieses Gerät (andere synchronisieren weiter, Notizen bleiben); „löschen“ entfernt den Bereich auf dem Server (Besitzer). Andere Geräte erhalten beim nächsten Start 410 und schalten den Sync lokal ab („nicht mehr synchronisiert“), ohne Notizen zu verlieren.
-- **Einschalten** braucht ein Abo; ohne Abo erscheint die Abo-Ansicht. Der Schalter „Sync (experimentell)“ blendet alles ein oder aus.
+- **Einschalten** braucht ein Abo; ohne Abo erscheint die Abo-Ansicht. Sync ist seit <unreleased> regulär verfügbar, der frühere Schalter „Sync (experimentell)“ ist entfernt (alte `?beta=…`-Links bleiben wirkungslos, der gespeicherte Schalter wird beim Start gelöscht).
 
 ## 1. Accounts & Login
 
@@ -452,7 +452,7 @@ Lokal ausprobieren: `wrangler dev --test-scheduled`, dann `curl "http://localhos
 
 ## 5. Account-Verwaltung (Einstellungen → „Konto“)
 
-Gebaut (nur mit Beta-Schalter), als eigene Einträge unter „Konto“:
+Gebaut, als eigene Einträge unter „Konto“:
 
 - **Konto:** Anmeldung, Verschlüsselung (einrichten/entsperren), Abo, Geräte (Sitzungen einzeln oder überall abmelden). Schon vorher da.
 - **Profil:** Anzeigename (`updateUser` von Better Auth) und E-Mail-Adresse ändern über den Better-Auth-Ablauf `emailOtp.requestEmailChange` / `changeEmail`:
@@ -526,7 +526,7 @@ Nicht gefunden: Analytics, Fehler-Tracking (Sentry o. Ä.), Werbung, Schriften-C
 | 4b | **Konto-Verwaltung**: Profil (Name, E-Mail mit Code), Entsperr-Wege, Bereiche/Rollen/Verlassen/Löschen, Speicherzähler, vollständiges Konto-Löschen – **gebaut** | – |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); Polar (Checkout, Portal, Webhook) gebaut, Betrieb noch offen; Rechtstexte als Entwurf gebaut (Betreiber-Angaben fehlen noch) | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor – **gebaut**; Link-Freigabe (lesen/bearbeiten ohne Konto, Widerruf, Vermittlung über Mitglieder-Geräte) – **gebaut** | 2 Wochen |
-| 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
+| 6 | Passkey-Anmeldung (Web: gebaut; App über System-Browser offen), Ordner-Vaults, Team-Plan | später |
 
 Phase 3 ist der riskante Teil (Yjs-Umbau des Editors, 20k Notizen, Offline-Fälle) – dafür früh einen
 Prototyp mit zwei Browsern bauen, bevor Accounts/Bezahlung poliert werden. Passend zur Release-Bündelung kommt

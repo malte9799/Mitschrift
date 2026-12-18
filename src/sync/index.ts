@@ -7,7 +7,6 @@ import { getKeyState, refreshKeyState } from '@/account/keyState';
 import { currentUser } from '@/account/useSession';
 import { isTauri } from '@/platform';
 import { choiceDialog } from '@/ui/Dialog';
-import { betaEnabled } from './beta';
 import { KeyRing } from './crypto';
 import { SyncDb } from './db';
 import type { SyncEngine, SyncStatus } from './engine';
@@ -150,7 +149,7 @@ export function getEngine() {
 
 /** Sync ist für den offenen Vault eingerichtet und läuft (App-Speicher oder Ordner). */
 export function syncConfigured() {
-  return betaEnabled() && !!getSyncConfig() && runnableKind();
+  return !!getSyncConfig() && runnableKind();
 }
 
 /**
@@ -173,7 +172,6 @@ export const getMyRole = () => myRole;
 
 /** Beim Start aufrufen, nachdem der Speicherort feststeht. Ohne Anmeldung/Entsperren bleibt der Sync aus; erneut aufrufen, wenn sich das ändert. */
 export function startSync(): Promise<void> {
-  if (!betaEnabled()) return Promise.resolve();
   // Noch nichts zu starten (kein Vault mit Sync offen): nicht als „gestartet“ merken, sonst bliebe ein späteres Einschalten ohne Wirkung.
   if (!engine && (!getSyncConfig() || !runnableKind())) return Promise.resolve();
   const gen = generation;
@@ -378,7 +376,7 @@ async function pushCloudName(spaceId: string, ring: KeyRing, name = currentVault
 export async function renameVault(appVaultId: string, name: string): Promise<void> {
   renameAppVault(appVaultId, name);
   const spaceId = appVaultSpace(appVaultId);
-  if (!spaceId || !betaEnabled()) return;
+  if (!spaceId) return;
   try {
     const ring = spaceId === link?.spaceId && keyRing ? keyRing : await loadKeyRing(spaceId);
     if (ring) await pushCloudName(spaceId, ring, getAppVault(appVaultId)?.name ?? name);

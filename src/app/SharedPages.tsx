@@ -7,7 +7,6 @@ import { guestColor } from '@/sync/guest';
 import { ShareSession, httpShareTransport, shareKeyRing } from '@/sync/share';
 import { fetchSharedOne, markSeen, useSharedWithMe, type SharedItem } from '@/sync/sharing';
 import { apiBase } from '@/sync/transport';
-import { betaEnabled } from '@/sync/beta';
 import { ShareBody, useStatus, useTitle } from './SharePage';
 import type { LayoutContext } from './AppLayout';
 import '@/styles/share.css';
@@ -34,7 +33,6 @@ function Bar({ title, sub }: { title: string; sub?: string }) {
 function useGate() {
   const { user } = useSession();
   const keys = useKeyState();
-  if (!betaEnabled()) return { ready: false, node: <p className="trash-hint">Teilen ist Teil von „Sync (experimentell)“. Schalte ihn in den Einstellungen ein.</p> };
   if (user === undefined) return { ready: false, node: <p className="trash-hint">Wird geladen …</p> };
   if (!user)
     return {

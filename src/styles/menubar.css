@@ -124,7 +124,6 @@
 .mb-settings-value{font-size:13.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
 .mb-settings select{font:inherit;font-size:14px;padding:7px 12px;border-radius:10px;border:0;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}
 .mb-settings-btns{display:flex;gap:8px}
-.mb-sync-switch{display:flex;align-items:center;gap:14px}
 .mb-seg{display:inline-flex;padding:3px;gap:2px;border-radius:12px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .mb-seg button{all:unset;box-sizing:border-box;padding:6px 12px;border-radius:9px;font-size:13.5px;color:var(--ink-soft);cursor:default}
 .mb-seg button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}

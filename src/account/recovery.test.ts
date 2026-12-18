@@ -9,7 +9,6 @@ const OLD = generateRecoveryKey();
 const server = { wrapped: '', puts: 0 };
 const saved: Uint8Array[] = [];
 
-vi.mock('@/sync/beta', () => ({ betaEnabled: () => true }));
 vi.mock('./client', () => {
   class ApiError extends Error {
     constructor(

@@ -12,13 +12,11 @@ import { TRASH_DAYS } from './actions';
 import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
-import { BillingSettings, DeleteAccountButton, DevicesSettings, EmailSetting, EncryptionAction, NameSetting, PasskeySettings, SignInOutButton, SignInPasskeySettings, encryptionText, openKeyDialog, useBilling, useKeyState, useSession } from '@/account';
+import { BillingSettings, DeleteAccountButton, DevicesSettings, EmailSetting, EncryptionAction, NameSetting, PasskeySettings, SignInOutButton, SignInPasskeySettings, encryptionText, openKeyDialog, useBilling, useKeyState, useProbeSession, useSession } from '@/account';
 import { describeBilling } from '@/account/billing';
 import { SpacesSettings } from './SpacesSettings';
 import { LegalLinks } from '@/legal/LegalLinks';
-import { betaEnabled } from '@/sync/beta';
 import { SyncSettings } from './SyncSettings';
-import { SyncSwitch } from './SyncSwitch';
 import { folderSupported, useVaultState } from '@/storage/vault';
 import { builtinStorageName, isTauri } from '@/platform';
 import { Icon } from '@/ui/Icon';
@@ -239,6 +237,8 @@ function useEntries(actions: Actions): Entry[] {
   const { theme: codeTheme, setCodeTheme } = useCodeTheme();
   const vault = useVaultState();
   const account = useSession();
+  const { section: probeSlug } = useParams();
+  useProbeSession(sectionFromSlug(probeSlug) === 'account');
   const keyState = useKeyState();
   const billing = useBilling(account.user?.id);
   const [status, setStatus] = useState<StorageStatus | null>(null);
@@ -675,31 +675,17 @@ function useEntries(actions: Actions): Entry[] {
     {
       section: 'vaultSync',
       group: 'Sync',
-      title: 'Sync (experimentell)',
-      hint: 'Ende-zu-Ende-verschlüsselt zwischen deinen Geräten abgleichen und Notizen teilen. Braucht ein Konto. Ausgeschaltet bleibt alles lokal, Konto und Sync sind dann ausgeblendet.',
-      keywords: 'sync konto beta experimentell synchronisieren teilen cloud datenschutz',
-      control: <SyncSwitch onNavigate={actions.openRoute} />,
+      title: 'Sync für diesen Vault',
+      hint: 'Den offenen Vault zwischen deinen Geräten abgleichen. Ein- und ausschalten geht je Vault; der Server sieht keine Inhalte und keine Namen.',
+      keywords: 'sync synchronisieren geräte cloud vault ausschalten einschalten konto teilen datenschutz',
+      wide: true,
+      control: <SyncSettings />,
     },
-    ...(!betaEnabled()
-      ? []
-      : [
-          {
-            section: 'vaultSync' as const,
-            group: 'Sync',
-            title: 'Sync für diesen Vault',
-            hint: 'Den offenen Vault zwischen deinen Geräten abgleichen. Ein- und ausschalten geht je Vault; der Server sieht keine Inhalte und keine Namen.',
-            keywords: 'sync synchronisieren geräte cloud vault ausschalten einschalten',
-            wide: true,
-            control: <SyncSettings />,
-          },
-        ]),
     { section: 'files', group: 'Dateien', title: 'Dateien', keywords: 'anhänge pdf bilder belegt speicherplatz dateien aufräumen', bare: true, control: <FilesView /> },
     { section: 'trash', group: 'Papierkorb', title: 'Papierkorb', keywords: 'gelöscht wiederherstellen papierkorb leeren', bare: true, control: <TrashView /> },
     { section: 'vaults', group: 'Alle Vaults', title: 'Alle Vaults', keywords: 'vaults wechseln anlegen neu öffnen entfernen verwalten cloud', bare: true, control: <VaultManager mode="settings" /> },
-    // ---- Konto (nur mit eingeschaltetem Sync) ----
-    ...(!betaEnabled()
-      ? []
-      : !account.user
+    // ---- Konto ----
+    ...(!account.user
       ? [
           {
             section: 'account' as const,

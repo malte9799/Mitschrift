@@ -33,7 +33,6 @@ import { Presentation, buildSlides, slideAt } from './Presentation';
 import { SharePopover } from './SharePopover';
 import { clearShareRequest, useShareRequest } from './shareStore';
 import { useItemShare } from '@/sync/sharing';
-import { betaEnabled } from '@/sync/beta';
 
 const PANEL_KEY = 'mitschrift-panel-open';
 
@@ -117,7 +116,6 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   const moreBtn = useRef<HTMLButtonElement>(null);
   const itemShare = useItemShare(id);
   const shared = !!(itemShare.own || itemShare.via);
-  const beta = betaEnabled();
   // „Teilen …“ aus Menüleiste oder Kontextmenü: Popover an dem Knopf öffnen, der gerade sichtbar ist.
   const shareReq = useShareRequest();
   useEffect(() => {
@@ -321,10 +319,10 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               {Math.round(docZoom * 100)} %
             </button>
           )}
-          {/* Teilen, Exportieren, Transferieren: der Reiter „Teilen“ darin braucht den Beta-Schalter. */}
+          {/* Teilen, Exportieren, Transferieren */}
           {!secondary && (
-            <button ref={shareBtn} type="button" className="share-btn desk-only in-topbar" onClick={(e) => setShareAnchor(shareAnchor ? null : e.currentTarget)} title={beta ? 'Teilen, exportieren, transferieren' : 'Exportieren, transferieren'} aria-haspopup="dialog">
-              <Icon name={shared && beta ? 'group' : 'link'} /> {beta ? (shared ? 'Geteilt' : 'Teilen') : 'Exportieren'}
+            <button ref={shareBtn} type="button" className="share-btn desk-only in-topbar" onClick={(e) => setShareAnchor(shareAnchor ? null : e.currentTarget)} title="Teilen, exportieren, transferieren" aria-haspopup="dialog">
+              <Icon name={shared ? 'group' : 'link'} /> {shared ? 'Geteilt' : 'Teilen'}
             </button>
           )}
           <button type="button" className="icon-btn desk-only in-topbar" onClick={() => present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
@@ -402,7 +400,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
         <Popover anchor={moreAnchor} onClose={() => setMoreAnchor(null)} align="end" label="Weitere Aktionen">
           <div className="b-pop-list">
             <button type="button" className="b-pop-item" onClick={() => { const a = moreAnchor; setMoreAnchor(null); setShareAnchor(a); }}>
-              <Icon name={shared && beta ? 'group' : 'link'} className="b-pop-icon" /> {beta ? (shared ? 'Geteilt' : 'Teilen') : 'Exportieren'}
+              <Icon name={shared ? 'group' : 'link'} className="b-pop-icon" /> {shared ? 'Geteilt' : 'Teilen'}
             </button>
             <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); present(); }}>
               <Icon name="present" className="b-pop-icon" /> Präsentieren

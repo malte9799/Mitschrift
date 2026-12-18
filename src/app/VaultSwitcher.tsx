@@ -5,7 +5,6 @@ import { isTauri } from '@/platform';
 import { openAppVault, openVault, setVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
 import { activeAppVaultId, useAppVaults } from '@/storage/appVaults';
 import { useVaultList } from '@/storage/vault/vaultList';
-import { betaEnabled } from '@/sync/beta';
 import { useLinkVersion, useSyncConfig } from '@/sync';
 import { DEFAULT_APP_VAULT } from '@/storage/appVaults';
 import { builtinStorageName } from '@/platform';
@@ -39,7 +38,7 @@ export function useCurrentVault(): CurrentVault {
   const appVaults = useAppVaults();
   const link = useSyncConfig();
   useLinkVersion();
-  const synced = betaEnabled() && !!link;
+  const synced = !!link;
   const id = activeAppVaultId();
   const key = state.kind === 'folder' ? `folder:${state.path ?? state.name}` : `app:${id}`;
   const look = useVaultLook(key);
@@ -62,17 +61,15 @@ export function VaultSwitcher() {
   useLinkVersion();
   const ref = useRef<HTMLButtonElement>(null);
   const badge = useCloudBadge();
-  const syncOn = betaEnabled();
-  if (!isTauri && !syncOn && appVaults.length < 2 && state.kind !== 'folder') return null;
 
   const currentApp = activeAppVaultId();
   const current = state.kind === 'folder' ? state.path : undefined;
   const label = state.kind === 'folder' ? state.name : (appVaults.find((v) => v.id === currentApp)?.name ?? 'App-Speicher');
-  const synced = syncOn && !!link;
+  const synced = !!link;
 
   function openMenu(e: React.MouseEvent) {
     const cloud = (spaceId: string | null | undefined): CtxItem['badge'] =>
-      syncOn && spaceId ? { icon: 'cloud', label: 'Sync an' } : undefined;
+      spaceId ? { icon: 'cloud', label: 'Sync an' } : undefined;
     // Sync ist an, läuft aber nicht: den Weg dorthin gleich oben anbieten.
     const fix: CtxEntry[] = !synced
       ? []

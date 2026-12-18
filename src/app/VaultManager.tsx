@@ -21,7 +21,6 @@ import {
 } from '@/storage/vault';
 import { activeAppVaultId, createAppVault, useAppVaults, DEFAULT_APP_VAULT } from '@/storage/appVaults';
 import { forgetVault, useVaultList } from '@/storage/vault/vaultList';
-import { betaEnabled } from '@/sync/beta';
 import {
   currentLinkTarget,
   dismissGoneNotice,
@@ -104,7 +103,6 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings
   const ref = useRef<HTMLDivElement>(null);
   const current = state.kind === 'folder' || state.kind === 'error' ? state.path : undefined;
   const close = mode === 'overlay' ? () => setVaultManagerOpen(false) : undefined;
-  const syncOn = betaEnabled();
 
   useFocusTrap(ref, mode === 'overlay');
   useEffect(() => {
@@ -174,7 +172,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings
   function rowMenu(r: VaultRow, e: React.MouseEvent) {
     // Sync ist an, läuft aber nicht (abgemeldet/gesperrt): das Naheliegende zuerst anbieten.
     const fix: CtxEntry[] =
-      syncOn && r.current && r.spaceId && badge.fix
+      r.current && r.spaceId && badge.fix
         ? [
             badge.fix === 'login'
               ? { label: 'Anmelden, um zu synchronisieren …', action: () => openLogin('Melde dich an, damit dieser Vault wieder synchronisiert wird.') }
@@ -186,7 +184,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings
       ...fix,
       { label: 'Öffnen', disabled: r.current, action: () => openRow(r) },
       ...(r.kind === 'app' ? [{ label: 'Umbenennen …', action: () => setRenaming({ id: r.appId!, name: r.name }) } as CtxEntry] : []),
-      ...(syncOn && mode !== 'startup'
+      ...(mode !== 'startup'
         ? ([
             { type: 'separator' },
             r.spaceId
@@ -230,11 +228,11 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings
               >
                 <span className="vm-vault-line">
                   <span className="vm-vault-name">{r.name}</span>
-                  {r.spaceId && syncOn && <CloudBadge live={r.current} />}
+                  {r.spaceId && <CloudBadge live={r.current} />}
                 </span>
                 <span className="vm-vault-path">
                   {r.sub}
-                  {r.spaceId && syncOn && r.current && (
+                  {r.spaceId && r.current && (
                     <>
                       {' · '}
                       <CloudStatusText />
@@ -287,7 +285,7 @@ export function VaultManager({ mode }: { mode: 'startup' | 'overlay' | 'settings
 
         {view === 'home' ? (
           <>
-            {syncOn && mode !== 'startup' && <CloudSection busy={busy || sync.busy} run={run} />}
+            {mode !== 'startup' && <CloudSection busy={busy || sync.busy} run={run} />}
             <div className="vm-card">
               {isTauri && (
                 <Row title="Neuen Vault erstellen" text="Lege einen neuen Ordner für deine Notizen an.">

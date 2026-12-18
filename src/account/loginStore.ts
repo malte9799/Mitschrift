@@ -1,3 +1,5 @@
+import { allowSessionQuery } from './sessionGate';
+
 /** Kleiner Speicher, um den Anmelde-Dialog von überall zu öffnen (`<AccountHost />` zeigt ihn). */
 // Ein festes Objekt je Zustand: useSyncExternalStore vergleicht per Identität, ein neues Objekt bei jedem Lesen
 // gäbe eine Endlos-Render-Schleife.
@@ -6,6 +8,7 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export function openLogin(why?: string) {
+  allowSessionQuery();
   state = { open: true, reason: why ?? null };
   emit();
 }

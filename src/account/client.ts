@@ -27,6 +27,7 @@ export const authClient = createAuthClient({
   plugins: [emailOTPClient(), passkeyClient()],
   fetchOptions: isTauri
     ? {
+        customFetchImpl: makeGatedFetch(),
         auth: { type: 'Bearer', token: async () => (await tokenReady(), getToken() ?? '') },
         onSuccess(ctx) {
           const token = ctx.response.headers.get('set-auth-token');
