@@ -36,7 +36,6 @@ import { noteMenu } from './noteMenu';
 import { ReportButton } from './ReportDialog';
 import { showContextMenu } from '@/ui/contextMenu';
 import { useKeyState, useSession } from '@/account';
-import { betaEnabled } from '@/sync/beta';
 import { useSharedWithMe } from '@/sync/sharing';
 
 interface SidebarProps {
@@ -161,7 +160,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   // „Mit mir geteilt“: nur mit Konto und entsperrten Schlüsseln; der Zähler zeigt neue Einladungen.
   const { user: me } = useSession();
   const keyState = useKeyState();
-  const sharedOn = betaEnabled() && !!me && keyState === 'ready';
+  const sharedOn = !!me && keyState === 'ready';
   const shared = useSharedWithMe(sharedOn);
 
   const saved = useSavedSearches();

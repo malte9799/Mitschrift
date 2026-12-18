@@ -1,11 +1,12 @@
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
-import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
+import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap';
 import type { Schema } from '@tiptap/pm/model';
 import type { Note, PropValue } from '@/storage/types';
 import { MissingKeyError, decrypt, docIdFor, encrypt, fromBase64, pack, toBase64, unpack, type KeyRing } from './crypto';
 import type { SyncDb } from './db';
-import { isDenied, type Connection, type Transport, type WireUpdate } from './transport';
+import { importSideNotes, noteContent, sideNoteMap, sideNotesOf } from './sideNotes';
+import { HttpStatusError, isDenied, type Connection, type Transport, type WireUpdate } from './transport';
 
 /** Metadaten einer Notiz im Index-Dokument (je Feld eigener Wert, spätere Änderung gewinnt). */
 export interface NoteMeta {
@@ -33,6 +34,8 @@ export interface SyncStatus {
   denied?: 401 | 403 | 410;
   /** Der Server nimmt keine Änderungen an (Abo des Besitzers abgelaufen). Lesen geht, Änderungen bleiben lokal in der Warteschlange. */
   paused?: boolean;
+  /** Mindestens ein Update dieses Bereichs konnte nicht gelesen werden (Schlüssel fehlt dauerhaft oder beschädigt) und wurde übersprungen. */
+  skipped?: boolean;
 }
 
 /** Wie der Sync Änderungen von anderen Geräten in den lokalen Speicher bringt (siehe bridge.ts). */
@@ -59,6 +62,8 @@ export interface EngineOptions {
   listNotes?: () => Promise<Note[]>;
   /** Wartezeiten für das Wiederverbinden (ms), zum Testen kürzer. */
   backoff?: number[];
+  /** Wartezeiten für das erneute Versuchen bei fehlendem Schlüssel (ms), zum Testen kürzer. */
+  stuckBackoff?: number[];
   /**
    * Gleicht die lokalen Notizen mit dem Bereich ab (nach dem ersten Abgleich und nach jedem Wiederverbinden):
    * Notizen, die von außen entstanden oder geändert wurden (Ordner-Vault: anderer Editor, Sync-Dienst), gehen in den Sync.
@@ -82,6 +87,15 @@ const SEED_BATCH = 100;
 /** Pausierter Bereich: so lange warten, bevor neu verbunden wird, um zu sehen, ob das Abo wieder gilt. */
 const PAUSE_RETRY_MS = 60_000;
 const BACKOFF = [1000, 2000, 5000, 10000, 30000];
+/** Wartezeiten, wenn ein Update wegen eines fehlenden Schlüssels nicht lesbar ist (der letzte Wert gilt dann dauerhaft). */
+const STUCK_BACKOFF = [5000, 15000, 60000, 300000];
+/** So viele erfolglose Wiederholungen, dann gilt der Schlüssel als dauerhaft fehlend und das Update wird übersprungen. */
+const MAX_STUCK_RETRIES = 5;
+/** Frühestens so oft darf `open` die Schlüssel beim Server erzwungen neu holen. */
+const KEY_REFRESH_MIN_MS = 2000;
+
+/** Wartezeit mit Zufallsanteil (±25 %), damit nicht alle Geräte nach einem Ausfall gleichzeitig wiederkommen. */
+const jitter = (ms: number) => Math.round(ms * (0.75 + Math.random() * 0.5));
 
 const noteKey = (id: string) => `n:${id}`;
 const idOf = (docKey: string) => docKey.slice(2);
@@ -129,8 +143,10 @@ function canonicalJson(v: unknown): string {
 }
 
 /** Yjs-clientID aus (Notiz, Inhalt): erste 4 Byte von SHA-256 als vorzeichenlose 32-Bit-Zahl (nie 0). */
-export async function seedClientId(noteId: string, json: object): Promise<number> {
-  const bytes = new TextEncoder().encode(`${noteId}\0${canonicalJson(json)}`);
+export async function seedClientId(noteId: string, json: object, withSideNotes = false): Promise<number> {
+  // Nur der Text zählt: Zwei Geräte mit gleichem Text, aber verschiedenen Randnotizen, sollen den Text nicht doppelt anlegen.
+  const { sideNotes: _s, ...text } = json as Record<string, unknown>;
+  const bytes = new TextEncoder().encode(`${noteId}\0${canonicalJson(withSideNotes ? json : text)}`);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return (new DataView(hash.buffer).getUint32(0) || 1) >>> 0;
 }
@@ -146,6 +162,9 @@ export async function buildSeedUpdate(schema: Schema, id: string, json: object |
   if (json) {
     doc.clientID = await seedClientId(id, json);
     fillFragment(schema, json, doc.getXmlFragment(FIELD), id);
+    // Randnotizen mit eigener clientID: gleiche clientID bei verschiedenem Inhalt würde Einträge verschlucken.
+    doc.clientID = await seedClientId(id, json, true);
+    importSideNotes(doc, schema, json);
   }
   const update = Y.encodeStateAsUpdate(doc);
   doc.destroy();
@@ -173,6 +192,23 @@ export class SyncEngine {
   private idCache = new Map<string, string>();
   private idToKey = new Map<string, string>();
   private pendingMeta = new Set<string>();
+  /** Ein Update ist wegen eines fehlenden Schlüssels nicht lesbar: `lastSeq` bleibt davor stehen, Live-Updates warten auf den nächsten Abgleich. */
+  private stuck = false;
+  private stuckAttempts = 0;
+  private stuckTimer?: ReturnType<typeof setTimeout>;
+  private lastKeyRefresh = 0;
+  /** Letzter Versuch: ein dauerhaft fehlender Schlüssel blockiert nicht länger, das Update wird übersprungen. */
+  private giveUp = false;
+  /**
+   * Dokumente (Server-IDs), von denen je ein Update übersprungen wurde: nie verdichten, sonst ginge es dauerhaft verloren.
+   * Wird in der lokalen Datenbank gespeichert (überlebt Neustarts). Bewusst dauerhaft: Ein Schnappschuss ohne das Update
+   * würde es auf dem Server für alle Geräte löschen; ein sicheres Aufheben der Markierung gibt es lokal nicht.
+   */
+  private tainted = new Set<string>();
+  /** Das Update, das beim Verbinden wegen fehlenden Schlüssels hing, hat den ersten Abgleich (Seeding, Reconcile) aufgeschoben. */
+  private firstSyncDeferred = false;
+  /** Zählt Verbindungen: Aufräumarbeiten eines alten Nachholens dürfen die einer neueren nicht überschreiben. */
+  private gen = 0;
   /** Lokaler Sync-Zustand ist frisch (noch nie abgeglichen): bis zum Ende des ersten Abgleichs gewinnt neuere lokale Arbeit. */
   private fresh = false;
   /** Wird nach dem Laden des lokalen Zustands fertig – die App kann dann (auch offline) arbeiten. */
@@ -206,7 +242,8 @@ export class SyncEngine {
     if (state) Y.applyUpdate(this.index, state, REMOTE);
     this.lastSeq = (await this.o.db.getMeta<number>('lastSeq')) ?? 0;
     this.fresh = this.lastSeq === 0;
-    this.set({ pending: await this.o.db.outboxCount() });
+    this.tainted = new Set((await this.o.db.getMeta<string[]>('tainted')) ?? []);
+    this.set({ pending: await this.o.db.outboxCount(), skipped: this.tainted.size > 0 });
     this.index.on('update', (update: Uint8Array, origin: unknown) => {
       this.schedulePersist(INDEX, this.index);
       if (origin !== REMOTE) void this.enqueue(INDEX, update);
@@ -238,6 +275,7 @@ export class SyncEngine {
     this.stopped = true;
     clearTimeout(this.reconnectTimer);
     clearTimeout(this.pauseTimer);
+    clearTimeout(this.stuckTimer);
     for (const t of this.persistTimers.values()) clearTimeout(t);
     this.persistTimers.clear();
     this.conn?.close();
@@ -370,8 +408,7 @@ export class SyncEngine {
   /** Inhalt als Tiptap-JSON-String; leer, wenn das Dokument keinen Inhalt hat. */
   async readContent(id: string): Promise<string> {
     const e = await this.loadDoc(noteKey(id));
-    const frag = e.doc.getXmlFragment(FIELD);
-    const json = frag.length ? JSON.stringify(yXmlFragmentToProsemirrorJSON(frag)) : '';
+    const json = noteContent(e.doc, await this.o.schema());
     this.dropIfUnused(noteKey(id));
     return json;
   }
@@ -399,10 +436,29 @@ export class SyncEngine {
     const schema = await this.o.schema();
     try {
       prosemirrorJSONToYXmlFragment(schema, json, e.doc.getXmlFragment(FIELD));
+      importSideNotes(e.doc, schema, json);
     } catch (err) {
       console.warn(`[Sync] Inhalt der Notiz ${id} ließ sich nicht übernehmen`, err);
     }
     this.dropIfUnused(noteKey(id));
+  }
+
+  /** Randnotizen aus dem Speicher nachreichen, die der Bereich noch nicht kennt (vor deren Sync hochgeladene Notizen). */
+  async addMissingSideNotes(id: string, content: string) {
+    if (!this.hasNote(id) || !content.includes('"sideNotes"')) return;
+    // Unvollständiger/unlesbarer Stand: nichts hineinschreiben, das später hochgeladen würde.
+    if (this.tainted.has(await this.docId(noteKey(id)))) return;
+    // Billige Vorprüfung: Fehlt keine ID in der Map, entfällt die Umwandlung des ganzen Textes.
+    const stored = sideNotesOf(content);
+    const e = await this.loadDoc(noteKey(id));
+    const map = sideNoteMap(e.doc);
+    if (stored.some((n) => !map.has(n.id)) && e.doc.getXmlFragment(FIELD).length) importSideNotes(e.doc, await this.o.schema(), contentToDocJson(content));
+    this.dropIfUnused(noteKey(id));
+  }
+
+  /** Notiz-JSON (Text und Randnotizen) aus einem Dokument dieses Bereichs. */
+  async contentOf(doc: Y.Doc, previous: string): Promise<string> {
+    return noteContent(doc, await this.o.schema(), previous);
   }
 
   /** Gibt den Inhalt der Notiz aus dem Bereich an den lokalen Speicher weiter (siehe `Applier.contentChanged`). */
@@ -479,7 +535,11 @@ export class SyncEngine {
       return await decrypt(this.o.keys, data);
     } catch (e) {
       if (!(e instanceof MissingKeyError) || !this.o.keys.refresh) throw e;
-      await this.o.keys.refresh().catch(() => undefined);
+      // Erzwungen (an der 10-s-Drosselung vorbei), aber nicht öfter als alle paar Sekunden, falls viele Updates fehlen.
+      if (Date.now() - this.lastKeyRefresh >= KEY_REFRESH_MIN_MS) {
+        this.lastKeyRefresh = Date.now();
+        await this.o.keys.refresh(true).catch(() => undefined);
+      }
       return decrypt(this.o.keys, data);
     }
   }
@@ -526,6 +586,7 @@ export class SyncEngine {
     if (this.stopped) return;
     // Pausiert der Server noch, meldet er es gleich nach dem Verbinden wieder (`notice`).
     this.set({ conn: 'connecting', paused: false });
+    this.gen++;
     this.buffer = [];
     this.catchingUp = true;
     let conn: Connection;
@@ -533,7 +594,7 @@ export class SyncEngine {
       conn = this.o.transport.connect({
         onOpen: () => {
           this.catchUp()
-            .then(async () => {
+            .then(async (complete) => {
               if (this.conn !== conn) return;
               this.catchingUp = false;
               this.attempts = 0;
@@ -542,7 +603,12 @@ export class SyncEngine {
               for (const t of buffered) await this.onMessage(t);
               this.set({ conn: 'online' });
               void this.flush();
-              void this.afterFirstSync();
+              // Hängt ein Update (Schlüssel fehlt), ist der Stand des Servers unvollständig: Seeding und Abgleich warten,
+              // bis `retryStuck` alles nachgeholt hat. Lokal bearbeiten und senden geht trotzdem.
+              if (complete) {
+                this.firstSyncDeferred = false;
+                void this.afterFirstSync();
+              } else this.firstSyncDeferred = true;
             })
             .catch((err) => {
               if (isDenied(err)) this.deny(err.status);
@@ -580,15 +646,64 @@ export class SyncEngine {
     if (this.stopped) return;
     const table = this.o.backoff ?? BACKOFF;
     const delay = table[Math.min(this.attempts++, table.length - 1)];
-    this.reconnectTimer = setTimeout(() => this.connect(), delay);
+    this.reconnectTimer = setTimeout(() => this.connect(), jitter(delay));
   }
 
   /** Alles seit `lastSeq` holen und anwenden. */
-  private async catchUp() {
+  private async catchUp(): Promise<boolean> {
     for (;;) {
       const { updates, more } = await this.o.transport.fetchUpdates(this.lastSeq, PAGE);
-      if (updates.length) await this.applyRemote(updates);
+      // Nicht lesbar (Schlüssel fehlt): hier abbrechen, `lastSeq` steht vor dem Update, später wird es erneut versucht.
+      if (updates.length && !(await this.applyRemote(updates))) return false;
       if (!more) break;
+    }
+    this.stuck = false;
+    this.stuckAttempts = 0;
+    clearTimeout(this.stuckTimer);
+    return true;
+  }
+
+  /** Später (mit wachsendem Abstand) erneut versuchen, was wegen eines fehlenden Schlüssels hängt. */
+  private scheduleStuckRetry() {
+    if (this.stopped) return;
+    clearTimeout(this.stuckTimer);
+    const table = this.o.stuckBackoff ?? STUCK_BACKOFF;
+    const delay = table[Math.min(this.stuckAttempts++, table.length - 1)];
+    this.stuckTimer = setTimeout(() => void this.retryStuck(), jitter(delay));
+  }
+
+  private async retryStuck() {
+    if (this.stopped || !this.stuck) return;
+    // Nicht online oder mitten im Abgleich: Das Verbinden holt ohnehin alles ab `lastSeq`; nur den Zeitgeber neu stellen.
+    if (!this.conn || this.status.conn !== 'online' || this.catchingUp) return this.scheduleStuckRetry();
+    const conn = this.conn;
+    const gen = this.gen;
+    // Nach genug Fehlversuchen: Schlüssel noch einmal erzwungen holen; fehlt er dann immer noch, wird das Update übersprungen.
+    this.giveUp = this.stuckAttempts >= MAX_STUCK_RETRIES;
+    if (this.giveUp) this.lastKeyRefresh = 0;
+    // Wie beim Verbinden: Live-Nachrichten währenddessen zwischenlagern, damit keine verloren geht.
+    this.catchingUp = true;
+    this.buffer = [];
+    let ok = false;
+    try {
+      ok = await this.catchUp();
+    } catch {
+      /* Netz oder Server: unten neu planen */
+    }
+    this.giveUp = false;
+    // Inzwischen neu verbunden: Zwischenspeicher und Flags gehören der neuen Verbindung, die holt alles selbst nach.
+    if (this.conn !== conn || this.gen !== gen) {
+      if (!ok && this.stuck) this.scheduleStuckRetry();
+      return;
+    }
+    this.catchingUp = false;
+    const buffered = this.buffer;
+    this.buffer = [];
+    if (!ok) this.scheduleStuckRetry();
+    for (const t of buffered) await this.onMessage(t);
+    if (ok && this.firstSyncDeferred) {
+      this.firstSyncDeferred = false;
+      void this.afterFirstSync();
     }
   }
 
@@ -614,8 +729,10 @@ export class SyncEngine {
       return;
     }
     if (msg.t === 'ack' && typeof msg.id === 'number') await this.onAck(msg.id);
-    else if (msg.t === 'update' && msg.seq != null && msg.docId && msg.data) await this.applyRemote([{ seq: msg.seq, docId: msg.docId, data: msg.data }]);
-    else if (msg.t === 'aware' && msg.data) await this.applyAwareness(msg.data);
+    // Hängt gerade ein Update (Schlüssel fehlt): Live-Updates nicht anwenden, sie kämen beim nächsten Abgleich ab `lastSeq` ohnehin.
+    else if (msg.t === 'update' && msg.seq != null && msg.docId && msg.data) {
+      if (!this.stuck) await this.applyRemote([{ seq: msg.seq, docId: msg.docId, data: msg.data }]);
+    } else if (msg.t === 'aware' && msg.data) await this.applyAwareness(msg.data);
     else if (msg.t === 'notice' && msg.kind === 'paused') this.pause();
     else if (msg.t === 'error' && msg.code === 'paused') {
       // Die Änderung bleibt in der Warteschlange und geht später raus.
@@ -642,29 +759,61 @@ export class SyncEngine {
     }
   }
 
-  /** Wendet Server-Updates an (nacheinander) und merkt sich die Position im Log. */
-  private applyRemote(updates: WireUpdate[]): Promise<void> {
+  /** Dieses Dokument darf in dieser Sitzung nicht mehr verdichtet werden (ein Update davon wurde übersprungen). */
+  private taint(docId: string, seq: number, err: unknown) {
+    if (!this.tainted.has(docId)) {
+      this.tainted.add(docId);
+      void this.o.db.putMeta('tainted', [...this.tainted]).catch(() => undefined);
+    }
+    this.set({ skipped: true });
+    console.warn(`Mitschrift Sync: Update ${seq} übersprungen (beschädigt oder nicht anwendbar)`, err);
+  }
+
+  /**
+   * Wendet Server-Updates an (nacheinander) und merkt sich die Position im Log.
+   * Gibt `false` zurück, wenn bei einem Update der Schlüssel fehlt: Danach wird nichts mehr verarbeitet und `lastSeq`
+   * bleibt davor stehen, damit das Update später (mit Schlüssel) noch kommt. Beschädigte Updates werden übersprungen,
+   * ihr Dokument aber nie verdichtet.
+   */
+  private applyRemote(updates: WireUpdate[]): Promise<boolean> {
     const run = async () => {
       const initial = this.fresh;
-      const byDoc = new Map<string, Uint8Array[]>();
+      const byDoc = new Map<string, { payload: Uint8Array; docId: string }[]>();
+      let done = 0;
+      let blocked = false;
       for (const u of updates) {
         try {
           const { docKey, payload } = unpack(await this.open(fromBase64(u.data)));
           this.idToKey.set(u.docId, docKey);
           const list = byDoc.get(docKey) ?? [];
-          list.push(payload);
+          list.push({ payload, docId: u.docId });
           byDoc.set(docKey, list);
-        } catch {
-          /* nicht entschlüsselbar: falscher Schlüssel oder beschädigt – überspringen */
+        } catch (err) {
+          if (err instanceof MissingKeyError && !this.giveUp) {
+            blocked = true;
+            break;
+          }
+          this.taint(u.docId, u.seq, err); // falscher Schlüssel (Version vorhanden) oder beschädigt
         }
+        done = u.seq;
       }
+      const applyAll = (doc: Y.Doc, list: { payload: Uint8Array; docId: string }[]) =>
+        doc.transact(() => {
+          for (const { payload, docId } of list) {
+            try {
+              Y.applyUpdate(doc, payload, REMOTE);
+            } catch (err) {
+              this.taint(docId, 0, err); // ein kaputtes Update darf den Abgleich nicht für immer blockieren
+            }
+          }
+        }, REMOTE);
       for (const [docKey, list] of byDoc) {
         if (docKey === INDEX) {
-          this.index.transact(() => list.forEach((p) => Y.applyUpdate(this.index, p, REMOTE)), REMOTE);
+          applyAll(this.index, list);
           continue;
         }
         const e = await this.loadDoc(docKey);
-        e.doc.transact(() => list.forEach((p) => Y.applyUpdate(e.doc, p, REMOTE)), REMOTE);
+        applyAll(e.doc, list);
         if (e.refs === 0) {
           await this.o.applier.contentChanged(idOf(docKey), e.doc, { initial });
           this.dropIfUnused(docKey);
@@ -675,11 +824,16 @@ export class SyncEngine {
         this.pendingMeta.clear();
         await this.o.applier.metaChanged(ids, { initial });
       }
-      const last = updates[updates.length - 1].seq;
-      if (last > this.lastSeq) {
-        this.lastSeq = last;
-        await this.o.db.putMeta('lastSeq', last);
+      if (done > this.lastSeq) {
+        this.lastSeq = done;
+        await this.o.db.putMeta('lastSeq', done);
       }
+      if (blocked) {
+        // Neu planen nur beim ersten Mal; danach wiederholt `retryStuck` selbst (der Abstand wächst).
+        if (!this.stuck) this.scheduleStuckRetry();
+        this.stuck = true;
+      }
+      return !blocked;
     };
     const next = this.chain.then(run, run);
     this.chain = next.catch(() => undefined);
@@ -693,11 +847,22 @@ export class SyncEngine {
     if (!this.conn || this.status.conn !== 'online') return;
     // Erst alles Neue holen: Nur was ich bis `lastSeq` angewendet habe, darf der Schnappschuss ersetzen
     // (eigene Bestätigungen beweisen nicht, dass auch fremde Zeilen davor schon angewendet sind).
-    await this.catchUp();
+    // Nie verdichten, solange ein Update nicht lesbar ist (fehlender Schlüssel) oder dieses Dokument Updates übersprungen hat:
+    // Der Schnappschuss würde sie auf dem Server für alle Geräte endgültig löschen.
+    if (this.stuck || !(await this.catchUp()) || this.stuck) return;
+    const id = await this.docId(docKey);
+    if (this.tainted.has(id)) return;
     const upTo = this.lastSeq;
     const e = docKey === INDEX ? { doc: this.index } : await this.loadDoc(docKey);
     const data = toBase64(await encrypt(this.o.keys, pack(docKey, Y.encodeStateAsUpdate(e.doc))));
-    await this.o.transport.compact(await this.docId(docKey), upTo, data);
+    try {
+      await this.o.transport.compact(id, upTo, data);
+    } catch (err) {
+      // 400: Der Server kennt unsere Position nicht (z. B. Zähler zurückgesetzt). Nicht abbrechen, nur melden – kein Schnappschuss.
+      if (!(err instanceof HttpStatusError && err.status === 400)) throw err;
+      console.warn('Mitschrift Sync: Verdichten abgelehnt (Position ungültig)', err);
+      return;
+    }
     if (docKey !== INDEX) this.dropIfUnused(docKey);
   }
 

@@ -12,7 +12,7 @@ const page: HandbuchPage = {
   doc: () => ({
     type: 'doc',
     content: [
-      p('Die Grundbausteine jeder Notiz. Überschriften, Absatzarten und Inline-Formatierung erklärt das Kapitel ', noteLink('schreiben', 'Schreiben & Formatieren'), ' – hier geht es um Listen, Aufgaben, Aufklapp-Blöcke, Hinweis-Kästen und Trennlinien.'),
+      p('Die Grundbausteine jeder Notiz. Überschriften (H1, H2 und H3), Absatzarten und Inline-Formatierung erklärt das Kapitel ', noteLink('schreiben', 'Schreiben & Formatieren'), ' – hier geht es um Listen, Aufgaben, Aufklapp-Blöcke, Hinweis-Kästen und Trennlinien.'),
 
       h2('Aufzählung und nummerierte Liste'),
       p('Für Stichpunkte und Reihenfolgen. Einfügen über ', b('/liste'), ', mit ', code('-'), ' bzw. ', code('1.'), ' am Zeilenanfang oder mit ', kbd('⇧⌘8'), ' / ', kbd('⇧⌘7'), '.'),

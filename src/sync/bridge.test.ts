@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { idbAdapter } from '@/storage/idbAdapter';
 import { createApplier as realApplier } from './bridge';
+import { noteContent } from './sideNotes';
 import type { NoteMeta, SyncEngine } from './engine';
 
 // emitExternalChange meldet über window-Events; in Node reicht ein EventTarget.
@@ -17,6 +18,7 @@ function fakeEngine(metas: Record<string, NoteMeta>) {
     getMeta: (id: string) => metas[id] ?? null,
     isOpen: () => false,
     readContent: async () => '',
+    contentOf: async (doc: Y.Doc, previous: string) => noteContent(doc, null as never, previous), // ohne Randnotizen braucht es kein Schema
   } as unknown as SyncEngine;
 }
 

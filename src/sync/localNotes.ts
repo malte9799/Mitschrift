@@ -7,13 +7,14 @@
  */
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
-import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
+import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap';
 import type { Schema } from '@tiptap/pm/model';
 import { emitExternalChange, onExternalChange } from '@/storage/changes';
 import { addNoteListener } from '@/storage';
 import type { Note, StorageAdapter } from '@/storage/types';
 import type { SyncDb } from './db';
 import { FIELD, contentToDocJson, type OpenNote } from './engine';
+import { importSideNotes, noteContent } from './sideNotes';
 import type { NoteSource, SourceMeta } from './noteSource';
 
 const FROM_STORE = Symbol('local-from-store');
@@ -108,7 +109,10 @@ export class LocalNotes implements NoteSource {
     if (!json) return;
     try {
       const schema = await this.o.schema();
-      e.doc.transact(() => prosemirrorJSONToYXmlFragment(schema, json, e.doc.getXmlFragment(FIELD)), FROM_STORE);
+      e.doc.transact(() => {
+        prosemirrorJSONToYXmlFragment(schema, json, e.doc.getXmlFragment(FIELD));
+        importSideNotes(e.doc, schema, json);
+      }, FROM_STORE);
     } catch (err) {
       console.warn(`[Teilen] Inhalt der Notiz ${id} ließ sich nicht übernehmen`, err);
     }
@@ -153,20 +157,11 @@ export class LocalNotes implements NoteSource {
     e.dirty = false;
     await this.o.db.putDoc(`n:${id}`, Y.encodeStateAsUpdate(e.doc));
     if (!intoStore) return;
-    const frag = e.doc.getXmlFragment(FIELD);
-    if (!frag.length) return;
     const a = this.o.adapter();
     const prev = await a.getNote(id);
     if (!prev) return;
-    // Randnotizen liegen neben dem Text, nicht im Y.Doc: vorhandene behalten.
-    let json = yXmlFragmentToProsemirrorJSON(frag) as Record<string, unknown>;
-    try {
-      const side = (JSON.parse(prev.content) as { sideNotes?: unknown[] }).sideNotes;
-      if (side?.length) json = { ...json, sideNotes: side };
-    } catch {
-      /* alter Inhalt war kein JSON */
-    }
-    const content = JSON.stringify(json);
+    const content = noteContent(e.doc, await this.o.schema(), prev.content);
+    if (!content) return;
     if (content === prev.content) return;
     await (a.putSynced ? a.putSynced(id, { content, updatedAt: Date.now() }) : a.updateNote(id, { content }));
     // Ein Editor, der am Dokument hängt, sieht die Änderung ohnehin; sonst die Ansichten neu lesen lassen.

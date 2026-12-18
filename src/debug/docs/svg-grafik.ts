@@ -41,7 +41,9 @@ const filler = [
 
 const doc: DebugDoc = {
   key: 'svg-grafik',
+  blocks: ['svg'],
   title: 'Debug: SVG-Grafik',
+  version: 2,
   doc: {
     type: 'doc',
     content: [
@@ -126,7 +128,7 @@ const doc: DebugDoc = {
         t(' sind weg, Inkscape-Attribute entfernt, 60mm×30mm → Pixelmaße.'),
       ),
       { type: 'codeBlock', attrs: { language: 'xml' }, content: [t(hostile)] },
-      p(t('')),
+      { type: 'paragraph' },
     ],
   },
 };

@@ -59,7 +59,19 @@ fn create_vault_dir(app: AppHandle, parent: String, name: String) -> Result<Stri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Ein zweiter Start (Windows/Linux öffnen einen Deep Link `mitschrift://auth?…` als neuen Prozess) reicht die Adresse an die
+    // laufende App weiter und holt deren Fenster nach vorn. Muss als erstes Plugin stehen.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+
+    let builder = builder
         // Reihenfolge wichtig: persisted-scope merkt sich die Ordner-Freigaben des fs-Plugins über Neustarts hinweg.
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_persisted_scope::init())
@@ -69,6 +81,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // Links im Standard-Browser öffnen (window.open tut in der WebView nichts).
         .plugin(tauri_plugin_opener::init())
+        // Rückkehr der Anmeldung über den System-Browser: `mitschrift://auth?r=…&code=…` (Schemas in tauri.conf.json).
+        .plugin(tauri_plugin_deep_link::init())
         // Anfragen an KI-Dienste, Kalender, Anki und GitHub ohne CORS-Schranken des Browsers.
         .plugin(tauri_plugin_http::init());
 
@@ -101,6 +115,12 @@ pub fn run() {
                         .level(log::LevelFilter::Info)
                         .build(),
                 )?;
+            }
+            // Windows/Linux: Das Schema zur Laufzeit anmelden (im Installer geschieht das schon; so geht es auch in der Entwicklung).
+            #[cfg(all(desktop, any(target_os = "windows", target_os = "linux")))]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let _ = app.deep_link().register_all();
             }
             // macOS: „Automatisch ausfüllen“ und „Dienste“ aus dem Kontextmenü der WebView nehmen.
             #[cfg(target_os = "macos")]

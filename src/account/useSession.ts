@@ -1,5 +1,6 @@
-import { betaEnabled } from '@/sync/beta';
+import { useEffect } from 'react';
 import { authClient } from './client';
+import { allowSessionQuery, shouldQuerySession } from './sessionGate';
 
 export interface AccountUser {
   id: string;
@@ -9,9 +10,6 @@ export interface AccountUser {
 
 /** Angemeldeter Nutzer (`null` = nicht angemeldet, `undefined` = wird noch geladen). */
 export function useSession() {
-  // Der Schalter ändert sich während eines Seitenaufrufs nie, die Reihenfolge der Hooks bleibt also gleich.
-  if (!betaEnabled()) return { user: null, sessionId: undefined, pending: false, refetch: async () => {} };
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const s = authClient.useSession();
   const user = s.data?.user as AccountUser | undefined;
   return {
@@ -24,9 +22,17 @@ export function useSession() {
 
 /** Einmalige Abfrage (außerhalb von React). */
 export async function currentUser(): Promise<AccountUser | null> {
-  if (!betaEnabled()) return null;
   const { data, error } = await authClient.getSession();
   // Server nicht erreichbar oder gestört (5xx): wie offline behandeln, nicht als „abgemeldet“ – sonst stoppt der Sync, obwohl die Sitzung gilt.
   if (!data && error && error.status >= 500) throw new Error(`Server: ${error.status}`);
   return (data?.user as AccountUser | undefined) ?? null;
+}
+
+/** Konto-Einstellungen geöffnet: die Sitzung darf (einmal) abgefragt werden, auch ohne Marker. */
+export function useProbeSession(active: boolean) {
+  useEffect(() => {
+    if (!active || shouldQuerySession()) return;
+    allowSessionQuery();
+    authClient.$store.notify('$sessionSignal');
+  }, [active]);
 }

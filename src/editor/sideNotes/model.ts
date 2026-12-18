@@ -84,7 +84,9 @@ export interface SideNote {
 type Action =
   | { type: 'add'; note: SideNote }
   | { type: 'update'; id: string; patch: Partial<SideNote> }
-  | { type: 'remove'; id: string };
+  | { type: 'remove'; id: string }
+  /** Stand aus dem Sync übernehmen. */
+  | { type: 'set'; notes: SideNote[] };
 
 export const sideNotesKey = new PluginKey<SideNote[]>('sideNotes');
 
@@ -100,6 +102,8 @@ function reduce(notes: SideNote[], a: Action): SideNote[] {
       return notes.map((n) => (n.id === a.id ? { ...n, ...a.patch } : n));
     case 'remove':
       return notes.filter((n) => n.id !== a.id);
+    case 'set':
+      return a.notes;
   }
 }
 
@@ -113,22 +117,32 @@ export const addSideNote = (editor: Editor, note: SideNote) => run(editor, { typ
 export const updateSideNote = (editor: Editor, id: string, patch: Partial<SideNote>) => run(editor, { type: 'update', id, patch });
 export const removeSideNote = (editor: Editor, id: string) => run(editor, { type: 'remove', id });
 
-/** Gespeicherte Notizen aus dem Notiz-JSON lesen – unbekannte Werte fallen auf Standards zurück. */
+export const SIDE_NOTE_LIMITS = { count: 500, body: 20_000, title: 1_000, quote: 1_000, tags: 20, tag: 100 } as const;
+
+const num = (v: unknown) => (typeof v === 'number' || typeof v === 'string' ? Number(v) : 0);
+const finite = (v: unknown) => {
+  const n = num(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Gespeicherte Notizen aus dem Notiz-JSON lesen – unbekannte Werte fallen auf Standards zurück, überlange werden gekürzt. */
 export function parseSideNotes(raw: unknown): SideNote[] {
   if (!Array.isArray(raw)) return [];
+  const L = SIDE_NOTE_LIMITS;
   return raw
-    .filter((n): n is Record<string, unknown> => !!n && typeof n === 'object')
+    .filter((n): n is Record<string, unknown> => !!n && typeof n === 'object' && !Array.isArray(n))
+    .slice(0, L.count)
     .map((n) => ({
       id: typeof n.id === 'string' ? n.id : crypto.randomUUID(),
-      pos: Number(n.pos) || 0,
-      dy: Math.max(0, Number(n.dy) || 0),
+      pos: Math.max(0, finite(n.pos)),
+      dy: Math.max(0, finite(n.dy)),
       side: n.side === 'left' ? 'left' : 'right',
       style: sideNoteStyles.some((s) => s.id === n.style) ? (n.style as SideNoteStyle) : 'postit',
-      color: typeof n.color === 'string' && n.color in sideNoteColors ? (n.color as SideNoteColor) : 'yellow',
-      title: typeof n.title === 'string' ? n.title : '',
-      body: typeof n.body === 'string' ? n.body : '',
-      tags: Array.isArray(n.tags) ? n.tags.filter((t): t is string => typeof t === 'string' && !!t.trim()) : [],
-      ...(n.comment === true ? { comment: true, quote: typeof n.quote === 'string' ? n.quote : '' } : {}),
+      color: typeof n.color === 'string' && Object.hasOwn(sideNoteColors, n.color) ? (n.color as SideNoteColor) : 'yellow',
+      title: typeof n.title === 'string' ? n.title.slice(0, L.title) : '',
+      body: typeof n.body === 'string' ? n.body.slice(0, L.body) : '',
+      tags: Array.isArray(n.tags) ? n.tags.filter((t): t is string => typeof t === 'string' && !!t.trim()).slice(0, L.tags).map((t) => t.slice(0, L.tag)) : [],
+      ...(n.comment === true ? { comment: true, quote: typeof n.quote === 'string' ? n.quote.slice(0, L.quote) : '' } : {}),
     }));
 }
 
@@ -137,15 +151,15 @@ export function parseSideNotes(raw: unknown): SideNote[] {
  * den Block bei jedem Tastendruck neu zeichnen. Die Anker werden durch jede Änderung gemappt,
  * gespeichert wird alles zusammen im Notiz-JSON (Feld `sideNotes`).
  */
-export const SideNotes = Extension.create<{ initial: SideNote[] }>({
+export const SideNotes = Extension.create<{ initial: SideNote[]; isDeleted: ((id: string) => boolean) | null }>({
   name: 'sideNotes',
 
   addOptions() {
-    return { initial: [] };
+    return { initial: [], isDeleted: null };
   },
 
   addProseMirrorPlugins() {
-    const { initial } = this.options;
+    const { initial, isDeleted } = this.options;
     return [
       new Plugin<SideNote[]>({
         key: sideNotesKey,
@@ -169,6 +183,11 @@ export const SideNotes = Extension.create<{ initial: SideNote[] }>({
           if (!trs.some((tr) => tr.docChanged || tr.getMeta(sideNotesKey))) return null;
           const type = state.schema.marks.comment;
           const orphans = type ? orphanedComments(state.doc, sideNotesKey.getState(state) ?? []) : new Set<string>();
+          // Mit Sync kann die Markierung vor ihrer Notiz ankommen: Nur entfernen, was wirklich gelöscht wurde.
+          if (isDeleted) {
+            const removed = new Set(trs.map((tr) => tr.getMeta(sideNotesKey) as Action | undefined).flatMap((a) => (a?.type === 'remove' ? [a.id] : [])));
+            for (const id of orphans) if (!removed.has(id) && !isDeleted(id)) orphans.delete(id);
+          }
           if (!orphans.size) return null;
           const tr = state.tr;
           state.doc.descendants((node, pos) => {

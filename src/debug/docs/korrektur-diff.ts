@@ -16,6 +16,7 @@ const base = [
 /** Korrektur-Block: festgehaltene Fassung (base) vs. aktueller Inhalt. */
 const doc: DebugDoc = {
   key: 'korrektur-diff',
+  blocks: ['lock', 'revision'],
   title: 'Debug: Korrektur / Diff',
   doc: {
     type: 'doc',

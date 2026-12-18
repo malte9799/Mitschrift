@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 import { HttpError } from '../spaces';
-import { polarProvider } from './polar';
+import { polarConfigured, polarProvider } from './polar';
 import type { SubStatus } from './entitlement';
 
 export interface BillingUser {
@@ -41,10 +41,12 @@ export interface BillingProvider {
   createCheckout(user: BillingUser, plan: string, successUrl: string): Promise<string>;
   portalUrl(user: BillingUser): Promise<string>;
   /**
-   * Das Abo sofort beim Anbieter beenden (beim Löschen des Kontos), damit nichts weiter abgebucht wird. Wirft bei Fehlern;
+   * Alle Abos des Kontos sofort beim Anbieter beenden und das Kundenkonto dort löschen (beim Löschen des Kontos), damit nichts weiter abgebucht wird. Wirft bei Fehlern;
    * dann bricht das Löschen ab, statt ein zahlendes Abo ohne Konto zu hinterlassen.
    */
-  cancelSubscription(sub: { customerId: string | null; subscriptionId: string | null }): Promise<void>;
+  cancelSubscription(sub: { userId: string; customerId: string | null; subscriptionId: string | null }): Promise<void>;
+  /** Aktueller Stand eines Abos beim Anbieter (für mehrdeutige, verspätete Webhooks); `null`: unbekannt oder fremdes Konto; wirft bei Ausfall. */
+  currentState?(subscriptionId: string, userId: string): Promise<NormalizedEvent | null>;
   verifyWebhook(req: Request): Promise<NormalizedEvent | null>;
 }
 
@@ -67,12 +69,12 @@ export const betaProvider: BillingProvider = {
   },
 };
 
-/** Anbieter nach Name. Polar braucht die Einstellungen aus `env`; ohne `POLAR_ACCESS_TOKEN` gibt es ihn nicht. */
+/** Anbieter nach Name. Polar braucht die Einstellungen aus `env`; ohne `POLAR_ACCESS_TOKEN` oder mit ungültigem `POLAR_SERVER` gibt es ihn nicht. */
 export const getProvider = (name: string, env?: Partial<Env>): BillingProvider | undefined => {
   if (name === 'beta') return betaProvider;
-  if (name === 'polar' && env?.POLAR_ACCESS_TOKEN) return polarProvider(env);
+  if (name === 'polar' && env?.POLAR_ACCESS_TOKEN && polarConfigured(env)) return polarProvider(env);
   return undefined;
 };
 
 /** Der Anbieter, über den neue Abos laufen: Polar, sobald `POLAR_ACCESS_TOKEN` gesetzt ist, sonst `beta` (kein Geld, Zugang von Hand). */
-export const activeProvider = (env: Partial<Env>): BillingProvider => (env.POLAR_ACCESS_TOKEN ? polarProvider(env) : betaProvider);
+export const activeProvider = (env: Partial<Env>): BillingProvider => (env.POLAR_ACCESS_TOKEN && polarConfigured(env) ? polarProvider(env) : betaProvider);

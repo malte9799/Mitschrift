@@ -1,23 +1,47 @@
 /** Versand der Anmeldecodes. Hinter einer kleinen Schnittstelle, damit sich der Anbieter tauschen lässt. */
 
 export interface Mailer {
-  sendOtp(to: string, code: string): Promise<void>;
+  sendOtp(to: string, code: string, purpose?: OtpPurpose): Promise<void>;
+  /** Hinweis an das Konto: Es wurde ein neuer Passkey zum Anmelden hinzugefügt. */
+  sendPasskeyAdded(to: string, at: number): Promise<void>;
   /** Hinweis an den Besitzer: Die Bereiche werden zum angegebenen Zeitpunkt gelöscht, wenn kein Abo mehr besteht. */
   sendDeletionWarning(to: string, deleteAt: number): Promise<void>;
   /** Einladung zu einer geteilten Notiz oder einem Ordner. Enthält weder Schlüssel noch Inhalt. */
   sendShareInvite(to: string, opts: { from: string; kind: 'note' | 'folder'; accountExists: boolean; shareId: string; origin: string }): Promise<void>;
 }
 
+/** Wofür der Code gilt: Anmelden, Bestätigen der aktuellen Adresse (erster Schritt beim Wechsel) oder der neuen Adresse (zweiter Schritt). */
+export type OtpPurpose = 'sign-in' | 'current-email' | 'new-email';
+
 export interface MailEnv {
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
 }
 
-export function otpMail(code: string) {
+export function otpMail(code: string, purpose: OtpPurpose = 'sign-in') {
+  const ignore =
+    purpose === 'sign-in'
+      ? 'Wenn du dich nicht anmelden wolltest, kannst du diese Mail ignorieren.'
+      : purpose === 'current-email'
+        ? 'Du (oder jemand in deinem angemeldeten Konto) möchte die E-Mail-Adresse von Mitschrift ändern. Wenn du das nicht warst, gib den Code niemals weiter und melde dich in Mitschrift unter Einstellungen von allen Geräten ab.'
+        : 'Damit wird diese Adresse als neue Adresse für dein Mitschrift-Konto bestätigt. Wenn du das nicht angefordert hast, kannst du diese Mail ignorieren.';
+  const intro = purpose === 'current-email' ? 'Dein Code zum Bestätigen deiner aktuellen Adresse bei Mitschrift lautet' : 'Dein Code für Mitschrift lautet';
   return {
     subject: `Dein Mitschrift-Code: ${code}`,
-    text: `Dein Code für Mitschrift lautet ${code}.\n\nEr ist 5 Minuten gültig. Wenn du dich nicht anmelden wolltest, kannst du diese Mail ignorieren.`,
-    html: `<p>Dein Code für Mitschrift lautet</p><p style="font-size:28px;letter-spacing:4px;font-weight:600">${code}</p><p>Er ist 5 Minuten gültig. Wenn du dich nicht anmelden wolltest, kannst du diese Mail ignorieren.</p>`,
+    text: `${intro} ${code}.\n\nEr ist 5 Minuten gültig. ${ignore}`,
+    html: `<p>${intro}</p><p style="font-size:28px;letter-spacing:4px;font-weight:600">${code}</p><p>Er ist 5 Minuten gültig. ${ignore}</p>`,
+  };
+}
+
+/** Hinweis nach dem Hinzufügen eines Anmelde-Passkeys (ein Passkey bleibt auch nach dem Beenden aller Sitzungen gültig). */
+export function passkeyAddedMail(at: number) {
+  const when = new Date(at).toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Berlin' });
+  const body = `Zu deinem Mitschrift-Konto wurde am ${when} (deutsche Zeit) ein neuer Passkey zum Anmelden hinzugefügt.`;
+  const hint = 'Warst du das nicht? Dann melde dich an und entferne den Passkey in Mitschrift unter Einstellungen → Konto → Anmelden mit Passkey, und beende die anderen Sitzungen.';
+  return {
+    subject: 'Neuer Passkey zum Anmelden hinzugefügt',
+    text: `${body}\n\n${hint}`,
+    html: `<p>${body}</p><p>${hint}</p>`,
   };
 }
 
@@ -75,6 +99,9 @@ export function createMailer(env: MailEnv, fetchFn: typeof fetch = fetch): Maile
       async sendOtp(to, code) {
         console.log(`[Mitschrift] Anmeldecode für ${to}: ${code}`);
       },
+      async sendPasskeyAdded(to, at) {
+        console.log(`[Mitschrift] Neuer Passkey für ${to} am ${new Date(at).toISOString()}`);
+      },
       async sendDeletionWarning(to, deleteAt) {
         console.log(`[Mitschrift] Löschwarnung für ${to}: ${new Date(deleteAt).toISOString()}`);
       },
@@ -93,7 +120,8 @@ export function createMailer(env: MailEnv, fetchFn: typeof fetch = fetch): Maile
     if (!res.ok) throw new Error(`Mailversand fehlgeschlagen (${res.status})`);
   };
   return {
-    sendOtp: (to, code) => send(to, otpMail(code)),
+    sendOtp: (to, code, purpose) => send(to, otpMail(code, purpose)),
+    sendPasskeyAdded: (to, at) => send(to, passkeyAddedMail(at)),
     sendDeletionWarning: (to, deleteAt) => send(to, deletionWarningMail(deleteAt)),
     sendShareInvite: (to, o) => send(to, shareInviteMail(o)),
   };

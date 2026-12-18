@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { BlockTypeId } from '@/editor/blockTypes';
 import { storage } from '@/storage';
 import { notifyNotesChanged } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
@@ -8,20 +9,30 @@ import { notifyTagsChanged } from '@/hooks/useTags';
  *
  * Jede Datei in `src/debug/docs/*.ts` exportiert per `export default` ein {@link DebugDoc}.
  * Neue Dateien werden automatisch eingesammelt (keine zentrale Liste, die man anpassen muss).
- * Beim Start wird jede Notiz einmal angelegt und bekommt das Tag „debug“.
+ * Beim Start wird jede Notiz einmal angelegt und bekommt das Tag „debug“; „Debug: Übersicht“ verlinkt alle.
+ * Je Block gibt es ein Dokument (Varianten eines Blocks zusammen), `blocks` nennt die abgedeckten Block-Typen –
+ * `coverage.test.ts` schlägt fehl, wenn ein Block kein Debug-Dokument oder keine Erwähnung im Handbuch hat.
  * `version` erhöhen, um den Inhalt einer bereits angelegten Notiz beim nächsten Laden zu ersetzen.
  */
 export interface DebugDoc {
   /** Stabiler Schlüssel, z. B. „code-workspace“. */
   key: string;
   title: string;
-  /** Tiptap-JSON (`{ type: 'doc', content: [...] }`). */
-  doc: object;
+  /** Block-Typen, die dieses Dokument zum Testen enthält (leer bei Features, die kein Block sind). */
+  blocks?: BlockTypeId[];
+  /** Tiptap-JSON (`{ type: 'doc', content: [...] }`); als Funktion, wenn es auf andere Debug-Notizen verweist. */
+  doc: object | ((ids: Record<string, string>) => object);
   version?: number;
 }
 
 export const DEBUG_TAG = 'debug';
 const STATE_KEY = 'mitschrift-debug-docs';
+const OVERVIEW_KEY = 'uebersicht';
+/**
+ * Aufgeteilte Sammel-Dokumente: ihre alten Notizen wandern in den Papierkorb. Bewusst eine feste Liste statt
+ * „alles ohne Datei“ – sonst räumt ein Branch die Dokumente eines anderen weg.
+ */
+const RETIRED = ['trennlinien-callouts', 'spalten-kommentare-inhalt', 'visualisierungen', 'sammlung-medien', 'lernbloecke'];
 
 // Nur im Dev-Server einsammeln: Im Produktions-Build ist der Zweig tot und die Dokumente landen in keinem Chunk.
 const loaders = import.meta.env.DEV ? import.meta.glob<{ default: DebugDoc }>('./docs/*.ts') : {};
@@ -32,7 +43,19 @@ export async function loadDebugDocs(): Promise<DebugDoc[]> {
   return modules.map((m) => m.default).sort((a, b) => a.title.localeCompare(b.title, 'de'));
 }
 
-type State = Record<string, { id: string; version: number }>;
+type State = Record<string, { id: string; version: number | string }>;
+
+/** Übersicht über alle Debug-Notizen, getrennt nach Blöcken und übrigen Features. */
+function overviewDoc(docs: DebugDoc[], ids: Record<string, string>): object {
+  const section = (title: string, list: DebugDoc[]) => [
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: title }] },
+    ...list.map((d) => ({ type: 'noteBlock', attrs: { id: ids[d.key], title: d.title, view: 'row' } })),
+  ];
+  return {
+    type: 'doc',
+    content: [...section('Blöcke', docs.filter((d) => d.blocks?.length)), ...section('Features', docs.filter((d) => !d.blocks?.length))],
+  };
+}
 
 function readState(): State {
   try {
@@ -49,27 +72,39 @@ export function seedDebugDocs(): Promise<void> {
   if (!import.meta.env.DEV) return Promise.resolve();
   pending ??= (async () => {
     const state = readState();
-    const todo = (await loadDebugDocs()).filter((d) => state[d.key]?.version !== (d.version ?? 1));
-    if (!todo.length) return;
+    const docs = await loadDebugDocs();
+    const signature = docs.map((d) => `${d.key}:${d.title}`).join('|');
+    const todo = docs.filter((d) => state[d.key]?.version !== (d.version ?? 1));
+    const retired = RETIRED.filter((key) => state[key] && !docs.some((d) => d.key === key));
+    if (!todo.length && !retired.length && state[OVERVIEW_KEY]?.version === signature) return;
+
+    for (const key of retired) {
+      if (await storage.getNote(state[key].id)) await storage.deleteNote(state[key].id);
+      delete state[key];
+    }
 
     let tag = (await storage.listTags()).find((t) => t.name === DEBUG_TAG);
     if (!tag) {
       tag = await storage.createTag(DEBUG_TAG, 'red');
       notifyTagsChanged();
     }
+    const tags = [tag.id];
 
-    for (const d of todo) {
-      const content = JSON.stringify(d.doc);
-      const version = d.version ?? 1;
-      const existing = state[d.key] ? await storage.getNote(state[d.key].id) : undefined;
-      if (existing) {
-        await storage.updateNote(existing.id, { title: d.title, content });
-        state[d.key] = { id: existing.id, version };
-      } else {
-        const note = await storage.createNote({ title: d.title, content, tags: [tag.id] });
-        state[d.key] = { id: note.id, version };
-      }
-    }
+    // Erst alle fehlenden Notizen anlegen, damit Dokumente aufeinander verweisen können.
+    const ensure = async (key: string, title: string) => {
+      if (state[key] && (await storage.getNote(state[key].id))) return;
+      state[key] = { id: (await storage.createNote({ title, tags })).id, version: 0 };
+    };
+    for (const d of todo) await ensure(d.key, d.title);
+    await ensure(OVERVIEW_KEY, 'Debug: Übersicht');
+    const ids = Object.fromEntries(Object.entries(state).map(([key, v]) => [key, v.id]));
+
+    const write = async (key: string, title: string, doc: object, version: number | string) => {
+      await storage.updateNote(state[key].id, { title, content: JSON.stringify(doc) });
+      state[key].version = version;
+    };
+    for (const d of todo) await write(d.key, d.title, typeof d.doc === 'function' ? d.doc(ids) : d.doc, d.version ?? 1);
+    await write(OVERVIEW_KEY, 'Debug: Übersicht', overviewDoc(docs, ids), signature);
     try {
       localStorage.setItem(STATE_KEY, JSON.stringify(state));
     } catch {

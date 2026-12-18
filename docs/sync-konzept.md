@@ -61,7 +61,7 @@ Sync ist eine **Option eines Vaults**, kein globaler Schalter: ein Vault wird al
 - **Name in der Cloud:** mit dem Bereichs-Schlüssel verschlüsselt (`space.name_enc`), an den Bereich gebunden; Umbenennen aktualisiert ihn.
 - **Zweites Gerät:** Nach der Anmeldung zeigt die Vault-Verwaltung „In der Cloud“ (eigene, aktive Bereiche, die hier noch nicht verknüpft sind) mit „Im App-Speicher öffnen“ oder „In Ordner laden“ (nur wo Ordner gehen; der Ordner muss neu oder leer sein). Danach ist es ein normaler lokaler Vault mit Sync.
 - **Ausschalten:** „Cloud-Kopie behalten“ trennt nur dieses Gerät (andere synchronisieren weiter, Notizen bleiben); „löschen“ entfernt den Bereich auf dem Server (Besitzer). Andere Geräte erhalten beim nächsten Start 410 und schalten den Sync lokal ab („nicht mehr synchronisiert“), ohne Notizen zu verlieren.
-- **Einschalten** braucht ein Abo; ohne Abo erscheint die Abo-Ansicht. Der Schalter „Sync (experimentell)“ blendet alles ein oder aus.
+- **Einschalten** braucht ein Abo; ohne Abo erscheint die Abo-Ansicht. Sync ist seit <unreleased> regulär verfügbar, der frühere Schalter „Sync (experimentell)“ ist entfernt (alte `?beta=…`-Links bleiben wirkungslos, der gespeicherte Schalter wird beim Start gelöscht).
 
 ## 1. Accounts & Login
 
@@ -150,9 +150,32 @@ gibt es vier Wege; der Server sieht dabei den AMK nie, nur Einmal-Schlüssel und
 > entsperrtes Gerät, bleiben Passkey oder Wiederherstellungsschlüssel. (c) Ein Server kann jede Anfrage beenden oder blockieren (Dienstverweigerung), aber nicht unbemerkt eine Freigabe
 > umlenken. Tests: `src/sync/keys.test.ts` (Verpflichtung, Code, Nachweis), `src/account/unlock.test.ts` (Geräte gegen einen lügenden Server), `server/test/unlock.test.ts` (Reihenfolge).
 
+### Anmelden mit Passkey (gebaut, nur Web)
+
+Better-Auth-Plugin `@better-auth/passkey` (Server `auth.ts`, Client `src/account/signInPasskey.ts`, `SignInPasskeyViews.tsx`, `LoginDialog.tsx`), Tabelle `passkey` (**Migration 0014 vor dem Deploy anwenden**).
+Der Server hält hier den öffentlichen Schlüssel und prüft die Signatur (anders als bei den Entsperr-Passkeys). rpID = Hostname von `BETTER_AUTH_URL`, Ursprung genau `BETTER_AUTH_URL`,
+immer mit Gerätesperre und auffindbar (ohne vorherige Eingabe der Adresse). Anmeldedialog: Knopf „Mit Passkey anmelden“ und Vorschlag im Adressfeld (bedingte Oberfläche); Einstellungen → Konto → „Anmelde-Passkeys“.
+Die Endpunkte ohne Sitzung sind je IP begrenzt; Registrieren, Umbenennen und Löschen verlangen eine Sitzung und gelten nur für eigene Passkeys (Registrieren sogar eine frische, `freshAge` 1 Tag).
+**Getrennt von den Entsperr-Passkeys:** ein Entsperr-Passkey (PRF) ist kein Anmelde-Passkey; wer mit Passkey anmelden will, richtet ihn zusätzlich ein. Die Anmeldung per Passkey entsperrt die Verschlüsselung nicht
+(Entsperren bleibt ein eigener Schritt). In der App aus (kein WebAuthn); dort läuft die Anmeldung über den System-Browser (s. u. „App-Anmeldung über den Browser“). Lokal passt nur der Ursprung aus `BETTER_AUTH_URL` (`*.localhost`-Geräte nicht).
+Denkbar, aber nicht gebaut: ein einziger Passkey für beides, wenn die PRF-Erweiterung in die Abläufe des Plugins eingehängt wird (`registration.extensions`/`authentication.extensions` plus `extensions` im Client-Aufruf; die PRF-Ausgabe wiche über `returnWebAuthnResponse` heraus).
+
+### App-Anmeldung über den Browser (gebaut, nur Tauri)
+
+RFC 8252 mit PKCE; kein Token in einer Adresse, kein Abfragen im Kreis (ein reines Polling wäre wie beim Device-Code-Phishing erschleichbar). Server `server/src/appLogin.ts` + Plugin `appLogin` in `auth.ts`,
+Tabelle `app_login` (Migration `0015_app_login.sql`), App `src/account/appLogin.ts`/`appLoginCore.ts`, Seite `src/app/AppLoginPage.tsx` (`/app-login`, schaltet Konto und Sync wie `/koppeln` ein).
+1. App: `verifier` (32 Byte, nur im Arbeitsspeicher dieses Versuchs), `challenge = base64url(SHA-256(verifier))` → `POST /api/auth/app-login/start` (je IP 10/10 Min) → `requestId` (128 Bit, 10 Min gültig).
+2. App öffnet `…/app-login?r=<requestId>[&s=mitschrift-beta]` im System-Browser (Produktion `https://notes.maltee.dev`; Entwicklungs-Build `VITE_WEB_ORIGIN`, Vorgabe `http://localhost:5190`).
+3. Seite: nicht angemeldet → normaler Anmeldedialog (E-Mail-Code, Google/Apple/GitHub/Microsoft mit Rückkehr auf dieselbe Adresse, Passkey). Angemeldet → „Mitschrift-App anmelden als <E-Mail>?“ mit Warnung; **Bestätigen** → `POST /api/app-login/approve` (Cookie, `guardCustomRoute` prüft den Ursprung, je Konto 10/10 Min):
+   atomar `pending → approved`, Konto gemerkt, Hash eines frischen 256-Bit-Einmal-Codes abgelegt; Antwort `{code}`. Ein zweites Bestätigen scheitert (409).
+4. Seite öffnet `mitschrift://auth?r=…&code=…` und zeigt den Code mit „Kopieren“ („Falls sich die App nicht öffnet: Code in der App einfügen“).
+5. App (Deep Link oder eingefügter Code; Links mit fremder `r` werden ignoriert) → `POST /api/auth/app-login/claim {requestId, code, verifier}` (je IP 20/10 Min): Zeile da, nicht abgelaufen, `approved`, `SHA-256(verifier) = challenge` und `hash(code)` (beide zeitkonstant), dann ein einziges
+   `UPDATE … SET status='claimed' WHERE status='approved' … RETURNING user_id` → Sitzung wie beim Kopplungs-Plugin (`set-auth-token`). Jeder Fehler ist derselbe 400er; nach 5 Fehlversuchen ist die Anfrage verbrannt.
+Wer nur den Link der Seite kennt (Phishing), hat weder Verifier noch Code. Offen: Auf macOS funktionieren Deep Links nur in der gebauten App (nicht in `tauri dev`), dort bleibt das Einfügen des Codes.
+
 ### Entsperren mit Passkey (WebAuthn PRF)
 
-Nur zum **Entsperren** (keine Passkey-Anmeldung). Beim Anlegen (`navigator.credentials.create`, auffindbarer Passkey mit Nutzerprüfung, `extensions.prf.eval` mit einem
+Nur zum **Entsperren** (die Passkey-Anmeldung ist davon getrennt, s. u. „Anmelden mit Passkey“). Beim Anlegen (`navigator.credentials.create`, auffindbarer Passkey mit Nutzerprüfung, `extensions.prf.eval` mit einem
 zufälligen Salt je Passkey) liefert der Passkey eine geheime PRF-Ausgabe; daraus wird per HKDF ein AES-GCM-Schlüssel, der den AMK verpackt (AAD `passkey:<Konto>:<Passkey>`).
 Der Server (`passkey_wrap`) hält je Passkey `credential_id`, Salt und das Verpackte (nur eigene Zeilen; Liste, Hinzufügen, Entfernen; höchstens 10). Entsperren:
 `navigator.credentials.get` mit `allowCredentials` und `evalByCredential` vom Server, Auspacken, fertig. RP-ID ist der Hostname (`notes.maltee.dev`, lokal `localhost`);
@@ -382,7 +405,7 @@ niemandem mehr Änderungen an, Mitglieder lesen weiter, auf den Geräten bleiben
 („Sync pausiert – Abo des Besitzers abgelaufen“). Cloud-Daten bleiben 90 Tage lesbar; danach löscht der tägliche Aufräum-Lauf
 (siehe „Aufbewahrung und Löschen“). Wer wieder abonniert, macht dort weiter, wo er war.
 
-**Polar umgesetzt:** `server/src/billing/polar.ts` (ohne SDK): Checkout (`POST /v1/checkouts/`, `external_customer_id` = Konto-ID, Rücksprung `/?beta=sync&abo=ok`),
+**Polar umgesetzt:** `server/src/billing/polar.ts` (ohne SDK): Checkout (`POST /v1/checkouts/`, `external_customer_id` = Konto-ID, Rücksprung `/?abo=ok`),
 Kundenportal (`/v1/customer-sessions/`), Widerruf beim Löschen des Kontos (`DELETE /v1/subscriptions/{id}`), Webhook `POST /api/billing/webhook/polar` mit
 Standard-Webhooks-Signatur (HMAC-SHA256, ±5 Minuten) und Abbildung der `subscription.*`-Ereignisse auf `subscription`. Aktiv, sobald `POLAR_ACCESS_TOKEN` gesetzt ist;
 Einrichtung und Wechsel Sandbox/Produktion: `server/README.md`. Polar ist Verkäufer (Merchant of Record) und kümmert sich um Steuern und Rechnungen.
@@ -416,7 +439,7 @@ Ein Cron Trigger (`server/wrangler.toml`, `0 3 * * *` = täglich 03:00 UTC) ruft
 | `billing_event` | 90 Tage nach `received_at` |
 | `share` (widerrufen) | 30 Tage nach `revoked_at`; aktive Freigaben gehören dem Konto und bleiben bis zum Widerruf oder Löschen des Kontos (dann samt `share_member`) |
 
-Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`,
+Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`, `passkey` (Anmelde-Passkeys),
 `subscription` (Zeile des Besitzers; wird mit dem Konto gelöscht). Mitgliedschaften und Schlüssel in fremden Bereichen
 leben so lange wie der Bereich.
 
@@ -429,7 +452,7 @@ Lokal ausprobieren: `wrangler dev --test-scheduled`, dann `curl "http://localhos
 
 ## 5. Account-Verwaltung (Einstellungen → „Konto“)
 
-Gebaut (nur mit Beta-Schalter), als eigene Einträge unter „Konto“:
+Gebaut, als eigene Einträge unter „Konto“:
 
 - **Konto:** Anmeldung, Verschlüsselung (einrichten/entsperren), Abo, Geräte (Sitzungen einzeln oder überall abmelden). Schon vorher da.
 - **Profil:** Anzeigename (`updateUser` von Better Auth) und E-Mail-Adresse ändern über den Better-Auth-Ablauf `emailOtp.requestEmailChange` / `changeEmail`:
@@ -451,7 +474,7 @@ Gebaut (nur mit Beta-Schalter), als eigene Einträge unter „Konto“:
 (deutliche Warnung mit E-Mail-Adressen), kein Übertragen: Dafür müsste ein neues Besitzer-Konto Abo, Schlüssel-Verpackung und Rotation übernehmen, das ist nicht „einfach“.
 Ablauf: (1) Abo beim Anbieter beenden (`BillingProvider.cancelSubscription`, bei `beta` nichts; scheitert es, bleibt das Konto bestehen), (2) Durable-Object-Speicher eigener Bereiche (`wipe`),
 (3) alle D1-Zeilen, (4) aus fremden Bereichen austragen (Verbindungen schließen, `needs_rotation` vormerken, damit ein Besitzer-Gerät den Schlüssel erneuert).
-D1-Zeilen: `user`, `session`, `account`, `verification` (Anmelde- und E-Mail-Wechsel-Codes), `account_keys`, `passkey_wrap`, `device_grant`, `pairing` (als Bestätiger), `subscription`,
+D1-Zeilen: `user`, `session`, `account`, `verification` (Anmelde- und E-Mail-Wechsel-Codes), `account_keys`, `passkey_wrap`, `passkey` (Anmelde-Passkeys), `device_grant`, `pairing` (als Bestätiger), `subscription`,
 `space` (eigene) samt `space_member`, `space_key`, `space_invite`, `ws_ticket`, in fremden Bereichen Mitgliedschaft, Schlüssel, erstellte/eingelöste Einladungen, `rate_limit`-Zeilen mit E-Mail oder Konto-ID.
 `billing_event` hat keinen Nutzerbezug (nur Ereignis-ID, Anbieter, Zeit). Ein Test (`server/test/account.test.ts`) durchsucht **jede** Tabelle nach Konto-ID und E-Mail und kennt die Tabellenliste,
 damit eine neue Tabelle nicht unbemerkt vergessen wird. `rate_limit`-Zeilen (IP im Schlüssel) werden zusätzlich nach 24 Stunden bei der nächsten Anfrage gelöscht.
@@ -460,7 +483,7 @@ Noch offen aus der ursprünglichen Liste: Avatar, verknüpfte SSO-Konten verwalt
 
 ## 6. Recht & Betrieb (Deutschland)
 
-**Gebaut (Entwurf):** Seiten `/impressum` und `/datenschutz` (`src/legal/`), öffentlich, ohne Beta-Schalter, Teil der App und damit offline (SPA-Fallback wie bei allen Routen: `dist/404.html`).
+**Gebaut (Entwurf):** Seiten `/impressum` und `/datenschutz` (`src/legal/`), öffentlich, Teil der App und damit offline (SPA-Fallback wie bei allen Routen: `dist/404.html`).
 Verlinkt aus Einstellungen → Über Mitschrift, dem Anmelde-Dialog, dem Konto-Bereich und einer Fußzeile in der Seitenleiste.
 Die Betreiber-Angaben stehen **nur** in `src/legal/operator.ts` (Platzhalter `[… eintragen]`); solange welche drin sind, zeigen beide Seiten oben einen Entwurfs-Hinweis.
 `pnpm legal:check` beendet sich mit Fehler, solange Platzhalter da sind (vor dem Veröffentlichen laufen lassen; der normale Build und `pnpm test` bleiben grün; `LEGAL_STRICT=1 pnpm test` prüft dasselbe im Test).
@@ -503,7 +526,7 @@ Nicht gefunden: Analytics, Fehler-Tracking (Sentry o. Ä.), Werbung, Schriften-C
 | 4b | **Konto-Verwaltung**: Profil (Name, E-Mail mit Code), Entsperr-Wege, Bereiche/Rollen/Verlassen/Löschen, Speicherzähler, vollständiges Konto-Löschen – **gebaut** | – |
 | 4 | **Bezahlung**: Checkout über `BillingProvider`, Webhook, Plan-Prüfung, Kundenportal, Rechtstexte – **Plan-Prüfung und Schnittstelle gebaut** (Anbieter `beta` mit Zugang von Hand); Polar (Checkout, Portal, Webhook) gebaut, Betrieb noch offen; Rechtstexte als Entwurf gebaut (Betreiber-Angaben fehlen noch) | 1 Woche |
 | 5 | **Teilen & Zusammenarbeit**: Bereiche, Einladungen, Rollen, Live-Cursor – **gebaut**; Link-Freigabe (lesen/bearbeiten ohne Konto, Widerruf, Vermittlung über Mitglieder-Geräte) – **gebaut** | 2 Wochen |
-| 6 | Passkey-Anmeldung (Entsperren per PRF ist schon da), Ordner-Vaults, Team-Plan | später |
+| 6 | Passkey-Anmeldung (Web: gebaut; App über System-Browser offen), Ordner-Vaults, Team-Plan | später |
 
 Phase 3 ist der riskante Teil (Yjs-Umbau des Editors, 20k Notizen, Offline-Fälle) – dafür früh einen
 Prototyp mit zwei Browsern bauen, bevor Accounts/Bezahlung poliert werden. Passend zur Release-Bündelung kommt
@@ -519,8 +542,8 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Domain | `notes.maltee.dev/api/*` per Worker-Route (DNS-Eintrag muss proxied sein) |
 | Paketmanager | pnpm (umgestellt), `server/` wird ein Paket im pnpm-Workspace |
 | Auth (Phase 1, gebaut) | Better Auth im Worker, D1 (`server/migrations/`), E-Mail-Code + optionale OAuth-Anbieter, Cookie im Web / Bearer in Tauri |
-| Tauri-Login | E-Mail-Code; Bearer-Token (`set-auth-token`) im **Schlüsselbund des Systems** (`secret_get`/`secret_set`, Eintrag `mitschrift-sync-session`; Altbestand aus localStorage wandert einmal hinüber), im Arbeitsspeicher gehalten. Soziale Anmeldung ist in der App ausgeblendet: OAuth per System-Browser + Deep Link `mitschrift://auth` (Tauri-Plugin `deep-link`, Rust) ist noch offen. Passkeys ebenfalls aus. Checkout und Kundenportal öffnen im System-Browser, nach der Rückkehr (Fokus) wird das Abo neu abgefragt. Links (Einladung, Freigabe, Kopplung) zeigen immer auf `https://notes.maltee.dev`. Entwicklungs-Builds der App reden mit `VITE_SYNC_API` (Vorgabe `http://localhost:8787`), nie mit der Produktion. |
-| Sync-Schalter | „Sync (experimentell)“ in Einstellungen → Speicher & Backup (ersetzt den versteckten `?beta=sync`; der Parameter, `#sync=`- und `/koppeln`-Links schalten weiterhin ein). Aus: Engine und Link-Relay werden angehalten, Konto und Sync-Oberfläche verschwinden (Neuladen); Notizen, Konto und Schlüssel bleiben, Einschalten setzt fort. In der Entwicklung immer an. |
+| Tauri-Login | E-Mail-Code; Bearer-Token (`set-auth-token`) im **Schlüsselbund des Systems** (`secret_get`/`secret_set`, Eintrag `mitschrift-sync-session`; Altbestand aus localStorage wandert einmal hinüber), im Arbeitsspeicher gehalten. Zusätzlich (gebaut): Knopf „Im Browser anmelden (Google, Apple, Passkey …)“ – System-Browser auf `/app-login`, Rückkehr per Deep Link `mitschrift://auth` (Beta: `mitschrift-beta`), Plugin `deep-link` + `single-instance`; Ablauf unten („App-Anmeldung über den Browser“, **Migration 0015 vor dem Deploy anwenden**). Die OAuth-Anbieter laufen auf dem Web-Ursprung, ihre Redirect-URIs bleiben unverändert; Passkeys ebenfalls dort (rpID `notes.maltee.dev`). Checkout und Kundenportal öffnen im System-Browser, nach der Rückkehr (Fokus) wird das Abo neu abgefragt. Links (Einladung, Freigabe, Kopplung) zeigen immer auf `https://notes.maltee.dev`. Entwicklungs-Builds der App reden mit `VITE_SYNC_API` (Vorgabe `http://localhost:8787`), nie mit der Produktion. |
+| Sync-Schalter | **Entfernt** (seit <unreleased>): Konto und Sync sind immer da, kein Schalter, kein `?beta=sync` nötig. `?beta=…` in alten Links wird aus der Adresse entfernt, der gespeicherte Schalter (`mitschrift:beta-sync`) beim Start gelöscht (`src/sync/legacyBeta.ts`). Gesynct wird weiterhin nur, wenn man angemeldet ist und Sync für den Vault eingeschaltet hat. |
 | Einladung | Link `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` (ohne Schlüssel); einmalig, 7 Tage, Rolle Bearbeiten/Lesen; Beitritt braucht Anmeldung und eingerichtete Verschlüsselung. Besitzer-Gerät prüft den Nachweis und gibt den Bereichs-Schlüssel frei (Phase 2, gebaut). |
 | Krypto (Phase 2, gebaut) | X25519 aus `@noble/curves` (nicht WebCrypto, wegen WebKitGTK), AES-256-GCM/HKDF per WebCrypto; Sealed Box mit AAD; Nachrichten mit 2 Byte Schlüssel-Version; Dokument-IDs für immer an Version 1 gebunden |
 | Kopplung (Phase 2, gebaut) | QR `…/koppeln#r=…&pk=…` (neues Gerät zeigt) oder `#o=…&pk=…` (entsperrtes Gerät zeigt, neues braucht keine Anmeldung), 2 Min, einmalig, sechsstelliger Abgleichscode aus beiden Einmal-Schlüsseln; Sitzung per Better-Auth-Plugin `POST /api/auth/pairing/claim`; Abfragen je IP begrenzt |

@@ -25,7 +25,9 @@ import { startSync, getSyncConfig, loadVaultLink, parseLink, setPendingJoin } fr
 import { VaultGate } from './app/VaultGate';
 import { VaultManager } from './app/VaultManager';
 import { ErrorPage } from './app/ErrorPage';
-import { betaEnabled, initBeta } from './sync/beta';
+import { migrateLegacyMarker } from './account/sessionGate';
+import { cleanupLegacyBeta } from './sync/legacyBeta';
+import { AppLoginPage } from './app/AppLoginPage';
 import { PairPage } from './app/PairPage';
 import { ImpressumPage } from './legal/ImpressumPage';
 import { DatenschutzPage } from './legal/DatenschutzPage';
@@ -55,13 +57,14 @@ import './styles/shell.css';
 import './styles/settings.css';
 import { confirmDialog } from './ui/Dialog';
 
-// Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
-initBeta();
+// Vor allem anderen: Reste des früheren Sync-Schalters aufräumen (`?beta=sync` in alten Links, gespeicherter Schalter).
+migrateLegacyMarker();
+cleanupLegacyBeta();
 // Link-Freigabe (/s/<id>): eigene Seite für Besucher ohne Konto, ohne lokalen Speicher und ohne Referrer.
 let shareId = parseSharePath(location.pathname);
 // Ohne Schlüssel im Link (Einladung per Konto): in die App, dort kommt der Schlüssel aus dem Konto.
 if (shareId && !location.hash) {
-  location.replace(`${import.meta.env.BASE_URL}geteilt/${shareId}?beta=sync`);
+  location.replace(`${import.meta.env.BASE_URL}geteilt/${shareId}`);
   shareId = null;
 }
 if (shareId) {
@@ -109,10 +112,12 @@ const router = createBrowserRouter(
             // Mit meinem Konto geteilt (eingeladen): Liste und Ansicht in der App.
             { path: '/geteilt', element: <SharedListPage /> },
             { path: '/geteilt/:id', element: <SharedViewPage /> },
-            // Rechtstexte: öffentlich, ohne Beta-Schalter.
+            // Rechtstexte: öffentlich.
             { path: '/impressum', element: <ImpressumPage /> },
             { path: '/datenschutz', element: <DatenschutzPage /> },
-            ...(betaEnabled() ? [{ path: '/koppeln', element: <PairPage /> }] : []),
+            { path: '/koppeln', element: <PairPage /> },
+            // Anmeldung der Desktop-App über den Browser.
+            { path: '/app-login', element: <AppLoginPage /> },
             { path: '*', element: <ErrorPage /> },
           ],
         },
@@ -139,7 +144,7 @@ function offerJoinFromHash(kind: string) {
   const c = location.hash.startsWith('#sync=') ? parseLink(location.hash) : null;
   if (!c) return;
   history.replaceState(null, '', location.pathname + location.search);
-  if (!betaEnabled() || (kind !== 'browser' && kind !== 'folder') || getSyncConfig()?.spaceId === c.spaceId) return;
+  if ((kind !== 'browser' && kind !== 'folder') || getSyncConfig()?.spaceId === c.spaceId) return;
   void confirmDialog('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.', { confirmLabel: 'Beitreten' }).then((ok) => {
     if (!ok) return;
     setPendingJoin(c);

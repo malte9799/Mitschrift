@@ -4,6 +4,8 @@ export const MAX_UPDATE_BYTES = 700_000;
 export const MAX_AWARE_BYTES = 64_000;
 export const MAX_PAGE = 500;
 export const DEFAULT_PAGE = 200;
+/** Höchstens so viele Bytes Daten je Seite von `/updates` (mindestens eine Zeile geht immer durch). */
+export const PAGE_BYTES = 8_000_000;
 
 export interface Sql {
   exec(query: string, ...params: unknown[]): Record<string, unknown>[];
@@ -64,17 +66,37 @@ export class SpaceStore {
     return Number(rows[0].seq);
   }
 
-  /** Seite des Logs ab `since` (exklusiv). */
-  list(since: number, limit: number): { updates: UpdateRow[]; more: boolean } {
+  /** Seite des Logs ab `since` (exklusiv): höchstens `limit` Zeilen und rund `PAGE_BYTES` Daten, mindestens eine Zeile. */
+  list(since: number, limit: number, maxBytes = PAGE_BYTES): { updates: UpdateRow[]; more: boolean } {
     const n = Math.max(1, Math.min(MAX_PAGE, Math.floor(limit) || DEFAULT_PAGE));
-    const rows = this.sql.exec('SELECT seq, docId, data FROM updates WHERE seq > ? ORDER BY seq LIMIT ?', Math.max(0, Math.floor(since) || 0), n + 1);
-    const more = rows.length > n;
-    return { updates: rows.slice(0, n).map((r) => ({ seq: Number(r.seq), docId: String(r.docId), data: toBytes(r.data) })), more };
+    const from = Math.max(0, Math.floor(since) || 0);
+    // Erst nur Größen lesen (die Daten selbst können groß sein), dann die passende Menge laden.
+    const sizes = this.sql.exec('SELECT seq, LENGTH(data) AS len FROM updates WHERE seq > ? ORDER BY seq LIMIT ?', from, n + 1);
+    let take = 0;
+    let bytes = 0;
+    for (const r of sizes.slice(0, n)) {
+      const len = Number(r.len);
+      if (take > 0 && bytes + len > maxBytes) break;
+      bytes += len;
+      take++;
+    }
+    if (take === 0) return { updates: [], more: false };
+    const last = Number(sizes[take - 1].seq);
+    const rows = this.sql.exec('SELECT seq, docId, data FROM updates WHERE seq > ? AND seq <= ? ORDER BY seq', from, last);
+    return { updates: rows.map((r) => ({ seq: Number(r.seq), docId: String(r.docId), data: toBytes(r.data) })), more: sizes.length > take };
+  }
+
+  /** Höchste je vergebene laufende Nummer (auch wenn die Zeile inzwischen verdichtet wurde). */
+  maxSeq(): number {
+    const r = this.sql.exec("SELECT seq FROM sqlite_sequence WHERE name = 'updates'");
+    return r.length ? Number(r[0].seq) : 0;
   }
 
   /** Ersetzt alle Zeilen von `docId` bis einschließlich `upToSeq` durch einen Schnappschuss. */
   compact(docId: string, upToSeq: number, data: Uint8Array): number {
     if (data.byteLength > MAX_UPDATE_BYTES) throw new Error('Schnappschuss zu groß');
+    // Ein Schnappschuss darf nur Zeilen ersetzen, die es gibt: eine Nummer aus der Zukunft würde später eintreffende Updates löschen.
+    if (!Number.isInteger(upToSeq) || upToSeq < 0 || upToSeq > this.maxSeq()) throw new Error('Ungültige Position');
     return this.sql.transaction(() => {
       const gone = Number(this.sql.exec(`SELECT COALESCE(SUM(${SpaceStore.size}), 0) AS n FROM updates WHERE docId = ? AND seq <= ?`, docId, upToSeq)[0].n);
       this.sql.exec('DELETE FROM updates WHERE docId = ? AND seq <= ?', docId, upToSeq);

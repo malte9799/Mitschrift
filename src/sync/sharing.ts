@@ -15,7 +15,6 @@ import { getActiveAdapter } from '@/storage';
 import { emitExternalChange } from '@/storage/changes';
 import { activeAppVaultId } from '@/storage/appVaults';
 import { getFolderAdapter, getVaultState } from '@/storage/vault';
-import { betaEnabled } from './beta';
 import { fromBase64Url, generateSecret, generateSpaceId } from './crypto';
 import { SyncDb } from './db';
 import type { OpenNote, SyncEngine } from './engine';
@@ -92,7 +91,6 @@ export function setSharingEngine(e: SyncEngine | null) {
 /** Beim Start, nach Anmeldung und wenn sich der Sync-Zustand ändert. Mehrfach aufrufbar. */
 export async function startSharing(): Promise<void> {
   const my = ++token;
-  if (!betaEnabled()) return stopSharing();
   const key = vaultKey();
   const storage = registryStorage();
   if (!key || !storage) return stopSharing();
@@ -314,7 +312,18 @@ export function shareUrl(shareId: string, entry: ShareEntry): string {
 }
 
 /** Schlüssel erneuern: neue Version für alle aktiven Personen, neuer Schreib-Nachweis; alte Links sind danach tot. */
-export async function rotateShareKey(shareId: string): Promise<void> {
+export function rotateShareKey(shareId: string): Promise<void> {
+  // Eine Rotation zur Zeit je Freigabe (`removeMember`, `setAccess` und `ownerDuties` lösen sie sonst gleichzeitig aus und
+  // erzeugten zwei Schlüssel für dieselbe Version). Die wartende liest danach den schon erneuerten Eintrag.
+  const run = (rotationQueue.get(shareId) ?? Promise.resolve()).catch(() => undefined).then(() => doRotateShareKey(shareId));
+  const tail = run.catch(() => undefined);
+  rotationQueue.set(shareId, tail);
+  void tail.then(() => rotationQueue.get(shareId) === tail && rotationQueue.delete(shareId));
+  return run;
+}
+const rotationQueue = new Map<string, Promise<void>>();
+
+async function doRotateShareKey(shareId: string): Promise<void> {
   const c = await requireCtx();
   const entry = entryOf(shareId);
   const members = await loadMembers(shareId);

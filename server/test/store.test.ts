@@ -58,4 +58,37 @@ describe('SpaceStore / Protokoll', () => {
     expect(listUpdates(store, 0, 10).updates).toEqual([]);
     expect(() => compactDoc(store, { docId: 'd', upToSeq: 1, data: toB64(new Uint8Array(MAX_UPDATE_BYTES + 1)) })).toThrow();
   });
+
+  it('Seiten haben ein Byte-Budget (mindestens eine Zeile), `more` führt zum Rest', () => {
+    const store = new SpaceStore(memorySql());
+    for (let i = 0; i < 5; i++) store.append('d', new Uint8Array(100));
+    const p1 = store.list(0, 500, 250);
+    expect(p1.updates.map((u) => u.seq)).toEqual([1, 2]);
+    expect(p1.more).toBe(true);
+    // Eine einzelne Zeile über dem Budget kommt trotzdem (sonst käme der Client nie weiter).
+    const p2 = store.list(2, 500, 10);
+    expect(p2.updates.map((u) => u.seq)).toEqual([3]);
+    expect(p2.more).toBe(true);
+    const all: number[] = [];
+    let since = 0;
+    for (;;) {
+      const p = store.list(since, 500, 250);
+      all.push(...p.updates.map((u) => u.seq));
+      since = p.updates[p.updates.length - 1].seq;
+      if (!p.more) break;
+    }
+    expect(all).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('Verdichten: eine Nummer hinter dem Ende des Logs wird abgelehnt', () => {
+    const store = new SpaceStore(memorySql());
+    handleClientMessage(store, upd('a', [1]));
+    handleClientMessage(store, upd('a', [2]));
+    expect(() => compactDoc(store, { docId: 'a', upToSeq: 99, data: toB64(new Uint8Array([9])) })).toThrow();
+    expect(() => compactDoc(store, { docId: 'a', upToSeq: -1, data: toB64(new Uint8Array([9])) })).toThrow();
+    expect(listUpdates(store, 0, 10).updates.map((u) => u.seq)).toEqual([1, 2]);
+    // Die höchste je vergebene Nummer bleibt gültig, auch wenn ihre Zeile verdichtet wurde.
+    compactDoc(store, { docId: 'a', upToSeq: 2, data: toB64(new Uint8Array([9])) });
+    expect(() => compactDoc(store, { docId: 'a', upToSeq: 3, data: toB64(new Uint8Array([9])) })).not.toThrow();
+  });
 });

@@ -23,6 +23,8 @@ import { useSnippets } from '@/hooks/useSnippets';
 import { BlockBar } from './BlockBar';
 import { SideNotes, getSideNotes, parseSideNotes, sideNotesKey } from './sideNotes/model';
 import { SideNotesLayer } from './sideNotes/SideNotesLayer';
+import { SideNotesSync } from './sideNotes/sync';
+import { sideNoteMap, sideNotesOf } from '@/sync/sideNotes';
 import { PageFrames } from './PageFrames';
 import { InlineAtomEditor } from './InlineAtomEditor';
 import { CodeWorkspaceHost } from '@/blocks/code/CodeWorkspace';
@@ -140,7 +142,12 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady,
             CollaborationCaret.configure({ provider: { awareness: collab.awareness }, user: cursorUser(collab.doc.clientID, user) }),
           ]
         : noteExtensions),
-      SideNotes.configure({ initial: parseSideNotes(initial?.sideNotes) }), SlashCommand.configure({}),
+      SideNotes.configure({
+        initial: parseSideNotes(initial?.sideNotes),
+        isDeleted: collab ? (id) => sideNoteMap(collab.doc).get(id) === null : null,
+      }),
+      SideNotesSync.configure({ doc: collab?.doc ?? null, initial: sideNotesOf(initial) }),
+      SlashCommand.configure({}),
       NoteLink,
       ...extensions,
     ],

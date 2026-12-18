@@ -287,9 +287,16 @@ export async function pollGrant(db: Db, id: string, pollSecret: string, now = Da
 export async function claimGrant(db: Db, id: string, pollSecret: string, kind: GrantKind, userId?: string, now = Date.now()): Promise<{ userId: string; sealedAmk: string } | null> {
   const r = await authorize(db, id, pollSecret);
   if (r.kind !== kind || (userId !== undefined && r.user_id !== userId)) throw new HttpError(404, GONE);
-  const rows = await db.all("UPDATE device_grant SET status = 'claimed', sealed_amk = NULL WHERE id = ? AND status = 'approved' AND expires_at + ? > ? RETURNING user_id", r.id, CLAIM_GRACE_MS, now);
+  // Atomar abholen und das Siegel im selben Schritt lesen, erst danach löschen (sonst geht es bei einer Bestätigung dazwischen verloren).
+  const rows = await db.all<{ user_id: string; sealed_amk: string | null }>(
+    "UPDATE device_grant SET status = 'claimed' WHERE id = ? AND status = 'approved' AND expires_at + ? > ? RETURNING user_id, sealed_amk",
+    r.id,
+    CLAIM_GRACE_MS,
+    now,
+  );
   if (!rows[0]) return null;
-  return { userId: r.user_id, sealedAmk: r.sealed_amk ?? '' };
+  await db.all('UPDATE device_grant SET sealed_amk = NULL WHERE id = ?', r.id);
+  return { userId: rows[0].user_id, sealedAmk: rows[0].sealed_amk ?? '' };
 }
 
 /** Einmal-Ticket für den Nutzer-Kanal (WebSocket). Eigener Bereichsname in `ws_ticket`, kollidiert nicht mit echten Bereichen. */

@@ -84,6 +84,7 @@ const collection = {
 /** Sammlung als Datenbank: Ansichten, Filter, Gruppen, Formeln, Rollups, Zeilen als Dokument, verknüpfte Sammlung. */
 const doc: DebugDoc = {
   key: 'sammlung-ansichten',
+  blocks: ['collection', 'linkedCollection'],
   title: 'Debug: Sammlung – Ansichten, Formeln, Zeilen-Dokumente',
   doc: {
     type: 'doc',

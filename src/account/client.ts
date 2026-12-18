@@ -1,7 +1,9 @@
+import { passkeyClient } from '@better-auth/passkey/client';
 import { emailOTPClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 import { isTauri } from '@/platform';
 import { apiBase } from '@/sync/transport';
+import { makeGatedFetch } from './sessionGate';
 import { clearToken, getToken, storeToken, tokenReady } from './sessionToken';
 
 /**
@@ -21,16 +23,18 @@ export function authHeaders(): Record<string, string> {
 
 export const authClient = createAuthClient({
   baseURL: apiOrigin,
-  plugins: [emailOTPClient()],
+  // passkeyClient: Anmelden mit Passkey (nur Web, siehe signInPasskey.ts); die App ruft es nie auf.
+  plugins: [emailOTPClient(), passkeyClient()],
   fetchOptions: isTauri
     ? {
+        customFetchImpl: makeGatedFetch(),
         auth: { type: 'Bearer', token: async () => (await tokenReady(), getToken() ?? '') },
         onSuccess(ctx) {
           const token = ctx.response.headers.get('set-auth-token');
           if (token) void storeToken(token);
         },
       }
-    : undefined,
+    : { customFetchImpl: makeGatedFetch() },
 });
 
 /** Aufruf der eigenen API (nicht Better Auth) mit Anmeldung; wirft bei Fehlern `ApiError`. */

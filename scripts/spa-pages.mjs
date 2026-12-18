@@ -3,7 +3,7 @@
 // Alle übrigen Adressen (z. B. /n/<id>) laufen weiter über 404.html; Freigabe-Links /s/<id> beantwortet der Worker.
 import { copyFileSync } from 'node:fs';
 
-const ROUTES = ['impressum', 'datenschutz', 'koppeln', 'handbuch', 'glossar', 'kalender', 'lernen', 'dateien', 'papierkorb'];
+const ROUTES = ['impressum', 'datenschutz', 'koppeln', 'app-login', 'handbuch', 'glossar', 'kalender', 'lernen', 'dateien', 'papierkorb'];
 
 copyFileSync('dist/index.html', 'dist/404.html');
 for (const r of ROUTES) copyFileSync('dist/index.html', `dist/${r}.html`);

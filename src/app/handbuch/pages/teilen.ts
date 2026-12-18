@@ -11,11 +11,12 @@ const page: HandbuchPage = {
     type: 'doc',
     content: [
       p('Du kannst eine einzelne Notiz oder einen ganzen Ordner mit anderen teilen – zum Lesen oder zum gemeinsamen Schreiben. Das klappt in jedem Vault, auch ohne Sync.'),
-      note('Teilen gibt es mit dem Schalter „Sync (experimentell)“. Zum Einladen brauchst du ein Abo; wer eingeladen wird, braucht nur ein kostenloses Mitschrift-Konto.'),
+      note('Zum Einladen brauchst du ein Abo; wer eingeladen wird, braucht nur ein kostenloses Mitschrift-Konto.'),
 
       h2('So teilst du'),
       ul(
-        [b('Teilen'), ' oben in der Notiz öffnen und eine E-Mail-Adresse eingeben. Wer noch kein Konto hat, bekommt eine Mail mit dem Hinweis, eins anzulegen – ohne Inhalt und ohne Schlüssel.'],
+        [b('Teilen'), ' oben in der Notiz öffnen und ', b('Teilen starten'), '. Hat die Notiz Unterseiten, wählst du vorher ', b('Nur diese Notiz'), ' oder ', b('Mit allen Unterseiten'), '.'],
+        ['E-Mail-Adresse eingeben und ', b('Einladen'), '. Wer noch kein Konto hat, bekommt eine Mail mit dem Hinweis, eins anzulegen – ohne Inhalt und ohne Schlüssel.'],
         ['Pro Person legst du fest: ', b('Kann lesen'), ' oder ', b('Kann bearbeiten'), '.'],
         ['Mit dem Link-Zugriff kann jeder mit dem Link lesen oder bearbeiten – ganz ohne Konto. Standard ist ', b('Nur eingeladene Personen'), '.'],
         ['Ein ', b('Ordner'), ' ist eine Notiz samt allen Unterseiten – auch denen, die du später anlegst.'],
@@ -34,7 +35,7 @@ const page: HandbuchPage = {
 
       h2('Jemanden entfernen'),
       important('Wenn du jemanden entfernst, erneuert Mitschrift den Schlüssel. Damit ist auch der alte Link tot – du bekommst einen neuen. Schon Gelesenes kann niemand vergessen machen.'),
-      tip('Bilder und Dateien in geteilten Notizen werden noch nicht mitgeteilt.'),
+      tip('Randnotizen und Kommentare werden mitgeteilt – wer bearbeiten darf, kann sie auch ändern. Bilder und Dateien werden beim Teilen noch nicht übertragen.'),
     ],
   }),
 };

@@ -147,13 +147,15 @@ async function authorize(db: Db, id: string, pollSecret: string): Promise<Row> {
  */
 export async function claimPairing(db: Db, id: string, pollSecret: string, now = Date.now()): Promise<{ userId: string; sealedAmk: string } | null> {
   const r = await authorize(db, id, pollSecret);
-  const rows = await db.all<{ approver_id: string; sealed_amk: string }>(
-    "UPDATE pairing SET status = 'claimed', sealed_amk = NULL WHERE id = ? AND status = 'approved' AND expires_at + ? > ? RETURNING approver_id, sealed_amk",
+  // Erst atomar abholen (Status wechseln und das Siegel im selben Schritt lesen), dann das Siegel löschen: so geht bei einer
+  // Bestätigung zwischen Lesen und Abholen nichts verloren.
+  const rows = await db.all<{ approver_id: string; sealed_amk: string | null }>(
+    "UPDATE pairing SET status = 'claimed' WHERE id = ? AND status = 'approved' AND expires_at + ? > ? RETURNING approver_id, sealed_amk",
     r.id,
     CLAIM_GRACE_MS,
     now,
   );
-  // `RETURNING` liefert hier die neuen Werte; das Siegel wurde im selben Schritt gelöscht, deshalb vorher lesen.
   if (!rows[0]) return null;
-  return { userId: rows[0].approver_id, sealedAmk: r.sealed_amk ?? '' };
+  await db.all('UPDATE pairing SET sealed_amk = NULL WHERE id = ?', r.id);
+  return { userId: rows[0].approver_id, sealedAmk: rows[0].sealed_amk ?? '' };
 }

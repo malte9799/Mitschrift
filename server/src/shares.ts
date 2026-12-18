@@ -380,8 +380,23 @@ export async function rotateShare(
   for (const m of active) if (!sealed.has(m.email)) throw new HttpError(400, `Für ${m.email} fehlt der neue Schlüssel.`);
   const version = share.key_version + 1;
   const stmts: [string, ...unknown[]][] = [['UPDATE share SET key_version = ?, write_hash = ?, needs_rotation = 0, title_enc = ? WHERE id = ? AND key_version = ?', version, writeHash, checkTitle(opts.titleEnc), shareId, share.key_version]];
-  for (const m of active) stmts.push(['UPDATE share_member SET sealed_key = ?, key_version = ? WHERE share_id = ? AND email = ?', sealed.get(m.email), version, shareId, m.email]);
+  // Die Schlüssel der Mitglieder gelten nur, wenn das UPDATE oben gegriffen hat: Version UND Schreib-Nachweis müssen die unseren sein.
+  // Hat eine gleichzeitige Rotation gewonnen, bleiben ihre Schlüssel unangetastet (sonst passten Mitglieder-Schlüssel und Freigabe nicht zusammen).
+  for (const m of active) {
+    stmts.push([
+      'UPDATE share_member SET sealed_key = ?, key_version = ? WHERE share_id = ? AND email = ? AND EXISTS (SELECT 1 FROM share WHERE id = ? AND key_version = ? AND write_hash = ?)',
+      sealed.get(m.email),
+      version,
+      shareId,
+      m.email,
+      shareId,
+      version,
+      writeHash,
+    ]);
+  }
   await db.batch(stmts);
+  const now = (await db.all<{ key_version: number; write_hash: string | null }>('SELECT key_version, write_hash FROM share WHERE id = ?', shareId))[0];
+  if (!now || now.key_version !== version || now.write_hash !== writeHash) throw new HttpError(409, 'Die Schlüssel-Version passt nicht.', 'rotated');
   return { keyVersion: version };
 }
 

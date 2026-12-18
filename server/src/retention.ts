@@ -1,6 +1,6 @@
 /**
  * Täglicher Aufräum-Lauf (Cron Trigger, `scheduled` in index.ts). Löscht, was die Datenschutzerklärung zu löschen verspricht:
- *  1. Bereiche, deren Besitzer seit mehr als 90 Tagen kein gültiges Abo mehr hat (Durable Object, dann alle D1-Zeilen),
+ *  1. Bereiche, deren Besitzer seit mehr als 90 Tagen kein Abo mehr hat (beendet oder gekündigt und abgelaufen, nie bei Zahlungsverzug/pausiert) und vorher gewarnt wurde (Durable Object, dann alle D1-Zeilen),
  *  2. abgelaufene Anmeldecodes/E-Mail-Wechsel (`verification`, enthalten E-Mail-Adressen) und Sitzungen,
  *  3. abgelaufene bzw. erledigte Kopplungen, Freigaben, Einladungen, WebSocket-Tickets, Zähler, alte Zahlungsereignisse und widerrufene Link-Freigaben (30 Tage).
  *  Link-Freigaben eines gelöschten Bereichs verschwinden mit ihm (Durable Object je Freigabe, dann D1-Zeilen).
@@ -57,14 +57,19 @@ export interface RetentionDeps {
 
 /** Zeitpunkt, ab dem die 90 Tage laufen: Ende des Abos bzw. der bezahlten Laufzeit. */
 const REF_SQL = `CASE WHEN sub.status = 'ended' THEN COALESCE(sub.ended_at, sub.current_period_end, sub.updated_at) ELSE COALESCE(sub.current_period_end, sub.updated_at) END`;
-/** Nur Besitzer ohne gültiges Abo (aktiv/Testzeit nie; gekündigt mit Restlaufzeit liegt `ref` in der Zukunft). Beta-Zugänge laufen nie ab (Status `active`). */
-const NOT_ENTITLED_SQL = `sub.status NOT IN ('active', 'trialing')`;
+/**
+ * Nur Besitzer, deren Abo wirklich vorbei ist: beendet, oder gekündigt mit abgelaufener Laufzeit. Zahlungsverzug und pausiert (beides `past_due`)
+ * sowie aktiv/Testzeit nie: dort kann das Abo wieder anspringen. Beta-Zugänge laufen nie ab (Status `active`).
+ */
+const endedSql = (now: number) => `(sub.status = 'ended' OR (sub.status = 'canceled' AND COALESCE(sub.current_period_end, 0) < ${Math.trunc(now)}))`;
+/** Gelöscht wird erst nach der Warnung für genau dieses Abo-Ende, und frühestens `WARNING_DAYS` danach (auch wenn die Frist schon lange um ist). */
+const warnedSql = (now: number) => `(sub.deletion_warned_for = ${REF_SQL} AND sub.deletion_warned_at IS NOT NULL AND sub.deletion_warned_at <= ${Math.trunc(now - WARNING_DAYS * DAY)})`;
 
 /** Bereiche, die in dieser Runde dran sind, älteste zuerst. */
 async function dueSpaces(db: Db, now: number, limit: number): Promise<{ id: string; owner_id: string }[]> {
   return db.all(
     `SELECT s.id, s.owner_id FROM space s JOIN subscription sub ON sub.user_id = s.owner_id
-      WHERE ${NOT_ENTITLED_SQL} AND ${REF_SQL} < ? ORDER BY ${REF_SQL}, s.id LIMIT ?`,
+      WHERE ${endedSql(now)} AND ${warnedSql(now)} AND ${REF_SQL} < ? ORDER BY ${REF_SQL}, s.id LIMIT ?`,
     now - RETENTION_MS,
     limit,
   );
@@ -76,8 +81,9 @@ async function deleteDueSpaces(db: Db, deps: RetentionDeps, now: number): Promis
   let failed = 0;
   for (const s of await dueSpaces(db, now, SPACE_BATCH)) {
     try {
-      // Frisch prüfen: Wer inzwischen wieder abonniert hat, behält alles.
-      if (isEntitled(await getSubscription(db, s.owner_id), now)) continue;
+      // Frisch prüfen: Wer inzwischen wieder abonniert hat (oder wieder im Verzug/pausiert ist), behält alles.
+      const sub = await getSubscription(db, s.owner_id);
+      if (!sub || isEntitled(sub, now) || !(sub.status === 'ended' || sub.status === 'canceled')) continue;
       // Erst das Durable Object (schließt auch alle Verbindungen), dann D1: ein Wiederholen nach einem Fehler bleibt möglich.
       for (const shareId of await shareIdsOfSpace(db, s.id)) await deps.wipeShare?.(shareId);
       await deps.wipeSpace(s.id);
@@ -101,7 +107,7 @@ async function deleteDueShares(db: Db, deps: RetentionDeps, now: number): Promis
   let failed = 0;
   const due = await db.all<{ id: string }>(
     `SELECT s.id FROM share s JOIN subscription sub ON sub.user_id = s.owner_id
-      WHERE s.revoked_at IS NULL AND ${NOT_ENTITLED_SQL} AND ${REF_SQL} < ? ORDER BY ${REF_SQL}, s.id LIMIT ?`,
+      WHERE s.revoked_at IS NULL AND ${endedSql(now)} AND ${warnedSql(now)} AND ${REF_SQL} < ? ORDER BY ${REF_SQL}, s.id LIMIT ?`,
     now - RETENTION_MS,
     SHARE_BATCH,
   );
@@ -122,27 +128,31 @@ async function deleteDueShares(db: Db, deps: RetentionDeps, now: number): Promis
   return [ok, failed];
 }
 
-/** Warn-Mails: Besitzer, deren Bereiche in höchstens 14 Tagen gelöscht werden und die noch nicht (für dieses Abo-Ende) gewarnt wurden. */
+/**
+ * Warn-Mails: Besitzer, deren Bereiche in höchstens 14 Tagen gelöscht werden (oder deren Frist schon um ist, dann wird erst gewarnt und
+ * frühestens `WARNING_DAYS` später gelöscht) und die noch nicht (für dieses Abo-Ende) gewarnt wurden.
+ */
 async function warnOwners(db: Db, deps: RetentionDeps, now: number): Promise<[number, number]> {
   if (!deps.warn) return [0, 0];
   const rows = await db.all<{ user_id: string; ref: number; email: string | null }>(
     `SELECT sub.user_id, ${REF_SQL} AS ref, u.email
        FROM subscription sub JOIN "user" u ON u.id = sub.user_id
-      WHERE ${NOT_ENTITLED_SQL} AND ${REF_SQL} < ? AND ${REF_SQL} >= ?
+      WHERE ${endedSql(now)} AND ${REF_SQL} < ?
         AND (sub.deletion_warned_for IS NULL OR sub.deletion_warned_for <> ${REF_SQL})
         AND (EXISTS (SELECT 1 FROM space s WHERE s.owner_id = sub.user_id) OR EXISTS (SELECT 1 FROM share h WHERE h.owner_id = sub.user_id AND h.revoked_at IS NULL))
       ORDER BY ref LIMIT ?`,
     now - RETENTION_MS + WARNING_DAYS * DAY,
-    now - RETENTION_MS,
     WARNING_BATCH,
   );
   let ok = 0;
   let failed = 0;
   for (const r of rows) {
     try {
-      if (r.email) await deps.warn(r.email, r.ref + RETENTION_MS);
-      // Auch ohne Adresse vermerken, sonst käme dieselbe Zeile jeden Tag wieder.
-      await db.all('UPDATE subscription SET deletion_warned_for = ? WHERE user_id = ?', r.ref, r.user_id);
+      if (r.email) await deps.warn(r.email, Math.max(r.ref + RETENTION_MS, now + WARNING_DAYS * DAY));
+      // Ohne Adresse lässt sich nicht warnen: trotzdem vermerken (sonst käme dieselbe Zeile jeden Tag wieder und die Löschung bliebe ewig aus).
+      // Bewusst so entschieden; es wird protokolliert (nur die Konto-ID, keine Adresse).
+      if (!r.email) console.warn(`Aufräumen: Konto ${r.user_id} ohne E-Mail-Adresse, Warnung nicht möglich; als gewarnt vermerkt.`);
+      await db.all('UPDATE subscription SET deletion_warned_for = ?, deletion_warned_at = ? WHERE user_id = ?', r.ref, now, r.user_id);
       if (r.email) ok++;
     } catch (e) {
       failed++;
@@ -170,6 +180,7 @@ async function sweepTables(db: Db, now: number): Promise<Record<string, number>>
   rows.verification = await sweep(db, 'verification', expiredAt('expiresAt'), now, iso);
   rows.session = await sweep(db, 'session', expiredAt('expiresAt'), now, iso);
   rows.pairing = await sweep(db, 'pairing', 'expires_at < ?', grace);
+  rows.app_login = await sweep(db, 'app_login', 'expires_at < ?', grace);
   rows.device_grant = await sweep(db, 'device_grant', 'expires_at < ?', grace);
   rows.ws_ticket = await sweep(db, 'ws_ticket', 'expires_at < ?', now);
   // Eingelöste Einladungen laufen mit den übrigen nach 7 Tagen ab. Hängt noch ein wartendes Mitglied daran, braucht das Besitzer-Gerät das Geheimnis weiter.

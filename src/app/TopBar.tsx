@@ -14,7 +14,6 @@ import { formatShortcut } from '@/ui/shortcut';
 import { noteHref } from './noteLinks';
 import { requestShare } from './shareStore';
 import { useItemShare } from '@/sync/sharing';
-import { betaEnabled } from '@/sync/beta';
 import { closeTab, HOME, isDoc, openInNewTab, setSplit, useTabs, visit } from './tabs';
 
 /** Ansichten auf dem Home-Platz. */
@@ -253,11 +252,10 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
 /** Teilen, Exportieren, Transferieren: öffnet das Popover der Notizseite an diesem Knopf. */
 function ShareButton({ noteId }: { noteId: string }) {
   const share = useItemShare(noteId);
-  const beta = betaEnabled();
   const shared = !!(share.own || share.via);
   return (
-    <button type="button" className="share-btn" onClick={(e) => requestShare(noteId, e.currentTarget)} title={beta ? 'Teilen, exportieren, transferieren' : 'Exportieren, transferieren'} aria-haspopup="dialog">
-      <Icon name={shared && beta ? 'group' : 'link'} /> {beta ? (shared ? 'Geteilt' : 'Teilen') : 'Exportieren'}
+    <button type="button" className="share-btn" onClick={(e) => requestShare(noteId, e.currentTarget)} title="Teilen, exportieren, transferieren" aria-haspopup="dialog">
+      <Icon name={shared ? 'group' : 'link'} /> {shared ? 'Geteilt' : 'Teilen'}
     </button>
   );
 }

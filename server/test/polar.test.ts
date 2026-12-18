@@ -13,6 +13,7 @@ const RAW_KEY = Buffer.from('polar-test-key-0123456789abcdef');
 const SECRET = `whsec_${RAW_KEY.toString('base64')}`;
 const env = {
   POLAR_ACCESS_TOKEN: 'polar_oat_fake',
+  POLAR_SERVER: 'production',
   POLAR_WEBHOOK_SECRET: SECRET,
   POLAR_PRODUCT_MONTHLY: MONTHLY,
   POLAR_PRODUCT_YEARLY: YEARLY,
@@ -221,7 +222,7 @@ describe('Polar: Aufrufe (fetch gemockt)', () => {
     expect(c.url).toBe('https://api.polar.sh/v1/checkouts/');
     expect(c.init.method).toBe('POST');
     expect(c.headers).toMatchObject({ Authorization: 'Bearer polar_oat_fake', 'Polar-Version': POLAR_API_VERSION });
-    expect(c.body).toEqual({ products: [YEARLY], external_customer_id: 'alice', customer_email: 'alice@example.com', success_url: 'https://notes.example.test/?beta=sync&abo=ok' });
+    expect(c.body).toEqual({ products: [YEARLY], external_customer_id: 'alice', customer_email: 'alice@example.com', success_url: 'https://notes.example.test/?abo=ok' });
   });
 
   it('Monatsplan, Sandbox-Adresse, ungültiger Plan', async () => {
@@ -263,20 +264,205 @@ describe('Polar: Aufrufe (fetch gemockt)', () => {
     expect(await status(billingPortal(t.db, env, user))).toBe(404);
   });
 
-  it('Konto löschen: widerruft das Abo sofort (DELETE); Fehler brechen ab', async () => {
+  /** fetch-Antworten nach Methode und Pfad-Anfang; alles andere 404. */
+  const route = (table: Record<string, Response | Error>) => {
+    const f = vi.fn(async (url: unknown, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${String(url).replace('https://api.polar.sh', '')}`;
+      const hit = Object.entries(table).find(([k]) => key.startsWith(k));
+      const r = hit?.[1] ?? json({}, 404);
+      if (r instanceof Error) throw r;
+      return r.clone();
+    });
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  const calls = (f: ReturnType<typeof route>) => f.mock.calls.map(([u, i]) => `${(i as RequestInit).method} ${String(u).replace('https://api.polar.sh', '')}`);
+
+  it('Konto löschen: widerruft das Abo sofort (DELETE), weitere aktive Abos und löscht den Polar-Kunden; Fehler brechen ab', async () => {
     await send(subPayload('subscription.created'), 'e1');
-    const f = mock(json({}));
+    const f = route({ 'GET /v1/subscriptions/': json({ items: [{ id: 'sub_1' }, { id: 'sub_2' }] }), 'DELETE /v1/subscriptions/': json({}), 'DELETE /v1/customers/external/': json({}) });
     expect(await cancelUserSubscription(t.db, 'alice', env)).toEqual({ provider: 'polar' });
-    const c = call(f);
-    expect(c.url).toBe('https://api.polar.sh/v1/subscriptions/sub_1');
-    expect(c.init.method).toBe('DELETE');
-    mock(json({}, 409)); // schon beendet
+    expect(calls(f)).toEqual(['DELETE /v1/subscriptions/sub_1', 'GET /v1/subscriptions/?external_customer_id=alice&active=true&limit=100', 'DELETE /v1/subscriptions/sub_2', 'DELETE /v1/customers/external/alice']);
+    expect(f.mock.calls[0]?.[1]).toHaveProperty('signal');
+    // schon beendet (409) und Kunde nicht vorhanden (404): in Ordnung
+    route({ 'DELETE /v1/subscriptions/': json({}, 409), 'GET /v1/subscriptions/': json({ items: [] }) });
     expect(await cancelUserSubscription(t.db, 'alice', env)).toEqual({ provider: 'polar' });
-    mock(json({}, 500));
+    route({ 'DELETE /v1/subscriptions/': json({}, 500) });
     expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
+    route({ 'DELETE /v1/subscriptions/': json({}), 'GET /v1/subscriptions/': json({}, 500) });
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
+    // Kundenkonto löschen schlägt fehl (5xx, offline): blockiert nie, die Abos sind ja beendet.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    route({ 'DELETE /v1/subscriptions/': json({}), 'GET /v1/subscriptions/': json({ items: [] }), 'DELETE /v1/customers/external/': json({}, 503) });
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(0);
+    route({ 'DELETE /v1/subscriptions/': json({}), 'GET /v1/subscriptions/': json({ items: [] }), 'DELETE /v1/customers/external/': new Error('offline') });
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(0);
+    warn.mockRestore();
     mock(new Error('offline'));
     expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
     // Polar nicht eingerichtet, Abo läuft dort: abbrechen statt weiter abzubuchen.
     expect(await status(cancelUserSubscription(t.db, 'alice', {}))).toBe(502);
+  });
+
+  it('Konto löschen: Widerruf gilt bei 404/409/410/422 und 403 „schon beendet“ als erledigt; 5xx, 429, 401 und anderes 403 blockieren', async () => {
+    await send(subPayload('subscription.created'), 'e1');
+    const rest = { 'GET /v1/subscriptions/': json({ items: [] }), 'DELETE /v1/customers/external/': json({}) };
+    for (const code of [404, 409, 410, 422]) {
+      route({ 'DELETE /v1/subscriptions/': json({}, code), ...rest });
+      expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(0);
+    }
+    route({ 'DELETE /v1/subscriptions/': json({ detail: 'Subscription is already canceled' }, 403), ...rest });
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(0);
+    for (const code of [500, 502, 503, 429, 401]) {
+      route({ 'DELETE /v1/subscriptions/': json({}, code), ...rest });
+      expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
+    }
+    route({ 'DELETE /v1/subscriptions/': json({ detail: 'Missing scope' }, 403), ...rest });
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
+    // Zeitüberschreitung/offline bei bekanntem Abo blockiert
+    mock(new Error('timeout'));
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
+  });
+
+  it('Konto löschen ohne Zeile und ohne Kunden-ID: Ausfälle bei Polar (Abfrage, Kundenlöschung) blockieren nicht', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (const code of [500, 429, 403]) {
+      route({ 'GET /v1/subscriptions/': json({}, code), 'DELETE /v1/customers/external/': json({}, 500) });
+      expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(0);
+    }
+    mock(new Error('offline'));
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(0);
+    // Findet die Abfrage aber ein laufendes Abo, das sich nicht widerrufen lässt: blockieren.
+    route({ 'GET /v1/subscriptions/': json({ items: [{ id: 'sub_x' }] }), 'DELETE /v1/subscriptions/': json({}, 500) });
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
+    // Mit Zeile (Abo bekannt) blockiert ein Ausfall der Abfrage weiterhin.
+    await send(subPayload('subscription.created'), 'e1');
+    route({ 'DELETE /v1/subscriptions/': json({}), 'GET /v1/subscriptions/': json({}, 500) });
+    expect(await status(cancelUserSubscription(t.db, 'alice', env))).toBe(502);
+    warn.mockRestore();
+  });
+
+  it('Konto löschen ohne eigene Zeile: Polar fragt nach aktiven Abos der Konto-ID und widerruft sie; ohne Polar nichts', async () => {
+    expect(await cancelUserSubscription(t.db, 'alice', {})).toBeNull();
+    const f = route({ 'GET /v1/subscriptions/': json({ items: [{ id: 'sub_x' }] }), 'DELETE /v1/subscriptions/': json({}), 'DELETE /v1/customers/external/': json({}) });
+    expect(await cancelUserSubscription(t.db, 'alice', env)).toEqual({ provider: 'polar' });
+    expect(calls(f)).toEqual(['GET /v1/subscriptions/?external_customer_id=alice&active=true&limit=100', 'DELETE /v1/subscriptions/sub_x', 'DELETE /v1/customers/external/alice']);
+    // Kunde bei Polar unbekannt (404 überall): in Ordnung
+    route({});
+    expect(await cancelUserSubscription(t.db, 'alice', env)).toEqual({ provider: 'polar' });
+  });
+
+  it('Konto löschen mit Beta-Zeile, an der noch eine Polar-Abo-ID hängt: auch bei Polar beenden', async () => {
+    t.raw.exec("INSERT INTO subscription (user_id, provider, provider_subscription_id, plan, status, cancel_at_period_end, updated_at) VALUES ('alice','beta','sub_old','beta','active',0,0)");
+    const f = route({ 'DELETE /v1/subscriptions/': json({}), 'GET /v1/subscriptions/': json({ items: [] }), 'DELETE /v1/customers/external/': json({}) });
+    expect(await cancelUserSubscription(t.db, 'alice', env)).toEqual({ provider: 'beta' });
+    expect(calls(f)[0]).toBe('DELETE /v1/subscriptions/sub_old');
+    // Polar nicht eingerichtet: lieber abbrechen
+    expect(await status(cancelUserSubscription(t.db, 'alice', {}))).toBe(502);
+  });
+
+  it('Mehrdeutiges spätes B.created (älter als das Ende von A): Polar fragen; aktiv und eigenes Konto übernimmt, sonst foreign, Ausfall 5xx', async () => {
+    await send(subPayload('subscription.created', { id: 'sub_A', modified_at: '2030-01-01T00:00:00Z' }), 'a1');
+    await send(subPayload('subscription.revoked', { id: 'sub_A', status: 'canceled', ended_at: '2030-04-01T00:00:00Z', modified_at: '2030-04-01T00:00:00Z' }), 'a2');
+    const late = subPayload('subscription.created', { id: 'sub_B', modified_at: '2030-03-01T00:00:00Z' });
+    const api = (over: Record<string, unknown>) => json(subPayload('x', { id: 'sub_B', ...over }).data);
+    // API-Ausfall: Fehler (5xx), nichts vermerkt, später erneut zugestellt
+    route({ 'GET /v1/subscriptions/sub_B': json({}, 500) });
+    expect(await status(send(late, 'b1'))).toBe(502);
+    mock(new Error('offline'));
+    expect(await status(send(late, 'b1'))).toBe(502);
+    expect(row()).toMatchObject({ status: 'ended', provider_subscription_id: 'sub_A' });
+    // beendet bei Polar: bleibt foreign
+    route({ 'GET /v1/subscriptions/sub_B': api({ status: 'canceled', ended_at: '2030-03-15T00:00:00Z' }) });
+    expect(await send(late, 'b1')).toEqual({ ok: true, result: 'foreign' });
+    // anderes Konto: foreign
+    route({ 'GET /v1/subscriptions/sub_B': api({ status: 'active', customer: { id: 'c9', external_id: 'mallory' } }) });
+    expect(await send(late, 'b2')).toEqual({ ok: true, result: 'foreign' });
+    // aktiv bei Polar: übernimmt, Zeitstempel = jetzt
+    route({ 'GET /v1/subscriptions/sub_B': api({ status: 'active' }) });
+    const before = Date.now();
+    expect(await send(late, 'b3')).toEqual({ ok: true, result: 'applied' });
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'sub_B', ended_at: null });
+    expect(row()!.updated_at as number).toBeGreaterThanOrEqual(before);
+  });
+
+  it('Konfiguration: Checkout nur mit Token, Geheimnis und beiden Produkten; POLAR_SERVER muss production oder sandbox sein', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await billingInfo(t.db, env, 'alice')).toMatchObject({ checkoutAvailable: true });
+    for (const miss of ['POLAR_WEBHOOK_SECRET', 'POLAR_PRODUCT_MONTHLY', 'POLAR_PRODUCT_YEARLY'] as const) {
+      const f = mock(json({ url: 'u' }));
+      const partial = { ...env, [miss]: undefined } as Env;
+      expect(await billingInfo(t.db, partial, 'alice')).toMatchObject({ checkoutAvailable: false });
+      expect(await status(billingCheckout(t.db, partial, user, { plan: 'monthly' }, 'http://x'))).toBe(501);
+      expect(f).not.toHaveBeenCalled();
+    }
+    for (const server of ['prod', 'Production', '', undefined]) {
+      const bad = { ...env, POLAR_SERVER: server } as Env;
+      expect(await billingInfo(t.db, bad, 'alice')).toMatchObject({ provider: 'beta', checkoutAvailable: false });
+      expect(await status(billingWebhook(t.db, 'polar', hook(subPayload('subscription.created'), 'e1'), bad))).toBe(404);
+    }
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it('Webhook mit unbekannter Produkt-ID: ignoriert, aber mit Warnung im Log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await send(subPayload('subscription.created', { product_id: 'prod-falsch' }), 'e1')).toEqual({ ok: true, ignored: true });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('prod-falsch'));
+    warn.mockRestore();
+  });
+
+  it('Webhook über 1 MB: 413, schon über Content-Length und auch ohne', async () => {
+    const big = 'x'.repeat(1_000_001);
+    const ts = nowS();
+    const headers = { 'webhook-id': 'big', 'webhook-timestamp': String(ts), 'webhook-signature': sign(RAW_KEY, 'big', ts, big) };
+    expect(await status(billingWebhook(t.db, 'polar', new Request('http://x', { method: 'POST', body: big, headers: { ...headers, 'content-length': String(big.length) } }), env))).toBe(413);
+    const stream = new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(new TextEncoder().encode(big)), c.close()) });
+    expect(await status(billingWebhook(t.db, 'polar', new Request('http://x', { method: 'POST', body: stream, headers, duplex: 'half' } as RequestInit), env))).toBe(413);
+  });
+
+  it('Checkout: 409, solange ein gekündigtes Abo noch läuft (Hinweis aufs Portal); nach Ablauf wieder möglich', async () => {
+    const f = mock(json({ url: 'u' }));
+    await send(subPayload('subscription.created'), 'e1');
+    await send(subPayload('subscription.canceled', { cancel_at_period_end: true, modified_at: '2030-01-03T00:00:00Z' }), 'e2');
+    const err = await billingCheckout(t.db, env, user, { plan: 'monthly' }, 'http://x', Date.parse('2030-06-01T00:00:00Z')).then(() => null, (e: HttpError) => e);
+    expect(err?.status).toBe(409);
+    expect(err?.message).toContain('Kundenportal');
+    expect(f).not.toHaveBeenCalled();
+    expect((await billingCheckout(t.db, env, user, { plan: 'monthly' }, 'http://x', Date.parse('2031-06-01T00:00:00Z'))).url).toBe('u');
+  });
+
+  it('Abo-Wechsel: das Ende des alten Abos A stuft das neue Abo B nie herab (beide Reihenfolgen)', async () => {
+    const A = { id: 'sub_A', modified_at: '2030-01-01T00:00:00Z' };
+    const B = (over: Record<string, unknown> = {}) => ({ id: 'sub_B', ...over });
+    const gone = { status: 'canceled', ended_at: '2030-04-01T00:00:00Z', modified_at: '2030-04-01T00:00:00Z', ...A };
+    // 1. B ist schon eingetragen, dann kommt das (spätere) Ende von A.
+    await send(subPayload('subscription.created', A), 'a1');
+    await send(subPayload('subscription.created', B({ modified_at: '2030-03-01T00:00:00Z' })), 'b1');
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'sub_B' });
+    expect(await send(subPayload('subscription.revoked', gone), 'a2')).toEqual({ ok: true, result: 'foreign' });
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'sub_B' });
+    // Ereignis ist vermerkt: zweite Zustellung ist ein Duplikat.
+    expect(await send(subPayload('subscription.revoked', gone), 'a2')).toEqual({ ok: true, result: 'duplicate' });
+    // Auch ein „past_due“ oder ein Kündigungsvermerk für A ändert nichts.
+    expect(await send(subPayload('subscription.past_due', { ...A, status: 'past_due', modified_at: '2030-05-01T00:00:00Z' }), 'a3')).toEqual({ ok: true, result: 'foreign' });
+    expect(await send(subPayload('subscription.canceled', { ...A, cancel_at_period_end: true, modified_at: '2030-05-02T00:00:00Z' }), 'a4')).toEqual({ ok: true, result: 'foreign' });
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'sub_B', cancel_at_period_end: 0 });
+  });
+
+  it('Abo-Wechsel, Gegenrichtung: das Ende von A kommt vor dem Ereignis von B: ein älteres B-Ereignis übernimmt nicht, ein jüngeres schon', async () => {
+    await send(subPayload('subscription.created', { id: 'sub_A', modified_at: '2030-01-01T00:00:00Z' }), 'a1');
+    await send(subPayload('subscription.revoked', { id: 'sub_A', status: 'canceled', ended_at: '2030-04-01T00:00:00Z', modified_at: '2030-04-01T00:00:00Z' }), 'a2');
+    expect(row()).toMatchObject({ status: 'ended', provider_subscription_id: 'sub_A' });
+    // Ein Ereignis, das älter ist als das Ende von A, kann den Zugang nicht wiederherstellen (verspätet zugestellt): Polar meldet B als beendet.
+    route({ 'GET /v1/subscriptions/sub_B': json(subPayload('x', { id: 'sub_B', status: 'canceled', ended_at: '2030-03-15T00:00:00Z' }).data) });
+    expect(await send(subPayload('subscription.created', { id: 'sub_B', modified_at: '2030-03-01T00:00:00Z' }), 'b0')).toEqual({ ok: true, result: 'foreign' });
+    expect(row()).toMatchObject({ status: 'ended', provider_subscription_id: 'sub_A' });
+    expect(await send(subPayload('subscription.created', { id: 'sub_B', modified_at: '2030-04-02T00:00:00Z' }), 'b1')).toEqual({ ok: true, result: 'applied' });
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'sub_B', ended_at: null, updated_at: Date.parse('2030-04-02T00:00:00Z') });
+    expect(await status(createSpace(t.db, 'alice'))).toBe(0);
+    // Ein späteres Ende von B gilt wieder (die Zeile gehört jetzt B).
+    await send(subPayload('subscription.revoked', { id: 'sub_B', status: 'canceled', ended_at: '2030-06-01T00:00:00Z', modified_at: '2030-06-01T00:00:00Z' }), 'b2');
+    expect(row()).toMatchObject({ status: 'ended', provider_subscription_id: 'sub_B' });
   });
 });

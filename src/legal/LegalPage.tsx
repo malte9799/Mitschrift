@@ -11,7 +11,7 @@ export function Op({ value }: { value: string | null }) {
   return /\[[^\]]*eintragen[^\]]*\]/i.test(value) ? <span className="legal-ph">{value}</span> : <>{value}</>;
 }
 
-/** Rahmen für /impressum und /datenschutz: öffentlich, ohne Beta-Schalter, funktioniert offline (Teil der App). */
+/** Rahmen für /impressum und /datenschutz: öffentlich, funktioniert offline (Teil der App). */
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
   useEffect(() => {

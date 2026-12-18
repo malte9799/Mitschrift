@@ -6,6 +6,7 @@ const fn = (text: string) => ({ type: 'footnote', attrs: { text } });
 /** Gemeinsamer Fußbereich: Fußnoten neben Unterseiten und Rückverweisen unter einer Linie. */
 const doc: DebugDoc = {
   key: 'footnotes-footer',
+  blocks: ['footnote'],
   title: 'Debug: Fußnoten & Unterseiten-Footer',
   doc: {
     type: 'doc',

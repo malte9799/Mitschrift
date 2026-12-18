@@ -10,6 +10,7 @@ const code = (filename: string | null, language: string | null, text: string) =>
 /** Vollbild-Code-Editor: Codeblöcke als virtuelles Dateisystem (Ordner, unbenannte Datei, mehrere Sprachen). */
 const doc: DebugDoc = {
   key: 'code-workspace',
+  blocks: ['code'],
   title: 'Debug: Code-Editor & Dateisystem',
   doc: {
     type: 'doc',

@@ -1,14 +1,19 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { Schema } from '@tiptap/pm/model';
 import type { Note } from '@/storage/types';
 import { FakeServer } from '../../server/test/fakeServer';
-import { KeyRing, generateSecret } from './crypto';
+import { KeyRing, docIdFor, encrypt, generateSecret, pack } from './crypto';
 import { SyncDb } from './db';
 import { FIELD, SyncEngine, buildSeedUpdate, contentToDocJson, seedClientId } from './engine';
+import { syncBadge } from './badge';
 import { HttpStatusError, type Transport } from './transport';
+
+// Diese Tests laufen über echte Verbindungen mit kurzen Wartezeiten; unter Last (voller Lauf, CI) reichen die
+// Standard-5-s von vitest nicht. `until` gibt nach 15 s auf, der Test erst danach.
+vi.setConfig({ testTimeout: 30_000 });
 
 const schema = new Schema({
   nodes: {
@@ -36,15 +41,15 @@ const newRing = (secrets: Record<number, string> = { 1: generateSecret() }) => K
 
 const engines: SyncEngine[] = [];
 let n = 0;
-async function client(server: FakeServer, keys: KeyRing, local: Note[] = [], gate?: Promise<void>) {
+async function client(server: FakeServer, keys: KeyRing, local: Note[] = [], gate?: Promise<void>, extra: { dbName?: string; stuckBackoff?: number[]; wrap?: (t: Transport) => Transport } = {}) {
   const net = server.client();
   const metaIds: string[] = [];
-  const dbName = `test-${n++}`;
+  const dbName = extra.dbName ?? `test-${n++}`;
   const db = await SyncDb.open(dbName);
   const engine = new SyncEngine({
     keys,
     db,
-    transport: net.transport,
+    transport: extra.wrap ? extra.wrap(net.transport) : net.transport,
     applier: { metaChanged: (ids) => void metaIds.push(...ids), contentChanged: () => undefined },
     schema: () => schema,
     listNotes: async () => {
@@ -52,13 +57,14 @@ async function client(server: FakeServer, keys: KeyRing, local: Note[] = [], gat
       return local;
     },
     backoff: [10],
+    stuckBackoff: extra.stuckBackoff ?? [20],
   });
   engines.push(engine);
   await engine.start();
   return { engine, net, metaIds, db, dbName };
 }
 
-async function until(cond: () => boolean | Promise<boolean>, ms = 3000) {
+async function until(cond: () => boolean | Promise<boolean>, ms = 15000) {
   const t = Date.now();
   while (!(await cond())) {
     if (Date.now() - t > ms) throw new Error('Zeit abgelaufen');
@@ -68,6 +74,8 @@ async function until(cond: () => boolean | Promise<boolean>, ms = 3000) {
 
 const online = (c: Awaited<ReturnType<typeof client>>) => c.engine.getStatus().conn === 'online';
 const drained = (c: Awaited<ReturnType<typeof client>>) => c.engine.getStatus().pending === 0;
+/** Erstabgleich fertig: online, Seeding abgeschlossen (`seeded`) und alles gesendet. `online && drained` allein ist schon vor dem Seeding wahr (leere Warteschlange). */
+const settled = async (c: Awaited<ReturnType<typeof client>>) => online(c) && (await c.db.getMeta('seeded')) === true && drained(c);
 
 async function editText(c: Awaited<ReturnType<typeof client>>, id: string, text: string) {
   const open = await c.engine.openNote(id);
@@ -119,9 +127,41 @@ describe('Deterministisches Seeding', () => {
     expect(id).toBeGreaterThan(0);
   });
 
+  it('gleicher Text, verschiedene Randnotizen: gleiche Text-clientID, Text nur einmal, beide Randnotizen da', async () => {
+    const sn = (id: string) => ({ id, pos: 0, dy: 0, side: 'right', style: 'card', color: 'yellow', title: '', body: id, tags: [] });
+    const withNotes = (...ids: string[]) => JSON.stringify({ ...JSON.parse(doc('Hallo')), sideNotes: ids.map(sn) });
+    const j = (c: string) => contentToDocJson(c)!;
+    expect(await seedClientId('n1', j(withNotes('x')))).toBe(await seedClientId('n1', j(withNotes('y'))));
+    const a = await seed('n1', withNotes('x'));
+    const b = await seed('n1', withNotes('y'));
+    expect(merged(a, b)).toEqual(['Hallo']);
+    const d = new Y.Doc();
+    Y.applyUpdate(d, a);
+    Y.applyUpdate(d, b);
+    expect([...d.getMap('sideNotes').keys()].sort()).toEqual(['x', 'y']);
+  });
+
   it('erneutes Einspielen auf demselben Gerät ändert nichts', async () => {
     const a = await seed('n1', doc('Hallo'));
     expect(merged(a, a)).toEqual(['Hallo']);
+  });
+});
+
+describe('addMissingSideNotes', () => {
+  const content = JSON.stringify({ ...JSON.parse(doc('Hallo')), sideNotes: [{ id: 's1', pos: 0, dy: 0, side: 'right', style: 'card', color: 'yellow', title: '', body: 'x', tags: [] }] });
+
+  it('schreibt nichts in ein beschädigtes (tainted) Dokument', async () => {
+    const server = new FakeServer();
+    const keys = await newRing();
+    const c = await client(server, keys, [note('n1', doc('Hallo'))]);
+    await until(() => c.engine.hasNote('n1') && drained(c));
+    const e = c.engine as unknown as { tainted: Set<string>; docId(k: string): Promise<string> };
+    e.tainted.add(await e.docId('n:n1'));
+    await c.engine.addMissingSideNotes('n1', content);
+    expect(await c.engine.readContent('n1')).not.toContain('sideNotes');
+    e.tainted.clear();
+    await c.engine.addMissingSideNotes('n1', content);
+    expect(await c.engine.readContent('n1')).toContain('"s1"');
   });
 });
 
@@ -231,16 +271,14 @@ describe('Sync-Engine', () => {
 
     // Wieder verbinden, solange pausiert: sofort wieder „pausiert“, nichts geht raus.
     server.setOnline(b.net, false);
-    await until(() => b.engine.getStatus().conn === 'offline');
-    server.setOnline(b.net, true);
+    server.setOnline(b.net, true); // 'offline' ist nur ~10 ms sichtbar (Abfrage kann es verpassen): auf den zweiten Abruf warten
     await until(() => online(b) && b.engine.getStatus().paused === true);
     expect(b.engine.getStatus().pending).toBeGreaterThan(0);
 
     // Abo wieder da: nach dem nächsten Verbinden gehen die Änderungen raus.
     server.paused = false;
     server.setOnline(b.net, false);
-    await until(() => b.engine.getStatus().conn === 'offline');
-    server.setOnline(b.net, true);
+    server.setOnline(b.net, true); // 'offline' ist nur ~10 ms sichtbar (Abfrage kann es verpassen): auf den zweiten Abruf warten
     await until(() => online(b) && drained(b));
     expect(b.engine.getStatus().paused).toBe(false);
     await until(async () => texts(await a.engine.readContent('n1')).sort().join() === ['Start', 'während der Pause'].sort().join());
@@ -274,7 +312,7 @@ describe('Sync-Engine', () => {
     const server = new FakeServer();
     const keys = await newRing();
     const a = await client(server, keys, [note('n1', doc('Eins'))]);
-    await until(() => online(a) && drained(a));
+    await until(() => settled(a));
     await editText(a, 'n1', 'Zwei');
     await editText(a, 'n1', 'Drei');
     const rows = () => server.store.list(0, 500).updates;
@@ -399,5 +437,202 @@ describe('Sync-Engine', () => {
     await until(() => online(b) && b.engine.hasNote('n1'));
     expect(asked).toBeGreaterThan(0);
     expect(b.engine.getMeta('n1')?.title).toBe('Eins');
+  });
+
+  it('fehlender Schlüssel: lastSeq bleibt davor stehen, es wird nicht verdichtet, später wird nachgeholt', async () => {
+    const server = new FakeServer();
+    const v1 = generateSecret();
+    const v2 = generateSecret();
+    const ringA = await newRing({ 1: v1, 2: v2 });
+    ringA.current = 1;
+    const a = await client(server, ringA, [note('n1', doc('Text'), 'Eins')]);
+    await until(() => settled(a));
+    ringA.current = 2;
+    a.engine.setMeta('n1', { title: 'Zwei' });
+    const rows = () => server.store.list(0, 500).updates.length;
+    const seqBefore = server.store.maxSeq();
+    await until(() => drained(a) && server.store.maxSeq() > seqBefore);
+    const maxSeq = server.store.maxSeq();
+    const ringB = await newRing({ 1: v1 });
+    let allow = false;
+    let asked = 0;
+    ringB.refresh = async () => {
+      asked++;
+      if (allow) await ringB.add(2, v2);
+    };
+    // Sehr langer Abstand: Wiederholungen löst der Test selbst aus (sonst gibt die Engine nach 5 schnellen Versuchen auf).
+    const b = await client(server, ringB, [], undefined, { stuckBackoff: [1e9] });
+    // Erst warten, bis die Engine wirklich festhängt: Die Schlüsselabfrage (`asked`) läuft schon vorher,
+    // und `retryStuck()` tut nichts, solange `stuck` noch nicht gesetzt ist.
+    await until(() => online(b) && asked > 0 && b.engine['stuck'] === true);
+    expect(b.engine.position).toBeLessThan(maxSeq);
+    const before = rows();
+    await b.engine.compact('index');
+    expect(rows()).toBe(before); // nichts verdichtet
+    // Die erzwungene Schlüsselabfrage ist auf alle 2 s gedrosselt: Uhr (nur Date) vorstellen statt echt zu warten.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      vi.setSystemTime(Date.now() + 2500);
+      allow = true;
+      await b.engine['retryStuck']();
+    } finally {
+      vi.useRealTimers();
+    }
+    // Außerhalb der Fake-Uhr: Dort steht `Date.now()` still, und das Zeitlimit von `until` würde nie greifen.
+    await until(() => b.engine.getMeta('n1')?.title === 'Zwei');
+    expect(b.engine.position).toBe(maxSeq);
+    await b.engine.compact('index');
+    expect(rows()).toBeLessThan(before);
+  });
+
+  it('beschädigtes Update (Schlüssel da, Tag falsch): übersprungen, lastSeq läuft weiter, Dokument wird nie verdichtet', async () => {
+    const server = new FakeServer();
+    const keys = await newRing();
+    const a = await client(server, keys, [note('n1', doc('Text'), 'Eins')]);
+    await until(() => online(a) && drained(a));
+    const bad = await encrypt(keys, pack('index', new Uint8Array([1, 2, 3])));
+    bad[bad.length - 1] ^= 0xff;
+    const seq = server.store.append(await docIdFor(keys, 'index'), bad);
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.position >= seq);
+    expect(b.engine.hasNote('n1')).toBe(true);
+    const before = server.store.list(0, 500).updates.length;
+    await b.engine.compact('index');
+    expect(server.store.list(0, 500).updates.length).toBe(before);
+  });
+
+  it('Gift-Update (gültig verschlüsselt, aber kein Yjs): catchUp läuft durch, Dokument wird nie verdichtet', async () => {
+    const server = new FakeServer();
+    const keys = await newRing();
+    const a = await client(server, keys, [note('n1', doc('Text'), 'Eins')]);
+    await until(() => online(a) && drained(a));
+    const seq = server.store.append(await docIdFor(keys, 'n:n1'), await encrypt(keys, pack('n:n1', new Uint8Array([255, 255, 255, 255, 255, 7, 9]))));
+    const b = await client(server, keys);
+    await until(() => online(b) && b.engine.position >= seq);
+    const before = server.store.list(0, 500).updates.length;
+    await b.engine.compact('n:n1');
+    expect(server.store.list(0, 500).updates.length).toBe(before);
+    expect(b.engine.getMeta('n1')?.title).toBe('Eins');
+  });
+});
+
+describe('Fehlender Schlüssel (Regressionen)', () => {
+  /** Server mit Update, das nur mit Schlüssel-Version 2 lesbar ist; B kennt nur Version 1. */
+  async function stuckSetup() {
+    const server = new FakeServer();
+    const v1 = generateSecret();
+    const v2 = generateSecret();
+    const ringA = await newRing({ 1: v1, 2: v2 });
+    ringA.current = 1;
+    const a = await client(server, ringA, [note('n1', doc('Text'), 'Eins')]);
+    await until(() => settled(a));
+    ringA.current = 2;
+    a.engine.setMeta('n1', { title: 'Zwei' });
+    const before = server.store.maxSeq();
+    await until(() => drained(a) && server.store.maxSeq() > before);
+    return { server, v1, v2, maxSeq: server.store.maxSeq() };
+  }
+  const rowCount = (server: FakeServer) => server.store.list(0, 500).updates.length;
+
+  it('Verbinden mit fehlendem Schlüssel: online, aber Seeding und Abgleich warten, bis nachgeholt ist', async () => {
+    const { server, v1, v2, maxSeq } = await stuckSetup();
+    const ringB = await newRing({ 1: v1 });
+    let allow = false;
+    ringB.refresh = async () => {
+      if (allow) await ringB.add(2, v2);
+    };
+    // Sehr langer Abstand: Wiederholungen löst der Test selbst aus.
+    const b = await client(server, ringB, [note('lokal', doc('Nur hier'))], undefined, { stuckBackoff: [1e9] });
+    await until(() => online(b) && b.engine.position > 0 && b.engine.position < maxSeq && b.engine['stuck'] === true);
+    expect(await b.db.getMeta('seeded')).toBeUndefined(); // nicht gegen unvollständigen Stand geseedet
+    expect(b.engine.hasNote('lokal')).toBe(false);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      vi.setSystemTime(Date.now() + 2500); // Drosselung der Schlüsselabfrage überspringen
+      allow = true;
+      await b.engine['retryStuck']();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(b.engine.position).toBe(maxSeq);
+    await until(async () => (await b.db.getMeta('seeded')) === true && b.engine.hasNote('lokal'));
+  });
+
+  it('Dauerhaft fehlender Schlüssel: nach den Wiederholungen übersprungen, Status gesetzt, nie verdichtet, auch nach Neustart', async () => {
+    const { server, v1, v2, maxSeq } = await stuckSetup();
+    const ringB = await newRing({ 1: v1 });
+    let asked = 0;
+    ringB.refresh = async () => void asked++; // Version 2 gibt es nie
+    const b = await client(server, ringB, [note('lokal', doc('Nur hier'))], undefined, { stuckBackoff: [5] });
+    await until(() => b.engine.getStatus().skipped === true && b.engine.position === maxSeq, 3000);
+    expect(asked).toBeGreaterThan(1);
+    expect(online(b)).toBe(true);
+    await until(async () => (await b.db.getMeta('seeded')) === true, 3000); // aufgeschobener Abgleich läuft danach
+    await until(() => drained(b));
+    expect(syncBadge(b.engine.getStatus(), 'ok').label).toMatch(/nicht entschlüsselt/);
+    const rows = rowCount(server);
+    await b.engine.compact('index');
+    expect(rowCount(server)).toBe(rows);
+    expect((await b.db.getMeta<string[]>('tainted'))?.length).toBeGreaterThan(0);
+    // Neustart (gleiche lokale Datenbank), diesmal mit allen Schlüsseln: Das Update ist nicht erneut zu holen, verdichtet wird trotzdem nicht.
+    b.engine.stop();
+    await new Promise((r) => setTimeout(r, 20));
+    const b2 = await client(server, await newRing({ 1: v1, 2: v2 }), [], undefined, { dbName: b.dbName });
+    await until(() => online(b2) && b2.engine.position >= maxSeq);
+    expect(b2.engine.getStatus().skipped).toBe(true);
+    await b2.engine.compact('index');
+    expect(rowCount(server)).toBe(rows);
+  });
+
+  it('Wiederholung gegen neue Verbindung: das Aufräumen der alten überschreibt Zwischenspeicher und Flag der neuen nicht', async () => {
+    const { server, v1, maxSeq } = await stuckSetup();
+    const ringB = await newRing({ 1: v1 });
+    const held: (() => void)[] = [];
+    let hold = false;
+    const b = await client(server, ringB, [], undefined, {
+      stuckBackoff: [1e9],
+      wrap: (t) => ({
+        ...t,
+        fetchUpdates: async (since, limit) => {
+          if (hold) await new Promise<void>((r) => held.push(r));
+          return t.fetchUpdates(since, limit);
+        },
+      }),
+    });
+    await until(() => online(b) && b.engine.position > 0 && b.engine.position < maxSeq && b.engine['stuck'] === true);
+    hold = true;
+    const retry = b.engine['retryStuck'](); // hängt im Abruf Nr. 1
+    await until(() => held.length === 1);
+    server.setOnline(b.net, false);
+    server.setOnline(b.net, true); // 'offline' ist nur ~10 ms sichtbar (Abfrage kann es verpassen): auf den zweiten Abruf warten
+    await until(() => held.length === 2); // neue Verbindung wartet im eigenen Abruf Nr. 2
+    held[0]();
+    await retry;
+    expect(b.engine['catchingUp']).toBe(true);
+    hold = false;
+    held[1]();
+    await until(() => online(b));
+    expect(b.engine['catchingUp']).toBe(false);
+  });
+
+  it('Verdichten mit 400 (Position dem Server unbekannt): kein Fehler, nur eine Warnung', async () => {
+    const server = new FakeServer();
+    const keys = await newRing();
+    const a = await client(server, keys, [note('n1', doc('Text'))], undefined, {
+      wrap: (t) => ({
+        ...t,
+        compact: async () => {
+          throw new HttpStatusError(400);
+        },
+      }),
+    });
+    await until(() => online(a) && drained(a));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      await expect(a.engine.compact('index')).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -518,3 +518,62 @@ describe('„Behalten“ und wieder einschalten: kein zweiter Bereich, keine Dup
     a.stopWatching();
   });
 });
+
+const sideNote = (id: string, body: string, pos = 0) => ({ id, pos, dy: 0, side: 'right', style: 'card', color: 'yellow', title: '', body, tags: [] });
+const withNotes = (notes: object[], ...lines: string[]) => JSON.stringify({ ...JSON.parse(doc(...lines)), sideNotes: notes });
+const sideOf = async (d: Device, id: string) => {
+  const content = (await d.adapter.getNote(id))?.content;
+  return content ? ((JSON.parse(content).sideNotes ?? []) as { id: string; body: string; pos: number }[]) : [];
+};
+
+describe('Randnotizen und Kommentare im Vault-Sync', () => {
+  const pair = async (content: string) => {
+    const a = await device(server, ring, createIdbAdapter(`side-a-${dbSeq++}`));
+    const note = await a.adapter.createNote({ title: 'N', content });
+    a.vs.hooks.afterCreate(note);
+    await until(() => a.vs.engine.hasNote(note.id) && synced(a));
+    const b = await device(server, ring, createIdbAdapter(`side-b-${dbSeq++}`));
+    await until(async () => !!(await b.adapter.getNote(note.id))?.content);
+    return { a, b, id: note.id };
+  };
+
+  it('kommen auf dem zweiten Gerät an, mit Anker am selben Block', async () => {
+    // „eins“ ist 6 Positionen lang: pos 6 ist der zweite Block.
+    const { b, id } = await pair(withNotes([sideNote('s1', 'Merke', 6)], 'eins', 'zwei'));
+    expect(await sideOf(b, id)).toMatchObject([{ id: 's1', body: 'Merke', pos: 6 }]);
+  });
+
+  it('Anker wandert mit, wenn davor ein Block dazukommt', async () => {
+    const { a, b, id } = await pair(withNotes([sideNote('s1', 'Merke', 6)], 'eins', 'zwei'));
+    await a.vs.engine.replaceContent(id, doc('neu davor', 'eins', 'zwei'));
+    // „neu davor“ (11) + „eins“ (6)
+    await until(async () => (await sideOf(b, id))[0]?.pos === 17);
+  });
+
+  it('vor diesem Stand hochgeladene Notizen reichen ihre Randnotizen nach', async () => {
+    const { a, b, id } = await pair(doc('eins'));
+    await a.adapter.updateNote(id, { content: withNotes([sideNote('alt', 'von früher')], 'eins') });
+    await a.vs.engine.addMissingSideNotes(id, (await a.adapter.getNote(id))!.content);
+    await until(async () => (await sideOf(b, id))[0]?.body === 'von früher');
+  });
+
+  it('Gelöschtes bleibt gelöscht, auch wenn ein veralteter Stand es noch kennt', async () => {
+    const { a, b, id } = await pair(withNotes([sideNote('s1', 'weg damit')], 'eins'));
+    const d = await a.vs.engine.openNote(id);
+    d.doc.getMap('sideNotes').set('s1', null);
+    d.release();
+    await until(async () => (await sideOf(b, id)).length === 0);
+    await a.vs.engine.addMissingSideNotes(id, withNotes([sideNote('s1', 'weg damit')], 'eins'));
+    expect(await a.vs.engine.readContent(id)).not.toContain('weg damit');
+  });
+
+  it('ein veralteter gespeicherter Stand dreht eine neuere Änderung nicht zurück', async () => {
+    const { a, id } = await pair(withNotes([sideNote('s1', 'alt')], 'eins'));
+    const d = await a.vs.engine.openNote(id);
+    d.doc.getMap('sideNotes').set('s1', sideNote('s1', 'neu'));
+    d.release();
+    await a.vs.engine.replaceContent(id, withNotes([sideNote('s1', 'alt')], 'eins geändert'));
+    expect(await a.vs.engine.readContent(id)).toContain('neu');
+    expect(await a.vs.engine.readContent(id)).not.toContain('"alt"');
+  });
+});

@@ -4,7 +4,6 @@ import { Popover } from '@/blocks/collection/Popover';
 import { Icon, type IconName } from '@/ui/Icon';
 import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { ApiError, SUBSCRIPTION_HINT, openKeyDialog, openLogin, useBilling, useKeyState, useSession } from '@/account';
-import { betaEnabled } from '@/sync/beta';
 import { entryAccess, type MemberRole, type ShareAccess, type ShareEntry } from '@/sync/share';
 import { KeyChangedError, createShare, inviteByEmail, loadMembers, removeMember, setAccess, setMemberRole, shareUrl, stopShare, trustInviteeKey, useItemShare, useVaultShares, type MembersResponse } from '@/sync/sharing';
 import { exportFormats, exportNote, type ExportFormat } from '@/export';
@@ -19,12 +18,10 @@ type Tab = 'share' | 'export' | 'transfer';
 
 /**
  * „Teilen“-Popover einer Notiz: Teilen (Personen und Link), Exportieren, Transferieren (in einen anderen Vault).
- * Der Reiter „Teilen“ gibt es nur mit dem Schalter „Sync (experimentell)“; Exportieren und Transferieren gehen immer.
  */
 export function SharePopover({ anchor, note, onClose }: { anchor: HTMLElement; note: Note; onClose: () => void }) {
-  const beta = betaEnabled();
-  const [tab, setTab] = useState<Tab>(beta ? 'share' : 'export');
-  const tabs: { id: Tab; label: string }[] = [...(beta ? [{ id: 'share' as const, label: 'Teilen' }] : []), { id: 'export', label: 'Exportieren' }, { id: 'transfer', label: 'Transferieren' }];
+  const [tab, setTab] = useState<Tab>('share');
+  const tabs: { id: Tab; label: string }[] = [{ id: 'share', label: 'Teilen' }, { id: 'export', label: 'Exportieren' }, { id: 'transfer', label: 'Transferieren' }];
   return (
     <Popover anchor={anchor} onClose={onClose} align="end" label="Teilen, exportieren, transferieren" className="sp-pop">
       <div
