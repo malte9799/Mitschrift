@@ -23,6 +23,7 @@ const page: HandbuchPage = {
         [b('Projekt / Gruppenarbeit'), 'Ziel und Beteiligte nebeneinander, dazu eine Aufgabenliste.'],
         [b('Cornell-Notizen'), 'Stichworte links, Notizen rechts, Zusammenfassung unten – eine bewährte Mitschreibmethode.'],
       ),
+      p('Auch ', b('Handschrift'), ' gibt es als Vorlage: eine leere Seite zum Schreiben mit dem Stift – siehe ', noteLink('handschrift', 'Handschrift'), '.'),
       p('So sieht zum Beispiel das Gerüst der Cornell-Notizen aus:'),
       columns(
         [h3('Stichworte'), ul('Generalstände', 'Dritter Stand', 'Ballhausschwur')],

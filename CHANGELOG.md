@@ -2,6 +2,16 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Handschrift
+- **Neue Notizart Handschrift:** Schreiben und Zeichnen direkt auf Seiten, wie in GoodNotes. Anlegen geht über Ablage → Neue Handschrift, die Vorlage „Handschrift“ oder die Befehlspalette; in der Seitenleiste und der Suche steht sie mit einem Stift-Symbol (`ist:handschrift`).
+- **Werkzeuge:** Kugelschreiber, Füller, Pinsel und Bleistift, dazu ein Textmarker, der unter der Schrift liegt. Radierer (ganze Striche, genau oder nur Textmarker), Lasso zum Verschieben, Skalieren, Färben und Kopieren sowie ein Formwerkzeug für Linie, Rechteck, Ellipse und Dreieck. Rückgängig und Wiederholen mit ⌘Z und ⇧⌘Z.
+- **Stift und Finger:** Der Apple Pencil schreibt mit Druckstärke, der Finger scrollt, zwei Finger zoomen. Sobald ein Stift erkannt wurde, bleibt der Finger beim Scrollen, und der Handballen wird ignoriert. Am Mac zeichnen Maus und Trackpad; Tasten P, H, E und L wechseln die Werkzeuge.
+- **Seiten und Vorlagen:** Leer, Liniert, Eng liniert, Kariert, Gepunktet und Cornell in A4, A5, US Letter oder Quadrat, hoch oder quer. Die Seitenübersicht springt zu Seiten, dupliziert, verschiebt und löscht sie.
+- **Export:** Eine Seite als PNG, die ganze Notiz als PDF. In HTML erscheinen die Seiten als Bilder, in Markdown und Text als Platzhalter „[Handschrift: N Seiten]“.
+- **Sync:** Jeder Strich wird einzeln abgeglichen, sodass sich gleichzeitiges Schreiben auf zwei Geräten nicht gegenseitig überschreibt. Handschrift wird noch nicht durchsucht und nicht in Text umgewandelt.
+
 ## 1.2.0
 
 Sync ist keine Beta mehr, Anmelden geht mit Passkey und in der Desktop-App über den Browser. Dazu eine eigene Seite „Verbinden“ und ein Assistent unten rechts (Beta).
