@@ -439,7 +439,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
                     />
                   )
                 : isInk
-                  ? (ed) => <InkWorkspace ink={noteInkRef(ed)} readOnly={learning} />
+                  ? (ed) => <InkWorkspace ink={noteInkRef(ed)} readOnly={learning} title={note.title} />
                   : undefined
             }
           />
