@@ -127,9 +127,41 @@ describe('Deterministisches Seeding', () => {
     expect(id).toBeGreaterThan(0);
   });
 
+  it('gleicher Text, verschiedene Randnotizen: gleiche Text-clientID, Text nur einmal, beide Randnotizen da', async () => {
+    const sn = (id: string) => ({ id, pos: 0, dy: 0, side: 'right', style: 'card', color: 'yellow', title: '', body: id, tags: [] });
+    const withNotes = (...ids: string[]) => JSON.stringify({ ...JSON.parse(doc('Hallo')), sideNotes: ids.map(sn) });
+    const j = (c: string) => contentToDocJson(c)!;
+    expect(await seedClientId('n1', j(withNotes('x')))).toBe(await seedClientId('n1', j(withNotes('y'))));
+    const a = await seed('n1', withNotes('x'));
+    const b = await seed('n1', withNotes('y'));
+    expect(merged(a, b)).toEqual(['Hallo']);
+    const d = new Y.Doc();
+    Y.applyUpdate(d, a);
+    Y.applyUpdate(d, b);
+    expect([...d.getMap('sideNotes').keys()].sort()).toEqual(['x', 'y']);
+  });
+
   it('erneutes Einspielen auf demselben Gerät ändert nichts', async () => {
     const a = await seed('n1', doc('Hallo'));
     expect(merged(a, a)).toEqual(['Hallo']);
+  });
+});
+
+describe('addMissingSideNotes', () => {
+  const content = JSON.stringify({ ...JSON.parse(doc('Hallo')), sideNotes: [{ id: 's1', pos: 0, dy: 0, side: 'right', style: 'card', color: 'yellow', title: '', body: 'x', tags: [] }] });
+
+  it('schreibt nichts in ein beschädigtes (tainted) Dokument', async () => {
+    const server = new FakeServer();
+    const keys = await newRing();
+    const c = await client(server, keys, [note('n1', doc('Hallo'))]);
+    await until(() => c.engine.hasNote('n1') && drained(c));
+    const e = c.engine as unknown as { tainted: Set<string>; docId(k: string): Promise<string> };
+    e.tainted.add(await e.docId('n:n1'));
+    await c.engine.addMissingSideNotes('n1', content);
+    expect(await c.engine.readContent('n1')).not.toContain('sideNotes');
+    e.tainted.clear();
+    await c.engine.addMissingSideNotes('n1', content);
+    expect(await c.engine.readContent('n1')).toContain('"s1"');
   });
 });
 

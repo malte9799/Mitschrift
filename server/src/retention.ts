@@ -180,6 +180,7 @@ async function sweepTables(db: Db, now: number): Promise<Record<string, number>>
   rows.verification = await sweep(db, 'verification', expiredAt('expiresAt'), now, iso);
   rows.session = await sweep(db, 'session', expiredAt('expiresAt'), now, iso);
   rows.pairing = await sweep(db, 'pairing', 'expires_at < ?', grace);
+  rows.app_login = await sweep(db, 'app_login', 'expires_at < ?', grace);
   rows.device_grant = await sweep(db, 'device_grant', 'expires_at < ?', grace);
   rows.ws_ticket = await sweep(db, 'ws_ticket', 'expires_at < ?', now);
   // Eingelöste Einladungen laufen mit den übrigen nach 7 Tagen ab. Hängt noch ein wartendes Mitglied daran, braucht das Besitzer-Gerät das Geheimnis weiter.

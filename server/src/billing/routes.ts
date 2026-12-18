@@ -41,7 +41,7 @@ export async function billingCheckout(db: Db, env: Env, user: { id: string; emai
   if (hasRunningCanceled(current, now)) throw new HttpError(409, 'Dein gekündigtes Abo läuft noch bis zum Ende der bezahlten Laufzeit. Du kannst es im Kundenportal fortsetzen, statt ein neues abzuschließen.', 'already_subscribed');
   // Rücksprung immer auf die öffentliche Adresse (BETTER_AUTH_URL), nicht auf die der Anfrage.
   const base = (env.BETTER_AUTH_URL || origin).replace(/\/+$/, '');
-  return { url: await provider.createCheckout(user, plan, `${base}/?beta=sync&abo=ok`) };
+  return { url: await provider.createCheckout(user, plan, `${base}/?abo=ok`) };
 }
 
 /** `POST /api/billing/portal` → `{url}` (Kundenportal des Anbieters). Ohne Abo bei einem Anbieter: 404. */

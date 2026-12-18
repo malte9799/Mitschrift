@@ -117,10 +117,14 @@ describe('E-Mail-Wechsel: Kontoübernahme mit gestohlener Sitzung', () => {
   });
 
   it('der Code an die aktuelle Adresse trägt einen anderen Hinweis als der an die neue', async () => {
-    const { otpMail } = await import('../src/mail');
+    const { otpMail, passkeyAddedMail } = await import('../src/mail');
     expect(otpMail('111111', 'current-email').text).toContain('aktuellen Adresse');
     expect(otpMail('222222', 'new-email').text).toContain('neue Adresse');
     expect(otpMail('333333').text).toContain('nicht anmelden wolltest');
+    const pk = passkeyAddedMail(Date.UTC(2026, 0, 2, 12, 0));
+    expect(pk.subject).toBe('Neuer Passkey zum Anmelden hinzugefügt');
+    expect(pk.text).toContain('Einstellungen');
+    expect(pk.text).toContain('2026');
   });
 });
 

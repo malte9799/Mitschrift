@@ -6,6 +6,7 @@ import { api, authClient } from './client';
 import { openKeyDialog } from './keyDialogStore';
 import { LegalLinks } from '@/legal/LegalLinks';
 import { closeLogin, loginState, subscribeLogin } from './loginStore';
+import { conditionalUiSupported, signInPasskeySupported, signInWithPasskey } from './signInPasskey';
 
 const PROVIDERS: Record<string, string> = { google: 'Google', apple: 'Apple', github: 'GitHub', microsoft: 'Microsoft' };
 
@@ -31,6 +32,32 @@ export function LoginDialog() {
     // In der App gibt es vorerst nur den E-Mail-Code (OAuth über System-Browser + Deep Link folgt).
     if (!isTauri) void api<{ providers: string[] }>('GET', '/api/auth-config').then((c) => setProviders(c.providers), () => setProviders([]));
   }, [open]);
+
+  // Passkey-Vorschlag im Eingabefeld der Adresse (bedingte Oberfläche): wartet im Hintergrund, bis die Person einen Passkey wählt.
+  // Ein späterer Aufruf (Knopf „Mit Passkey anmelden“) bricht diese Anfrage ab.
+  useEffect(() => {
+    if (!open || step !== 'email') return;
+    let stop = false;
+    void conditionalUiSupported().then(async (ok) => {
+      if (!ok || stop) return;
+      const res = await signInWithPasskey({ autoFill: true });
+      if (stop) return;
+      // Fehler im Hintergrund (Server nicht erreichbar, Vorschlag verworfen) bleiben still; der Knopf zeigt sie bei Bedarf.
+      if (res.ok) closeLogin();
+    });
+    return () => {
+      stop = true;
+    };
+  }, [open, step]);
+
+  async function passkeyLogin() {
+    setBusy(true);
+    setError('');
+    const res = await signInWithPasskey();
+    setBusy(false);
+    if (res.ok) closeLogin();
+    else if (res.error) setError(res.error);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -87,10 +114,15 @@ export function LoginDialog() {
             {reason && <p style={{ margin: 0 }}>{reason}</p>}
             {step === 'email' ? (
               <>
-                <input ref={inputRef} type="email" required autoComplete="email" placeholder="E-Mail-Adresse" aria-label="E-Mail-Adresse" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <input ref={inputRef} type="email" required autoComplete="email webauthn" placeholder="E-Mail-Adresse" aria-label="E-Mail-Adresse" value={email} onChange={(e) => setEmail(e.target.value)} />
                 <button type="submit" className="b-btn b-btn-primary" disabled={busy || !email.trim()}>
                   Code senden
                 </button>
+                {signInPasskeySupported() && (
+                  <button type="button" className="b-btn" disabled={busy} onClick={() => void passkeyLogin()}>
+                    Mit Passkey anmelden
+                  </button>
+                )}
                 {providers.length > 0 && (
                   <>
                     <span className="mb-settings-value" style={{ textAlign: 'center' }}>

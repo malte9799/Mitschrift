@@ -222,7 +222,7 @@ describe('Polar: Aufrufe (fetch gemockt)', () => {
     expect(c.url).toBe('https://api.polar.sh/v1/checkouts/');
     expect(c.init.method).toBe('POST');
     expect(c.headers).toMatchObject({ Authorization: 'Bearer polar_oat_fake', 'Polar-Version': POLAR_API_VERSION });
-    expect(c.body).toEqual({ products: [YEARLY], external_customer_id: 'alice', customer_email: 'alice@example.com', success_url: 'https://notes.example.test/?beta=sync&abo=ok' });
+    expect(c.body).toEqual({ products: [YEARLY], external_customer_id: 'alice', customer_email: 'alice@example.com', success_url: 'https://notes.example.test/?abo=ok' });
   });
 
   it('Monatsplan, Sandbox-Adresse, ungültiger Plan', async () => {

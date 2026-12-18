@@ -8,5 +8,6 @@ export { currentUser, useSession, type AccountUser } from './useSession';
 export { SUBSCRIPTION_HINT, useBilling, type BillingInfo } from './billing';
 export { EmailSetting, NameSetting } from './ProfileViews';
 export { PasskeySettings } from './PasskeyViews';
+export { SignInPasskeySettings } from './SignInPasskeyViews';
 export { BillingSettings } from './BillingViews';
 export { DeleteAccountButton } from './DataViews';

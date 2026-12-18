@@ -215,6 +215,9 @@ describe('Abgelaufene Zeilen', () => {
     const p = t.raw.prepare("INSERT INTO pairing (id, poll_hash, device_key, created_at, expires_at) VALUES (?, 'h', 'k', 0, ?)");
     p.run('p-old', NOW - 2 * 60 * 60 * 1000);
     p.run('p-fresh', NOW - 60 * 1000);
+    const al = t.raw.prepare("INSERT INTO app_login (id, challenge, created_at, expires_at) VALUES (?, 'c', 0, ?)");
+    al.run('al-old', NOW - 2 * 60 * 60 * 1000);
+    al.run('al-fresh', NOW - 60 * 1000);
     const g = t.raw.prepare("INSERT INTO device_grant (id, kind, user_id, created_at, expires_at) VALUES (?, 'request', 'owner', 0, ?)");
     g.run('g-old', NOW - 2 * 60 * 60 * 1000);
     g.run('g-fresh', NOW + 1000);
@@ -228,8 +231,9 @@ describe('Abgelaufene Zeilen', () => {
     b.run('e-old', NOW - BILLING_EVENT_KEEP_MS - 1);
     b.run('e-new', NOW - BILLING_EVENT_KEEP_MS + 1000);
     const s = await run();
-    expect(s.rows).toMatchObject({ pairing: 1, device_grant: 1, ws_ticket: 1, rate_limit: 1, billing_event: 1 });
+    expect(s.rows).toMatchObject({ pairing: 1, app_login: 1, device_grant: 1, ws_ticket: 1, rate_limit: 1, billing_event: 1 });
     expect(t.raw.prepare('SELECT id FROM pairing').all()).toEqual([{ id: 'p-fresh' }]);
+    expect(t.raw.prepare('SELECT id FROM app_login').all()).toEqual([{ id: 'al-fresh' }]);
     expect(t.raw.prepare('SELECT id FROM device_grant').all()).toEqual([{ id: 'g-fresh' }]);
     expect(t.raw.prepare('SELECT token_hash FROM ws_ticket').all()).toEqual([{ token_hash: 'w-new' }]);
     expect(t.raw.prepare('SELECT key FROM rate_limit').all()).toEqual([{ key: 'otp-ip:5.6.7.8' }]);

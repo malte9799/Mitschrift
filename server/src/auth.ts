@@ -1,6 +1,7 @@
 import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from 'better-auth';
-import { APIError, createAuthEndpoint } from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
+import { passkey } from '@better-auth/passkey';
 import { bearer, emailOTP } from 'better-auth/plugins';
 import type { Env } from './env';
 import { createMailer } from './mail';
@@ -42,6 +43,23 @@ export function guardCustomRoute(req: Request, env: Pick<Env, 'ALLOW_LOCAL_ORIGI
   }
   if (req.body !== null && !/^application\/json\b/i.test(req.headers.get('Content-Type') ?? '')) return new Response('Nur JSON erlaubt', { status: 415 });
   return null;
+}
+
+/**
+ * WebAuthn-Einstellungen für die Anmelde-Passkeys (Plugin `@better-auth/passkey`, nicht zu verwechseln mit den Entsperr-Passkeys in passkeys.ts).
+ * rpID = Hostname der öffentlichen Adresse (Produktion `notes.maltee.dev`, lokal `localhost`); ohne `BETTER_AUTH_URL` gilt die Produktion.
+ * origin: genau die Seite, von der aus angemeldet wird (feste Liste, nie aus der Anfrage abgeleitet). Lokal ist das `BETTER_AUTH_URL`
+ * (z. B. http://localhost:5190); `*.localhost`-Ursprünge (zweites simuliertes Gerät) passen nicht zur rpID `localhost` und gehen hier nicht.
+ */
+export function passkeyConfig(env: Pick<Env, 'BETTER_AUTH_URL'>): { rpID: string; origin: string[] } {
+  let base = PROD_ORIGIN;
+  try {
+    if (env.BETTER_AUTH_URL) base = new URL(env.BETTER_AUTH_URL).origin;
+  } catch {
+    /* ungültige Adresse: Produktion */
+  }
+  const url = new URL(base);
+  return { rpID: url.hostname, origin: [base] };
 }
 
 /** Anbieter, deren Secrets gesetzt sind. */
@@ -95,6 +113,32 @@ function devicePairing(env: Env) {
         await setSessionCookie(ctx, { session, user });
         return ctx.json({ userId: user.id, sealedAmk: claim.sealedAmk });
       }),
+    },
+  } satisfies BetterAuthPlugin;
+}
+
+/**
+ * Mail an das Konto, sobald ein Anmelde-Passkey angelegt wurde (ein Passkey überlebt „andere Sitzungen beenden“ und den E-Mail-Wechsel,
+ * ein Angreifer mit einer gestohlenen Sitzung könnte sich so dauerhaft eintragen). Nicht abwarten, Fehler nur protokollieren.
+ */
+function passkeyNotice(mailer: ReturnType<typeof createMailer>, waitUntil?: (p: Promise<unknown>) => void) {
+  return {
+    id: 'passkey-notice',
+    hooks: {
+      after: [
+        {
+          matcher: (ctx) => ctx.path === '/passkey/verify-registration',
+          handler: createAuthMiddleware(async (ctx) => {
+            const r = ctx.context.returned as { userId?: unknown } | Error | undefined;
+            if (!r || r instanceof Error || isAPIError(r) || typeof (r as { userId?: unknown }).userId !== 'string') return;
+            const user = await ctx.context.internalAdapter.findUserById((r as { userId: string }).userId);
+            if (!user?.email) return;
+            const job = mailer.sendPasskeyAdded(user.email, Date.now()).catch((e) => console.error('Mail:', e));
+            if (waitUntil) waitUntil(job);
+            else await job;
+          }),
+        },
+      ],
     },
   } satisfies BetterAuthPlugin;
 }
@@ -164,6 +208,17 @@ export function authOptions(env: Env, waitUntil?: (p: Promise<unknown>) => void)
       // Tauri: Token statt Cookie (`set-auth-token` in der Antwort, danach `Authorization: Bearer`).
       bearer(),
       devicePairing(env),
+      appLogin(env),
+      passkeyNotice(mailer, waitUntil),
+      // Anmelden mit Passkey (nur Web; die App kann kein WebAuthn). Eigene Tabelle `passkey` (Migration 0014), getrennt von `passkey_wrap`.
+      passkey({
+        ...passkeyConfig(env),
+        rpName: 'Mitschrift',
+        // Auffindbare Passkeys (ohne vorherige Eingabe der Adresse) und immer mit Gerätesperre (Biometrie/PIN) – sonst genügt der Besitz des Geräts.
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        // Neue Passkeys nur mit bestehender, frischer Sitzung (Standard, hier ausdrücklich): kein Konto-Anlegen und kein Hinzufügen zu fremden Konten.
+        registration: { requireSession: true },
+      }),
     ],
   } satisfies BetterAuthOptions;
 }

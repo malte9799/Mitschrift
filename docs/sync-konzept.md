@@ -150,9 +150,19 @@ gibt es vier Wege; der Server sieht dabei den AMK nie, nur Einmal-Schlüssel und
 > entsperrtes Gerät, bleiben Passkey oder Wiederherstellungsschlüssel. (c) Ein Server kann jede Anfrage beenden oder blockieren (Dienstverweigerung), aber nicht unbemerkt eine Freigabe
 > umlenken. Tests: `src/sync/keys.test.ts` (Verpflichtung, Code, Nachweis), `src/account/unlock.test.ts` (Geräte gegen einen lügenden Server), `server/test/unlock.test.ts` (Reihenfolge).
 
+### Anmelden mit Passkey (gebaut, nur Web)
+
+Better-Auth-Plugin `@better-auth/passkey` (Server `auth.ts`, Client `src/account/signInPasskey.ts`, `SignInPasskeyViews.tsx`, `LoginDialog.tsx`), Tabelle `passkey` (**Migration 0014 vor dem Deploy anwenden**).
+Der Server hält hier den öffentlichen Schlüssel und prüft die Signatur (anders als bei den Entsperr-Passkeys). rpID = Hostname von `BETTER_AUTH_URL`, Ursprung genau `BETTER_AUTH_URL`,
+immer mit Gerätesperre und auffindbar (ohne vorherige Eingabe der Adresse). Anmeldedialog: Knopf „Mit Passkey anmelden“ und Vorschlag im Adressfeld (bedingte Oberfläche); Einstellungen → Konto → „Anmelde-Passkeys“.
+Die Endpunkte ohne Sitzung sind je IP begrenzt; Registrieren, Umbenennen und Löschen verlangen eine Sitzung und gelten nur für eigene Passkeys (Registrieren sogar eine frische, `freshAge` 1 Tag).
+**Getrennt von den Entsperr-Passkeys:** ein Entsperr-Passkey (PRF) ist kein Anmelde-Passkey; wer mit Passkey anmelden will, richtet ihn zusätzlich ein. Die Anmeldung per Passkey entsperrt die Verschlüsselung nicht
+(Entsperren bleibt ein eigener Schritt). In der App aus (kein WebAuthn); dort läuft die Anmeldung über den System-Browser (s. u. „App-Anmeldung über den Browser“). Lokal passt nur der Ursprung aus `BETTER_AUTH_URL` (`*.localhost`-Geräte nicht).
+Denkbar, aber nicht gebaut: ein einziger Passkey für beides, wenn die PRF-Erweiterung in die Abläufe des Plugins eingehängt wird (`registration.extensions`/`authentication.extensions` plus `extensions` im Client-Aufruf; die PRF-Ausgabe wiche über `returnWebAuthnResponse` heraus).
+
 ### Entsperren mit Passkey (WebAuthn PRF)
 
-Nur zum **Entsperren** (keine Passkey-Anmeldung). Beim Anlegen (`navigator.credentials.create`, auffindbarer Passkey mit Nutzerprüfung, `extensions.prf.eval` mit einem
+Nur zum **Entsperren** (die Passkey-Anmeldung ist davon getrennt, s. u. „Anmelden mit Passkey“). Beim Anlegen (`navigator.credentials.create`, auffindbarer Passkey mit Nutzerprüfung, `extensions.prf.eval` mit einem
 zufälligen Salt je Passkey) liefert der Passkey eine geheime PRF-Ausgabe; daraus wird per HKDF ein AES-GCM-Schlüssel, der den AMK verpackt (AAD `passkey:<Konto>:<Passkey>`).
 Der Server (`passkey_wrap`) hält je Passkey `credential_id`, Salt und das Verpackte (nur eigene Zeilen; Liste, Hinzufügen, Entfernen; höchstens 10). Entsperren:
 `navigator.credentials.get` mit `allowCredentials` und `evalByCredential` vom Server, Auspacken, fertig. RP-ID ist der Hostname (`notes.maltee.dev`, lokal `localhost`);
@@ -416,7 +426,7 @@ Ein Cron Trigger (`server/wrangler.toml`, `0 3 * * *` = täglich 03:00 UTC) ruft
 | `billing_event` | 90 Tage nach `received_at` |
 | `share` (widerrufen) | 30 Tage nach `revoked_at`; aktive Freigaben gehören dem Konto und bleiben bis zum Widerruf oder Löschen des Kontos (dann samt `share_member`) |
 
-Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`,
+Bewusst ohne Ablauf (gelöscht mit dem Konto, `deleteAccountData`): `user`, `account`, `account_keys`, `passkey_wrap`, `passkey` (Anmelde-Passkeys),
 `subscription` (Zeile des Besitzers; wird mit dem Konto gelöscht). Mitgliedschaften und Schlüssel in fremden Bereichen
 leben so lange wie der Bereich.
 
@@ -451,7 +461,7 @@ Gebaut (nur mit Beta-Schalter), als eigene Einträge unter „Konto“:
 (deutliche Warnung mit E-Mail-Adressen), kein Übertragen: Dafür müsste ein neues Besitzer-Konto Abo, Schlüssel-Verpackung und Rotation übernehmen, das ist nicht „einfach“.
 Ablauf: (1) Abo beim Anbieter beenden (`BillingProvider.cancelSubscription`, bei `beta` nichts; scheitert es, bleibt das Konto bestehen), (2) Durable-Object-Speicher eigener Bereiche (`wipe`),
 (3) alle D1-Zeilen, (4) aus fremden Bereichen austragen (Verbindungen schließen, `needs_rotation` vormerken, damit ein Besitzer-Gerät den Schlüssel erneuert).
-D1-Zeilen: `user`, `session`, `account`, `verification` (Anmelde- und E-Mail-Wechsel-Codes), `account_keys`, `passkey_wrap`, `device_grant`, `pairing` (als Bestätiger), `subscription`,
+D1-Zeilen: `user`, `session`, `account`, `verification` (Anmelde- und E-Mail-Wechsel-Codes), `account_keys`, `passkey_wrap`, `passkey` (Anmelde-Passkeys), `device_grant`, `pairing` (als Bestätiger), `subscription`,
 `space` (eigene) samt `space_member`, `space_key`, `space_invite`, `ws_ticket`, in fremden Bereichen Mitgliedschaft, Schlüssel, erstellte/eingelöste Einladungen, `rate_limit`-Zeilen mit E-Mail oder Konto-ID.
 `billing_event` hat keinen Nutzerbezug (nur Ereignis-ID, Anbieter, Zeit). Ein Test (`server/test/account.test.ts`) durchsucht **jede** Tabelle nach Konto-ID und E-Mail und kennt die Tabellenliste,
 damit eine neue Tabelle nicht unbemerkt vergessen wird. `rate_limit`-Zeilen (IP im Schlüssel) werden zusätzlich nach 24 Stunden bei der nächsten Anfrage gelöscht.

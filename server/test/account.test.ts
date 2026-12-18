@@ -69,7 +69,7 @@ describe('Konto löschen: keine Zeile des Nutzers bleibt', () => {
 
   it('kennt alle Tabellen (neue Tabelle: hier und in deleteAccountData berücksichtigen)', () => {
     expect(tables()).toEqual(
-      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'share_gone', 'share_member', 'space', 'space_gone', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
+      ['account', 'account_keys', 'billing_event', 'd1_migrations', 'device_grant', 'passkey', 'passkey_wrap', 'pairing', 'rate_limit', 'session', 'share', 'share_gone', 'share_member', 'space', 'space_gone', 'space_invite', 'space_key', 'space_member', 'subscription', 'user', 'verification', 'ws_ticket']
         .filter((n) => n !== 'd1_migrations')
         .sort(),
     );

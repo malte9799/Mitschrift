@@ -1,3 +1,4 @@
+import { passkeyClient } from '@better-auth/passkey/client';
 import { emailOTPClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 import { isTauri } from '@/platform';
@@ -21,7 +22,8 @@ export function authHeaders(): Record<string, string> {
 
 export const authClient = createAuthClient({
   baseURL: apiOrigin,
-  plugins: [emailOTPClient()],
+  // passkeyClient: Anmelden mit Passkey (nur Web, siehe signInPasskey.ts); die App ruft es nie auf.
+  plugins: [emailOTPClient(), passkeyClient()],
   fetchOptions: isTauri
     ? {
         auth: { type: 'Bearer', token: async () => (await tokenReady(), getToken() ?? '') },

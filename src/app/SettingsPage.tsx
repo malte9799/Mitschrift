@@ -12,7 +12,7 @@ import { TRASH_DAYS } from './actions';
 import { checkForUpdates, releaseNotesUrl } from './appUpdate';
 import { lastBackupAt } from '@/storage/backup';
 import { requestPersistence, storageStatus, type StorageStatus } from '@/storage/persist';
-import { BillingSettings, DeleteAccountButton, DevicesSettings, EmailSetting, EncryptionAction, NameSetting, PasskeySettings, SignInOutButton, encryptionText, openKeyDialog, useBilling, useKeyState, useSession } from '@/account';
+import { BillingSettings, DeleteAccountButton, DevicesSettings, EmailSetting, EncryptionAction, NameSetting, PasskeySettings, SignInOutButton, SignInPasskeySettings, encryptionText, openKeyDialog, useBilling, useKeyState, useSession } from '@/account';
 import { describeBilling } from '@/account/billing';
 import { SpacesSettings } from './SpacesSettings';
 import { LegalLinks } from '@/legal/LegalLinks';
@@ -731,6 +731,19 @@ function useEntries(actions: Actions): Entry[] {
             control: <BillingSettings userId={account.user.id} />,
           },
           { section: 'account' as const, group: 'Sicherheit', title: 'Verschlüsselung', hint: encryptionText(keyState), keywords: 'verschlüsselung entsperren einrichten schlüssel', control: <EncryptionAction /> },
+          ...(isTauri
+            ? []
+            : [
+                {
+                  section: 'account' as const,
+                  group: 'Sicherheit',
+                  title: 'Anmelde-Passkeys',
+                  hint: 'Anmelden mit Face ID, Touch ID oder Windows Hello statt E-Mail-Code.',
+                  keywords: 'passkey anmelden login face id touch id',
+                  wide: true,
+                  control: <SignInPasskeySettings />,
+                },
+              ]),
           ...(keyState !== 'ready'
             ? []
             : [

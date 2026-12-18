@@ -142,8 +142,10 @@ function canonicalJson(v: unknown): string {
 }
 
 /** Yjs-clientID aus (Notiz, Inhalt): erste 4 Byte von SHA-256 als vorzeichenlose 32-Bit-Zahl (nie 0). */
-export async function seedClientId(noteId: string, json: object): Promise<number> {
-  const bytes = new TextEncoder().encode(`${noteId}\0${canonicalJson(json)}`);
+export async function seedClientId(noteId: string, json: object, withSideNotes = false): Promise<number> {
+  // Nur der Text zählt: Zwei Geräte mit gleichem Text, aber verschiedenen Randnotizen, sollen den Text nicht doppelt anlegen.
+  const { sideNotes: _s, ...text } = json as Record<string, unknown>;
+  const bytes = new TextEncoder().encode(`${noteId}\0${canonicalJson(withSideNotes ? json : text)}`);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return (new DataView(hash.buffer).getUint32(0) || 1) >>> 0;
 }
@@ -159,6 +161,9 @@ export async function buildSeedUpdate(schema: Schema, id: string, json: object |
   if (json) {
     doc.clientID = await seedClientId(id, json);
     fillFragment(schema, json, doc.getXmlFragment(FIELD), id);
+    // Randnotizen mit eigener clientID: gleiche clientID bei verschiedenem Inhalt würde Einträge verschlucken.
+    doc.clientID = await seedClientId(id, json, true);
+    importSideNotes(doc, schema, json);
   }
   const update = Y.encodeStateAsUpdate(doc);
   doc.destroy();
@@ -402,8 +407,7 @@ export class SyncEngine {
   /** Inhalt als Tiptap-JSON-String; leer, wenn das Dokument keinen Inhalt hat. */
   async readContent(id: string): Promise<string> {
     const e = await this.loadDoc(noteKey(id));
-    const frag = e.doc.getXmlFragment(FIELD);
-    const json = frag.length ? JSON.stringify(yXmlFragmentToProsemirrorJSON(frag)) : '';
+    const json = noteContent(e.doc, await this.o.schema());
     this.dropIfUnused(noteKey(id));
     return json;
   }

@@ -4,11 +4,13 @@ import { billingCheckout, billingInfo, billingPortal, billingWebhook, cancelUser
 import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
 import { createAuth, enabledProviders, guardCustomRoute, originAllowed } from './auth';
 import { clientIp } from './clientIp';
+import { appLoginInfo, appLoginLimit, approveAppLogin } from './appLogin';
 import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
 import type { Env } from './env';
 import { createMailer } from './mail';
 import { runRetention, summaryLine } from './retention';
 import { isBlockedOtpPath, isOtpSendRequest, isOtpVerifyRequest, limitOtpRequest, limitOtpVerify, otpTarget } from './otpLimit';
+import { passkeyLimit } from './passkeyLimit';
 import { SpaceDO } from './space';
 import { ShareDO } from './shareRoom';
 import { SHARE_ID, allowInviteMail, createShare, inviteMember, issueShareTicket, openShareTicket, shareIdsOfMember, listShareMembers, lookupInvitee, removeShareMember, requireLiveShare, revokeShare, rotateShare, sealMemberKey, setMemberRole as setShareMemberRole, setShareAccess, setShareTitle, shareIdsOfAccount, shareIdsOfSpace, sharedWithMe, sharedWithMeOne, verifyShareTicket } from './shares';
@@ -143,6 +145,11 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
       if (isOtpSendRequest(req)) await limitOtpRequest(db, target, ip);
       else await limitOtpVerify(db, target, ip);
     }
+    // Anmelden mit Passkey (ohne Sitzung aufrufbar): je IP begrenzt, damit sich nicht beliebig Challenge-Zeilen anlegen und Credential-IDs durchprobieren lassen.
+    const pk = passkeyLimit(req);
+    if (pk) await rateLimit(db, `${pk.key}:${clientIp(req, env)}`, pk.max, pk.windowMs);
+    const al = appLoginLimit(req);
+    if (al) await rateLimit(db, `${al.key}:${clientIp(req, env)}`, al.max, al.windowMs);
     return auth.handler(req);
   }
 
@@ -396,6 +403,14 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     // Besitzer-Geräte, die gerade online sind, sehen das neue wartende Mitglied sofort.
     if (r.status === 'pending_key') ctx.waitUntil(spaceStub(env, r.spaceId).notify('members'));
     return json(r);
+  }
+
+  // App-Anmeldung über den Browser: die angemeldete Person bestätigt (Cookie; guardCustomRoute prüft den Ursprung), Antwort ist der Einmal-Code.
+  // Woher die Anfrage kam (grob), zur Anzeige vor dem Bestätigen.
+  if (path === '/api/app-login/info' && req.method === 'GET') return json(await appLoginInfo(db, url.searchParams.get('r')));
+  if (path === '/api/app-login/approve' && req.method === 'POST') {
+    await rateLimit(db, `app-login-approve:${user.id}`, 10, 10 * 60 * 1000);
+    return json(await approveAppLogin(db, (await readJson(req)).requestId, user.id));
   }
 
   // Kopplung (angemeldet): Anfrage ansehen, scannen, bestätigen.

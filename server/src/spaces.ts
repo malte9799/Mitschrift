@@ -483,6 +483,8 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     ['DELETE FROM pairing WHERE approver_id = ?', userId],
     ['DELETE FROM device_grant WHERE user_id = ?', userId],
     ['DELETE FROM passkey_wrap WHERE user_id = ?', userId],
+    // Passkeys zum Anmelden (Plugin-Tabelle; hat ON DELETE CASCADE, hier ausdrücklich wie bei Sitzungen und Konten).
+    ['DELETE FROM passkey WHERE userId = ?', userId],
     [`DELETE FROM ws_ticket WHERE user_id = ? OR space_id IN ${owned}`, userId, userId],
     ['DELETE FROM space WHERE owner_id = ?', userId],
     ['DELETE FROM session WHERE userId = ?', userId],
