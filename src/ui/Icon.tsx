@@ -803,6 +803,83 @@ const PATHS = {
       <path d="M12 20v-9M6.5 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4" />
     </>
   ),
+  /* Folien-Editor */
+  alignTop: (
+    <>
+      <path d="M4 4h16" />
+      <rect x="7" y="7" width="4" height="12" rx="1" />
+      <rect x="13" y="7" width="4" height="7" rx="1" />
+    </>
+  ),
+  alignMiddleV: (
+    <>
+      <path d="M4 12h16" />
+      <rect x="7" y="5" width="4" height="14" rx="1" />
+      <rect x="13" y="8" width="4" height="8" rx="1" />
+    </>
+  ),
+  alignBottom: (
+    <>
+      <path d="M4 20h16" />
+      <rect x="7" y="5" width="4" height="12" rx="1" />
+      <rect x="13" y="10" width="4" height="7" rx="1" />
+    </>
+  ),
+  distH: (
+    <>
+      <path d="M4 4v16M20 4v16" />
+      <rect x="9" y="7" width="6" height="10" rx="1" />
+    </>
+  ),
+  distV: (
+    <>
+      <path d="M4 4h16M4 20h16" />
+      <rect x="7" y="9" width="10" height="6" rx="1" />
+    </>
+  ),
+  layerFront: (
+    <>
+      <rect x="3" y="3" width="11" height="11" rx="2" />
+      <rect x="10" y="10" width="11" height="11" rx="2" fill="currentColor" fillOpacity=".25" />
+    </>
+  ),
+  layerBack: (
+    <>
+      <rect x="10" y="10" width="11" height="11" rx="2" />
+      <rect x="3" y="3" width="11" height="11" rx="2" fill="currentColor" fillOpacity=".25" />
+    </>
+  ),
+  layerUp: (
+    <>
+      <rect x="4" y="9" width="16" height="11" rx="2" />
+      <path d="M9 5l3-3 3 3" />
+    </>
+  ),
+  layerDown: (
+    <>
+      <rect x="4" y="4" width="16" height="11" rx="2" />
+      <path d="M9 19l3 3 3-3" />
+    </>
+  ),
+  slide: (
+    <>
+      <rect x="3" y="5" width="18" height="12" rx="2" />
+      <path d="M8 21h8" />
+    </>
+  ),
+  panelRight: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M15 4v16" />
+    </>
+  ),
+  fit: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+  eyeOff: (
+    <>
+      <path d="M3 3l18 18" />
+      <path d="M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.4 3M6.5 7.6A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 2.8-.3 4-.9" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;
