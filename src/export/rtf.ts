@@ -4,7 +4,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { slideTexts } from '@/blocks/presentation/model';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { glossaryRows, plotSummary, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
+import { collectCollections, collectionTables, imageAsset, inkPlaceholder, noteBlockAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 
 /** A4 mit 2 cm Rand: nutzbare Breite in Twips (1/1440 Zoll). */
@@ -300,6 +300,8 @@ class RtfWriter {
           })
           .join('');
       }
+      case 'ink':
+        return this.para(esc(`[${inkPlaceholder(n)}]`), box, `\\i\\fs20\\cf${C.soft}`, 60);
       case 'whiteboard': {
         const texts = whiteboardTexts(a.scene);
         if (!texts.length && !a.svg) return '';

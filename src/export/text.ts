@@ -4,7 +4,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { slideTexts, deckMarkdown } from '@/blocks/presentation/model';
 import { resolveCallout } from '@/editor/CalloutNode';
 import { glossaryRows, plotSummary, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
+import { collectCollections, collectionTables, imageAsset, inkPlaceholder, noteBlockAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 
 /** Markdown und reiner Text teilen sich den Aufbau, nur die Auszeichnung unterscheidet sich. */
@@ -343,6 +343,8 @@ function block(n: PMNode, ctx: Ctx): string {
         })
         .join('\n\n');
     }
+    case 'ink':
+      return md ? `_[${inkPlaceholder(n)}]_` : `[${inkPlaceholder(n)}]`;
     case 'whiteboard': {
       // Bild geht als Text nicht – wenigstens die Beschriftungen der Zeichnung mitnehmen.
       const texts = whiteboardTexts(a.scene);

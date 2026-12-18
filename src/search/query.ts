@@ -166,6 +166,8 @@ function conditionFor(t: Token, ctx: SearchContext, now: Date): ((n: Note) => bo
             return !!n.parentId;
           case 'oberste': case 'root': case 'hauptseite':
             return !n.parentId;
+          case 'handschrift': case 'stift': case 'ink': case 'handwriting':
+            return noteFeatures(n).has('ink');
           case 'prasentation': case 'praesentation': case 'presentation': case 'folien': case 'slides':
             return noteFeatures(n).has('presentation');
           case 'leer': case 'empty':

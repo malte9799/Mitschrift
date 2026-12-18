@@ -1,3 +1,4 @@
+import { inkFromJSON, type InkDoc } from '@/blocks/ink/model';
 import { deckFromJSON, type Deck, type PresentationJSON } from '@/blocks/presentation/model';
 import { resolveSrc } from '@/editor/image/files';
 import { hasVisualEdit, imageKey, type ImageEdit } from '@/editor/image/model';
@@ -240,6 +241,17 @@ export function collectionTables(data: CollectionData | undefined, all: Collecti
 /** Folien eines `presentation`-Knotens (Text steckt in den Attributen, nicht in `content`). */
 export function presentationDeck(n: PMNode): Deck {
   return deckFromJSON(n as unknown as PresentationJSON);
+}
+
+/** Seiten eines `ink`-Knotens (Handschrift-Notiz). */
+export function inkDoc(n: PMNode): InkDoc {
+  return inkFromJSON(n as unknown as Parameters<typeof inkFromJSON>[0]);
+}
+
+/** Platzhalter für Handschrift in Text-Ausgaben (kein Text vorhanden). */
+export function inkPlaceholder(n: PMNode): string {
+  const c = inkDoc(n).pages.length;
+  return `Handschrift: ${c} ${c === 1 ? 'Seite' : 'Seiten'}`;
 }
 
 /** Beschriftungen einer Whiteboard-Zeichnung, von oben nach unten gelesen. */

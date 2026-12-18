@@ -1,4 +1,4 @@
-import { isDeckNote } from './deckNote';
+import { noteKind, noteKindIcon } from './noteKind';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -99,7 +99,7 @@ function PaletteDialog() {
       const viewed = loadViewed();
       const recent = all.filter((n) => viewed[n.id]).sort((a, b) => viewed[b.id] - viewed[a.id]);
       for (const n of (recent.length ? recent : all).slice(0, 6)) {
-        out.push({ key: `n:${n.id}`, group: 'Notizen', icon: isDeckNote(n) ? 'present' : 'note', title: n.title || 'Ohne Titel', hint: 'Zuletzt angesehen', score: 1, run: () => navigate(noteHref(n.id)) });
+        out.push({ key: `n:${n.id}`, group: 'Notizen', icon: noteKindIcon(noteKind(n)), title: n.title || 'Ohne Titel', hint: 'Zuletzt angesehen', score: 1, run: () => navigate(noteHref(n.id)) });
       }
     } else {
       for (const n of all) {
@@ -107,7 +107,7 @@ function PaletteDialog() {
         if (search.hasOperators) {
           if (!search.test(n)) continue;
           const first = search.terms[0];
-          out.push({ key: `n:${n.id}`, group: 'Notizen', icon: isDeckNote(n) ? 'present' : 'note', title, hint: first ? snippet(noteText(n), first) : undefined, score: 30, run: () => navigate(noteHref(n.id)) });
+          out.push({ key: `n:${n.id}`, group: 'Notizen', icon: noteKindIcon(noteKind(n)), title, hint: first ? snippet(noteText(n), first) : undefined, score: 30, run: () => navigate(noteHref(n.id)) });
           continue;
         }
         const st = score(title, q);
@@ -117,7 +117,7 @@ function PaletteDialog() {
         out.push({
           key: `n:${n.id}`,
           group: 'Notizen',
-          icon: isDeckNote(n) ? 'present' : 'note',
+          icon: noteKindIcon(noteKind(n)),
           title,
           hint: st ? undefined : snippet(text, q),
           score: st || sx,

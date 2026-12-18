@@ -1,3 +1,4 @@
+import { inkNoteContent } from '@/blocks/ink/model';
 import { presentationNoteContent } from '@/blocks/presentation/model';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -373,6 +374,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       items: [
         { label: 'Neue Notiz', shortcut: '⌥⌘N', bind: true, action: () => void newNote() },
         { label: 'Neue Präsentation', action: () => void newNote({ content: presentationNoteContent() }) },
+        { label: 'Neue Handschrift', action: () => void newNote({ content: inkNoteContent() }) },
         { label: 'Schnellerfassung …', shortcut: '⌥⌘J', bind: true, action: openCapture },
         { label: 'Dateien verwalten …', action: () => navigate('/dateien') },
         { label: 'Tagesnotiz öffnen', shortcut: '⌥⌘T', bind: true, action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
@@ -380,7 +382,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         {
           label: 'Neue Notiz aus Vorlage',
           submenu: [
-            ...builtinTemplates.filter((t) => t.id !== 'praesentation').map((t) => ({ label: t.name, action: () => void newNote(t.init()) })),
+            ...builtinTemplates.filter((t) => t.id !== 'praesentation' && t.id !== 'handschrift').map((t) => ({ label: t.name, action: () => void newNote(t.init()) })),
             ...(ownTemplates.length ? [SEP, ...ownTemplates.map((t) => ({ label: t.name, action: () => void newNote(t.init()) }))] : []),
           ],
         },
@@ -551,6 +553,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       items: [
         { label: 'Neue Notiz', action: () => void newNote() },
         { label: 'Neue Präsentation', action: () => void newNote({ content: presentationNoteContent() }) },
+        { label: 'Neue Handschrift', action: () => void newNote({ content: inkNoteContent() }) },
         { label: 'Tagesnotiz', action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
         { label: 'Schnellerfassung', action: openCapture },
         { ...pickEntry('Ablage', 'Neue Notiz aus Vorlage'), label: 'Aus Vorlage' },

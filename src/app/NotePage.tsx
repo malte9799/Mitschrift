@@ -30,6 +30,9 @@ import { onExternalChange } from '@/storage/changes';
 import { HistoryDialog } from '@/editor/history/HistoryDialog';
 import type { PMNode } from '@/export/model';
 import { Presentation, buildSlides, slideAt } from './Presentation';
+import { isInkContent } from '@/blocks/ink/model';
+import { noteInkRef } from '@/blocks/ink/ops';
+import { InkWorkspace } from '@/blocks/ink/editor/InkWorkspace';
 import { isPresentationContent } from '@/blocks/presentation/model';
 import { noteDeckRef, readDeck } from '@/blocks/presentation/ops';
 import { PresentationWorkspace } from '@/blocks/presentation/editor/PresentationWorkspace';
@@ -101,6 +104,10 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   const deckKind = useRef<boolean | null>(null);
   if (note && deckKind.current === null) deckKind.current = isPresentationContent(note.content);
   const isDeck = !!deckKind.current;
+  /** Handschrift-Notiz: Stift-Editor statt Text, ebenfalls beim Öffnen festgelegt. */
+  const inkKind = useRef<boolean | null>(null);
+  if (note && inkKind.current === null) inkKind.current = isInkContent(note.content);
+  const isInk = !!inkKind.current;
   const [deckPresenting, setDeckPresenting] = useState<{ deck: Deck; start: number; presenter: boolean } | null>(null);
   const deckSlide = useRef(0);
   const [panelOpen, setPanelOpen] = useState(() => {
@@ -182,7 +189,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
     if (!note || !mine) return;
     setActiveNote({
       note,
-      editor,
+      editor: isInk ? null : editor,
       saved,
       learning,
       setLearning,
@@ -243,7 +250,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   }
 
   // In der geteilten Ansicht ist kein Platz für die Block-Leiste.
-  const showPanel = panelOpen && !learning && editor && !split && !isDeck;
+  const showPanel = panelOpen && !learning && editor && !split && !isDeck && !isInk;
 
   /**
    * Klick in den Spalt zwischen Titel/Tags und der ersten Zeile fügt ganz oben eine
@@ -312,7 +319,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           </span>
         </div>
 
-        {!isDeck && <div className="mode-switch" role="tablist" aria-label="Modus">
+        {!isDeck && !isInk && <div className="mode-switch" role="tablist" aria-label="Modus">
           {(
             [
               ['edit', 'Bearbeiten', 'pencil'],
@@ -360,7 +367,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               <Icon name="compare" />
             </button>
           )}
-          {!learning && !secondary && !split && !isDeck && (
+          {!learning && !secondary && !split && !isDeck && !isInk && (
             <button
               type="button"
               className={`icon-btn in-topbar${panelOpen ? ' active' : ''}`}
@@ -380,7 +387,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
         </div>
       </header>
 
-      <motion.main className={`note-page${isDeck ? ' is-deck' : ''}`} onMouseDown={isDeck ? undefined : focusEndBelowEditor} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
+      <motion.main className={`note-page${isDeck ? ' is-deck' : ''}${isInk ? ' is-ink' : ''}`} onMouseDown={isDeck || isInk ? undefined : focusEndBelowEditor} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
         <NoteBreadcrumbs id={id} />
         <textarea
           ref={titleRef}
@@ -393,6 +400,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           onKeyDown={(e) => {
             if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
               e.preventDefault();
+              if (isInk) return void (e.currentTarget as HTMLTextAreaElement).blur();
               if (!editor) return;
               // Synchron fokussieren – Tiptaps focus() wartet einen Frame, schnelle Eingaben landeten sonst im Titel.
               (editor.view.dom as HTMLElement).focus();
@@ -401,7 +409,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           }}
         />
         <NoteTags value={note.tags} readOnly={learning} onChange={(tags) => save({ tags })} />
-        {!isDeck && <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />}
+        {!isDeck && !isInk && <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />}
         <AnimatePresence>
           {learning && (
             <motion.p className="learn-banner" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
@@ -430,11 +438,13 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
                       }}
                     />
                   )
-                : undefined
+                : isInk
+                  ? (ed) => <InkWorkspace ink={noteInkRef(ed)} readOnly={learning} />
+                  : undefined
             }
           />
         )}
-        {!isDeck && <NoteRelations id={id} readOnly={learning} editor={editor} />}
+        {!isDeck && !isInk && <NoteRelations id={id} readOnly={learning} editor={editor} />}
       </motion.main>
 
       {moreAnchor && (

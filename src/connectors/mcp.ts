@@ -10,6 +10,7 @@ import { version } from '../../package.json';
 import { getConfig, setConfig } from './config';
 import { sharedIds, visibleNotes, withShared } from './scope';
 import { currentVaultKey } from './vaultKey';
+import { isInkContent } from '@/blocks/ink/model';
 import { appendNodes, markdownNodes, noteMarkdown } from './notes';
 
 export interface McpInfo {
@@ -142,6 +143,7 @@ const TOOLS: Record<string, Tool> = {
     write: true,
     async run(args) {
       const note = await findNote(text(args, 'id'));
+      if (isInkContent(note.content)) throw new Error('Handschrift-Notizen lassen sich nicht per Markdown erweitern.');
       await appendNodes(note, await markdownNodes(text(args, 'markdown')));
       return { ok: true };
     },

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Note } from '@/storage';
 import { resolveSrc } from '@/editor/image/files';
+import { inkFromContent, isInkContent } from '@/blocks/ink/model';
+import { pageToSvg, svgDataUri } from '@/blocks/ink/render';
 import { deckFromContent, isPresentationContent, normalizeSlide, slideTexts, themeOf, type SlideData } from '@/blocks/presentation/model';
 import { SlideView } from '@/blocks/presentation/render/SlideView';
 
@@ -180,6 +182,13 @@ export function NotePreview({ note }: { note: Note }) {
   // Präsentationsnotiz: statt einer Textseite die erste Folie zeigen.
   const deck = useMemo(() => (isPresentationContent(note.content) ? deckFromContent(note.content) : null), [note.content]);
 
+  // Handschrift: erste Seite als Bild.
+  const inkSrc = useMemo(() => {
+    if (!isInkContent(note.content)) return null;
+    const page = inkFromContent(note.content)?.pages[0];
+    return page ? svgDataUri(pageToSvg(page)) : null;
+  }, [note.content]);
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -194,6 +203,13 @@ export function NotePreview({ note }: { note: Note }) {
   }, []);
 
   const doc = parse(note.content);
+  if (inkSrc) {
+    return (
+      <div className="np-sheet np-deck" ref={ref} aria-hidden="true">
+        <img src={inkSrc} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+      </div>
+    );
+  }
   if (deck && deck.slides[0]) {
     return (
       <div className="np-sheet np-deck" ref={ref} aria-hidden="true">
