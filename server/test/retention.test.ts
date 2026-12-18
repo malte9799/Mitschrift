@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BILLING_EVENT_KEEP_MS, RETENTION_MS, SPACE_BATCH, runRetention, summaryLine } from '../src/retention';
+import { BILLING_EVENT_KEEP_MS, RETENTION_MS, SPACE_BATCH, WARNING_DAYS, runRetention, summaryLine } from '../src/retention';
 import { RATE_LIMIT_KEEP_MS } from '../src/pairing';
 import { deletionWarningMail } from '../src/mail';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { addUser, testDb } from './testDb';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -16,6 +19,12 @@ const deps = () => ({
   warn: async (to: string, at: number) => void warned.push([to, at]),
 });
 const run = (now = NOW) => runRetention(t.db, deps(), now);
+/** Warnung zuerst (14 Tage vorher), dann der eigentliche Lauf: gelöscht wird nur nach vermerkter Warnung. */
+const runWarned = async (now = NOW) => {
+  await run(now - WARNING_DAYS * DAY);
+  warned = [];
+  return run(now);
+};
 const count = (table: string) => (t.raw.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n;
 
 const setSub = (user: string, status: string, o: { periodEnd?: number | null; endedAt?: number | null; provider?: string } = {}) => {
@@ -50,7 +59,7 @@ describe('Bereiche nach Abo-Ende', () => {
     setSub('other', 'ended', { endedAt: NOW - 91 * DAY });
     t.raw.prepare("INSERT INTO space_member (space_id, user_id, role, created_at) VALUES (?, 'member', 'editor', 0)").run(old);
     t.raw.prepare("INSERT INTO space_invite (token_hash, space_id, role, created_by, expires_at) VALUES ('h', ?, 'editor', 'other', ?)").run(old, NOW + DAY);
-    const s = await run();
+    const s = await runWarned();
     expect(s.spacesDeleted).toBe(1);
     expect(hasSpace(young)).toBe(true);
     expect(hasSpace(old)).toBe(false);
@@ -63,6 +72,7 @@ describe('Bereiche nach Abo-Ende', () => {
   it('genau 90 Tage: noch nicht', async () => {
     const id = await newSpace('owner');
     setSub('owner', 'ended', { endedAt: NOW - RETENTION_MS });
+    await run(NOW - WARNING_DAYS * DAY + 1); // gewarnt, genau 14 Tage vor NOW + 1
     await run();
     expect(hasSpace(id)).toBe(true);
     await run(NOW + 1);
@@ -74,16 +84,49 @@ describe('Bereiche nach Abo-Ende', () => {
     const b = await newSpace('other');
     setSub('owner', 'canceled', { periodEnd: NOW - 100 * DAY });
     setSub('other', 'canceled', { periodEnd: NOW + 5 * DAY });
-    await run();
+    await runWarned();
     expect(hasSpace(a)).toBe(false);
     expect(hasSpace(b)).toBe(true);
   });
 
-  it('Zahlungsverzug seit über 90 Tagen wird gelöscht', async () => {
+  it('Zahlungsverzug/pausiert (past_due) wird nie gelöscht, auch nicht nach 120 Tagen, und es gibt keine Warnung', async () => {
     const id = await newSpace('owner');
     setSub('owner', 'past_due', { periodEnd: NOW - 120 * DAY });
-    await run();
+    await runWarned();
+    await run(NOW + 200 * DAY);
+    expect(hasSpace(id)).toBe(true);
+    expect(warned).toEqual([]);
+    expect(wiped).toEqual([]);
+  });
+
+  it('ohne vermerkte Warnung wird nicht gelöscht; erst warnen, dann frühestens 14 Tage später löschen (auch wenn die Frist schon um ist)', async () => {
+    const id = await newSpace('owner');
+    setSub('owner', 'ended', { endedAt: NOW - 200 * DAY });
+    // Erster Lauf: nur die Warnung, die Frist (90 Tage) ist längst um.
+    const first = await run();
+    expect(first).toMatchObject({ warningsSent: 1, spacesDeleted: 0 });
+    expect(warned).toEqual([['owner@example.com', NOW + WARNING_DAYS * DAY]]);
+    expect(hasSpace(id)).toBe(true);
+    await run(NOW + 13 * DAY);
+    expect(hasSpace(id)).toBe(true);
+    expect((await run(NOW + WARNING_DAYS * DAY)).spacesDeleted).toBe(1);
     expect(hasSpace(id)).toBe(false);
+  });
+
+  it('Warnung für ein anderes Abo-Ende zählt nicht: neues Ende, neue Warnung vor dem Löschen', async () => {
+    const id = await newSpace('owner');
+    setSub('owner', 'ended', { endedAt: NOW - 100 * DAY });
+    t.raw.prepare("UPDATE subscription SET deletion_warned_for = ?, deletion_warned_at = ? WHERE user_id = 'owner'").run(NOW - 300 * DAY, NOW - 100 * DAY);
+    expect((await run()).spacesDeleted).toBe(0);
+    expect(hasSpace(id)).toBe(true);
+    expect(warned).toHaveLength(1);
+  });
+
+  it('gekündigt mit abgelaufener Laufzeit wird nach Warnung gelöscht; im Verzug eines anderen Besitzers bleibt der Bestand', async () => {
+    const a = await newSpace('owner');
+    setSub('owner', 'canceled', { periodEnd: NOW - 100 * DAY });
+    await runWarned();
+    expect(hasSpace(a)).toBe(false);
   });
 
   it('wieder abonniert: bleibt, auch mit altem ended_at', async () => {
@@ -115,7 +158,7 @@ describe('Bereiche nach Abo-Ende', () => {
     setSub('other', 'active');
     t.raw.prepare("INSERT INTO space_member (space_id, user_id, role, created_at) VALUES (?, 'member', 'editor', 0)").run(shared);
     t.raw.prepare("INSERT INTO space_member (space_id, user_id, role, created_at) VALUES (?, 'member', 'viewer', 0)").run(dead);
-    await run();
+    await runWarned();
     expect(hasSpace(dead)).toBe(false);
     expect(hasSpace(mine)).toBe(true);
     expect(hasSpace(shared)).toBe(true);
@@ -126,7 +169,7 @@ describe('Bereiche nach Abo-Ende', () => {
     const ids: string[] = [];
     for (let i = 0; i < SPACE_BATCH + 3; i++) ids.push(await newSpace('owner'));
     setSub('owner', 'ended', { endedAt: NOW - 100 * DAY });
-    expect((await run()).spacesDeleted).toBe(SPACE_BATCH);
+    expect((await runWarned()).spacesDeleted).toBe(SPACE_BATCH);
     expect(ids.filter(hasSpace)).toHaveLength(3);
     expect((await run(NOW + DAY)).spacesDeleted).toBe(3);
     expect(ids.filter(hasSpace)).toHaveLength(0);
@@ -141,6 +184,7 @@ describe('Bereiche nach Abo-Ende', () => {
     setSub('owner', 'ended', { endedAt: NOW - 100 * DAY });
     setSub('other', 'ended', { endedAt: NOW - 100 * DAY });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await run(NOW - WARNING_DAYS * DAY);
     const s = await runRetention(t.db, { wipeSpace: async (id) => { if (id === a) throw new Error('boom'); } }, NOW);
     expect(s).toMatchObject({ spacesDeleted: 1, spacesFailed: 1 });
     expect(hasSpace(a)).toBe(true);
@@ -224,7 +268,7 @@ describe('Warnung 14 Tage vor der Löschung', () => {
     await newSpace('member');
     setSub('member', 'active');
     expect((await run()).warningsSent).toBe(1);
-    expect(warned).toEqual([['owner@example.com', NOW - 77 * DAY + RETENTION_MS]]);
+    expect(warned).toEqual([['owner@example.com', NOW + WARNING_DAYS * DAY]]);
     expect((await run(NOW + DAY)).warningsSent).toBe(0);
     // Zwei Tage später kommt auch der zweite in die Frist.
     expect((await run(NOW + 7 * DAY)).warningsSent).toBe(1);
@@ -241,6 +285,39 @@ describe('Warnung 14 Tage vor der Löschung', () => {
     expect((await run(NOW + 2 * DAY)).warningsSent).toBe(0);
     t.raw.prepare("UPDATE subscription SET ended_at = ? WHERE user_id = 'owner'").run(NOW + 100 * DAY - 80 * DAY);
     expect((await run(NOW + 100 * DAY)).warningsSent).toBe(1);
+  });
+
+  it('Konto ohne E-Mail-Adresse: wird als gewarnt vermerkt (mit Log), nicht gezählt, und nach 14 Tagen gelöscht', async () => {
+    const id = await newSpace('owner');
+    setSub('owner', 'ended', { endedAt: NOW - 80 * DAY });
+    t.raw.prepare("UPDATE \"user\" SET email = '' WHERE id = 'owner'").run();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await run()).toMatchObject({ warningsSent: 0, warningsFailed: 0, spacesDeleted: 0 });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('owner'));
+    expect(warned).toEqual([]);
+    warn.mockRestore();
+    expect(t.raw.prepare("SELECT deletion_warned_at FROM subscription WHERE user_id = 'owner'").get()).toEqual({ deletion_warned_at: NOW });
+    expect((await run(NOW + 11 * DAY)).spacesDeleted).toBe(0); // 91 Tage, aber erst 11 Tage nach dem Vermerk
+    expect(hasSpace(id)).toBe(true);
+    expect((await run(NOW + WARNING_DAYS * DAY)).spacesDeleted).toBe(1);
+    expect(hasSpace(id)).toBe(false);
+  });
+
+  it('Migration 0013: schon gewarnte Zeilen (deletion_warned_for) bekommen einen Warnzeitpunkt, ungewarnte bleiben leer', () => {
+    const raw = new DatabaseSync(':memory:');
+    const dir = join(import.meta.dirname, '../migrations');
+    const files = readdirSync(dir).sort();
+    for (const f of files.filter((x) => x < '0013')) raw.exec(readFileSync(join(dir, f), 'utf8'));
+    addUser(raw, 'u1');
+    addUser(raw, 'u2');
+    raw.exec("INSERT INTO subscription (user_id, provider, plan, status, cancel_at_period_end, updated_at, deletion_warned_for) VALUES ('u1','x','monthly','ended',0,0,123)");
+    raw.exec("INSERT INTO subscription (user_id, provider, plan, status, cancel_at_period_end, updated_at) VALUES ('u2','x','monthly','ended',0,0)");
+    const before = Date.now();
+    raw.exec(readFileSync(join(dir, files.find((x) => x.startsWith('0013'))!), 'utf8'));
+    const at = (u: string) => (raw.prepare('SELECT deletion_warned_at a FROM subscription WHERE user_id = ?').get(u) as { a: number | null }).a;
+    expect(at('u1')).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+    expect(at('u1')).toBeLessThanOrEqual(Date.now());
+    expect(at('u2')).toBeNull();
   });
 
   it('Text nennt das Datum', () => {

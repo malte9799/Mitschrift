@@ -186,6 +186,8 @@ describe('E-Mail muss bestätigt sein (5)', () => {
 
 describe('Aufräumen: Freigaben ohne Bereich (6)', () => {
   const RET = RETENTION_MS;
+  // Warnung (Frist: `WARNING_DAYS`) vor dem Löschen: Lauf 14 Tage vor `now`, damit der Löschlauf bei `now` darf.
+  const warnAt = (now: number) => runRetention(db, { wipeSpace: async () => undefined, wipeShare: async () => undefined, warn: async () => undefined }, now - 14 * DAY);
   beforeEach(async () => {
     await createShare(db, 'owner', { id: sid(1) }, NOW);
     await invite(sid(1), 'anna');
@@ -196,6 +198,7 @@ describe('Aufräumen: Freigaben ohne Bereich (6)', () => {
     const wiped: string[] = [];
     const deps = { wipeSpace: async () => undefined, wipeShare: async (id: string) => void wiped.push(id) };
     expect((await runRetention(db, deps, NOW + RET - DAY)).sharesDeleted).toBe(0);
+    await warnAt(NOW + RET + DAY);
     const r = await runRetention(db, deps, NOW + RET + DAY);
     expect(r.sharesDeleted).toBe(1);
     expect(wiped).toEqual([sid(1)]);
@@ -211,6 +214,7 @@ describe('Aufräumen: Freigaben ohne Bereich (6)', () => {
     expect((await runRetention(db, deps, NOW + 10 * RET)).sharesDeleted).toBe(0);
     for (let i = 2; i < 2 + SHARE_BATCH + 3; i++) await createShare(db, 'owner', { id: sid(i) }, NOW);
     setSub('owner', 'ended', { endedAt: NOW });
+    await warnAt(NOW + RET + DAY);
     expect((await runRetention(db, deps, NOW + RET + DAY)).sharesDeleted).toBe(SHARE_BATCH);
   });
 
@@ -223,6 +227,7 @@ describe('Aufräumen: Freigaben ohne Bereich (6)', () => {
 
   it('Fehler beim Leeren: Freigabe bleibt für den nächsten Lauf', async () => {
     setSub('owner', 'ended', { endedAt: NOW });
+    await warnAt(NOW + RET + DAY);
     const r = await runRetention(db, { wipeSpace: async () => undefined, wipeShare: async () => Promise.reject(new Error('x')) }, NOW + RET + DAY);
     expect(r.sharesFailed).toBe(1);
     expect(count('SELECT COUNT(*) n FROM share')).toBe(1);

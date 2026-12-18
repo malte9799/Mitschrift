@@ -15,6 +15,24 @@ const TOLERANCE_S = 5 * 60;
 
 type PolarEnv = Pick<Env, 'POLAR_ACCESS_TOKEN' | 'POLAR_WEBHOOK_SECRET' | 'POLAR_SERVER' | 'POLAR_PRODUCT_MONTHLY' | 'POLAR_PRODUCT_YEARLY'>;
 
+/** Zeitlimit je Aufruf bei Polar (sonst hängt ein Worker-Aufruf bis zum Plattform-Limit). */
+const TIMEOUT_MS = 10_000;
+/** Größere Webhook-Bodys werden vor der Prüfung der Signatur abgewiesen (Polar-Ereignisse sind wenige KB groß). */
+export const MAX_WEBHOOK_BYTES = 1_000_000;
+
+/** Nur diese beiden Werte sind gültig; alles andere (Tippfehler, leer) würde sonst still gegen die Produktion laufen. */
+const validServer = (env: PolarEnv) => env.POLAR_SERVER === 'production' || env.POLAR_SERVER === 'sandbox';
+let warnedServer = false;
+/** Ist Polar nutzbar eingerichtet (gültiger `POLAR_SERVER`)? Sonst gilt Polar als nicht vorhanden. */
+export function polarConfigured(env: PolarEnv): boolean {
+  if (validServer(env)) return true;
+  if (!warnedServer) {
+    warnedServer = true;
+    console.error('Polar: POLAR_SERVER muss „production“ oder „sandbox“ sein; Polar bleibt ausgeschaltet.');
+  }
+  return false;
+}
+
 const baseUrl = (env: PolarEnv) => (env.POLAR_SERVER === 'sandbox' ? 'https://sandbox-api.polar.sh' : 'https://api.polar.sh');
 
 const enc = new TextEncoder();
@@ -110,7 +128,11 @@ export function normalizePolarEvent(webhookId: string, payload: { type?: string;
   const userId = sub.customer?.external_id;
   if (!userId) return null;
   const plan = sub.product_id === env.POLAR_PRODUCT_MONTHLY ? 'monthly' : sub.product_id === env.POLAR_PRODUCT_YEARLY ? 'yearly' : null;
-  if (!plan) return null;
+  if (!plan) {
+    // Nicht still verwerfen: ein falsch eingetragenes Produkt hieße sonst, dass zahlende Kunden nie freigeschaltet werden.
+    console.warn(`Polar: Webhook ${webhookId} (${type}) mit unbekannter Produkt-ID ${String(sub.product_id)} ignoriert.`);
+    return null;
+  }
   let mapped = mapStatus(sub);
   // `revoked` und ein gesetztes `ended_at` beenden sofort, was auch immer der Status sagt.
   if (type === 'subscription.revoked' || sub.ended_at) mapped = { type: 'ended' };
@@ -133,14 +155,37 @@ export function normalizePolarEvent(webhookId: string, payload: { type?: string;
   };
 }
 
-export function polarProvider(env: PolarEnv): BillingProvider {
+/** Liest den Body und bricht mit 413 ab, sobald er das Limit übersteigt (auch ohne oder mit falschem `Content-Length`). */
+async function readLimited(req: Request, max: number): Promise<string> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      void reader.cancel().catch(() => undefined);
+      throw new HttpError(413, 'Anfrage zu groß.');
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) (all.set(c, at), (at += c.byteLength));
+  return new TextDecoder().decode(all);
+}
+
+export function polarProvider(env: PolarEnv, fetcher: typeof fetch = (...a) => fetch(...a)): BillingProvider {
   const call = async (method: string, path: string, body?: unknown) => {
     let res: Response;
     try {
-      res = await fetch(baseUrl(env) + path, {
+      res = await fetcher(baseUrl(env) + path, {
         method,
         headers: { Authorization: `Bearer ${env.POLAR_ACCESS_TOKEN}`, 'Polar-Version': POLAR_API_VERSION, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
       throw new HttpError(502, 'Der Zahlungsanbieter ist gerade nicht erreichbar.');
@@ -148,12 +193,15 @@ export function polarProvider(env: PolarEnv): BillingProvider {
     return res;
   };
 
+  const available = !!(env.POLAR_ACCESS_TOKEN && env.POLAR_WEBHOOK_SECRET && env.POLAR_PRODUCT_MONTHLY && env.POLAR_PRODUCT_YEARLY);
   return {
     name: 'polar',
-    checkoutAvailable: true,
+    // Nur mit allem, was ein Abschluss braucht: Token (sonst gäbe es den Anbieter nicht), Webhook-Geheimnis und beide Produkte.
+    checkoutAvailable: available,
     acceptsWebhooks: true,
 
     async createCheckout(user: BillingUser, plan: string, successUrl: string) {
+      if (!available) throw new HttpError(501, 'Der Zahlungsanbieter ist nicht vollständig eingerichtet.', 'no_provider');
       const product = plan === 'yearly' ? env.POLAR_PRODUCT_YEARLY : env.POLAR_PRODUCT_MONTHLY;
       if (!product) throw new HttpError(501, 'Dieser Plan ist nicht eingerichtet.', 'no_provider');
       const res = await call('POST', '/v1/checkouts/', { products: [product], external_customer_id: user.id, customer_email: user.email, success_url: successUrl });
@@ -171,16 +219,61 @@ export function polarProvider(env: PolarEnv): BillingProvider {
     },
 
     async cancelSubscription(sub) {
-      if (!sub.subscriptionId) return; // nie bezahlt: nichts zu beenden
-      const res = await call('DELETE', `/v1/subscriptions/${encodeURIComponent(sub.subscriptionId)}`);
-      // 404: gibt es nicht mehr; 409: schon beendet. Beides heißt, dass nichts mehr abgebucht wird.
-      if (res.ok || res.status === 404 || res.status === 409) return;
-      throw new HttpError(502, 'Das Abo konnte beim Zahlungsanbieter nicht gekündigt werden. Das Konto wurde nicht gelöscht, bitte versuche es später noch einmal.');
+      const fail = () => new HttpError(502, 'Das Abo konnte beim Zahlungsanbieter nicht gekündigt werden. Das Konto wurde nicht gelöscht, bitte versuche es später noch einmal.');
+      // Ein Konto, von dem Polar nichts kennt (keine Zeile, keine Kunden-ID): Ausfälle bei Polar sollen das Löschen nicht blockieren.
+      const unknownToPolar = !sub.subscriptionId && !sub.customerId;
+      const revoke = async (id: string) => {
+        const res = await call('DELETE', `/v1/subscriptions/${encodeURIComponent(id)}`);
+        if (res.ok) return;
+        // 404/410: gibt es nicht mehr; 409/422: schon beendet bzw. nicht mehr widerrufbar. Beides heißt, dass nichts mehr abgebucht wird.
+        if ([404, 409, 410, 422].includes(res.status)) return;
+        // 403 mit „schon gekündigt/beendet“ im Text ebenso; jedes andere 403 (fehlende Rechte) bleibt ein Fehler.
+        if (res.status === 403 && /already|cancel|ended|revoked/i.test(await res.text().catch(() => ''))) return;
+        // Blockieren: 5xx, 429 und alles, was nicht eindeutig „erledigt“ heißt (z. B. 401: Token ungültig, das Abo läuft dann weiter).
+        throw fail();
+      };
+      const revoked = new Set<string>();
+      if (sub.subscriptionId) {
+        await revoke(sub.subscriptionId);
+        revoked.add(sub.subscriptionId);
+      }
+      // Alle weiteren laufenden Abos des Kontos (auch ohne eigene Zeile, falls der Webhook nie ankam), gefunden über die externe Kunden-ID.
+      let items: { id?: string }[] = [];
+      try {
+        const list = await call('GET', `/v1/subscriptions/?external_customer_id=${encodeURIComponent(sub.userId)}&active=true&limit=100`);
+        if (list.ok) items = ((await list.json().catch(() => null)) as { items?: { id?: string }[] } | null)?.items ?? [];
+        else if (list.status !== 404 && list.status !== 422) throw fail();
+      } catch (e) {
+        if (!unknownToPolar) throw e;
+        console.warn('Polar: Abos nicht abgefragt, Konto ohne Polar-Daten; Löschen läuft weiter.');
+      }
+      // Ein gefundenes laufendes Abo, das sich nicht widerrufen lässt, blockiert immer.
+      for (const it of items) if (it.id && !revoked.has(it.id)) await revoke(it.id);
+      // Kundenkonto (E-Mail-Adresse) bei Polar löschen. Ein Fehlschlag (auch 5xx oder Zeitüberschreitung) blockiert das Löschen nie:
+      // die Abos sind schon beendet, es wird nur ein Protokolleintrag geschrieben.
+      try {
+        const del = await call('DELETE', `/v1/customers/external/${encodeURIComponent(sub.userId)}`);
+        if (!del.ok && del.status !== 404) console.warn(`Polar: Kundenkonto nicht gelöscht (${del.status})`);
+      } catch {
+        console.warn('Polar: Kundenkonto nicht gelöscht (nicht erreichbar)');
+      }
+    },
+
+    async currentState(subscriptionId, userId) {
+      const res = await call('GET', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
+      if (res.status === 404) return null;
+      const data = res.ok ? ((await res.json().catch(() => null)) as PolarSubscription | null) : null;
+      // Ausfall oder unlesbare Antwort: 5xx, damit Polar den Webhook später erneut zustellt.
+      if (!data) throw new HttpError(502, 'Der Zahlungsanbieter hat den Stand des Abos nicht geliefert.');
+      if (data.customer?.external_id !== userId) return null;
+      return normalizePolarEvent(`current:${subscriptionId}`, { type: 'subscription.updated', data }, env);
     },
 
     async verifyWebhook(req: Request) {
       if (!env.POLAR_WEBHOOK_SECRET) throw new HttpError(404, 'Nicht gefunden');
-      const body = await req.text();
+      const declared = Number(req.headers.get('content-length'));
+      if (Number.isFinite(declared) && declared > MAX_WEBHOOK_BYTES) throw new HttpError(413, 'Anfrage zu groß.');
+      const body = await readLimited(req, MAX_WEBHOOK_BYTES);
       if (!(await verifySignature(env.POLAR_WEBHOOK_SECRET, req.headers, body))) throw new HttpError(403, 'Ungültige Signatur.');
       let payload: unknown;
       try {

@@ -14,7 +14,7 @@ export interface SyncBadge {
 const SIGNED_OUT: SyncBadge = { kind: 'locked', label: 'Sync pausiert – nicht angemeldet', fix: 'login' };
 
 /** Aus Engine-Status und Zugangs-Zustand: synchronisiert · synchronisiert gerade · offline · gesperrt (nicht angemeldet/entsperrt) · pausiert · Fehler. */
-export function syncBadge(status: Pick<SyncStatus, 'conn' | 'pending' | 'seeding' | 'denied' | 'paused'>, gate: SyncGate): SyncBadge {
+export function syncBadge(status: Pick<SyncStatus, 'conn' | 'pending' | 'seeding' | 'denied' | 'paused' | 'skipped'>, gate: SyncGate): SyncBadge {
   if (gate === 'signed-out') return SIGNED_OUT;
   if (gate === 'locked') return { kind: 'locked', label: 'Sync pausiert – Konto entsperren', fix: 'unlock' };
   if (gate === 'waiting') return { kind: 'locked', label: 'Sync pausiert – wartet auf Freigabe' };
@@ -27,5 +27,6 @@ export function syncBadge(status: Pick<SyncStatus, 'conn' | 'pending' | 'seeding
   if (status.paused) return { kind: 'paused', label: 'Pausiert – Abo abgelaufen' };
   if (status.seeding) return { kind: 'syncing', label: `Lade hoch … ${status.seeding.done} / ${status.seeding.total}` };
   if (status.pending) return { kind: 'syncing', label: `Synchronisiere … (${status.pending})` };
+  if (status.skipped) return { kind: 'error', label: 'Einige Änderungen konnten nicht entschlüsselt werden' };
   return { kind: 'synced', label: 'Synchronisiert' };
 }

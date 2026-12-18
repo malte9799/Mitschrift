@@ -257,6 +257,21 @@ describe('Entfernen und Schlüssel erneuern', () => {
     expect(await shareRoleFor(db, after, { keyVersion: 2 })).toBe('viewer');
   });
 
+  it('gleichzeitige Rotationen: nur eine gewinnt, die Mitglieder-Schlüssel gehören zum Sieger', async () => {
+    await removeShareMember(db, sid(1), 'owner', mail('ben'));
+    const r1 = rotateShare(db, sid(1), 'owner', { version: 2, writeHash: 'b'.repeat(64), keys: [{ email: mail('anna'), sealedKey: SEALED('anna-b') }] });
+    const r2 = rotateShare(db, sid(1), 'owner', { version: 2, writeHash: 'c'.repeat(64), keys: [{ email: mail('anna'), sealedKey: SEALED('anna-c') }] });
+    const res = await Promise.allSettled([r1, r2]);
+    expect(res.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const winner = res[0].status === 'fulfilled' ? 'b' : 'c';
+    const share = (await getShare(db, sid(1)))!;
+    expect(share).toMatchObject({ key_version: 2, write_hash: winner.repeat(64) });
+    expect((await sharedWithMeOne(db, 'anna', sid(1))).sealedKey).toBe(SEALED(`anna-${winner}`));
+    // Eine verspätete Rotation mit gleicher Version ändert die Schlüssel nicht mehr.
+    expect(await status(rotateShare(db, sid(1), 'owner', { version: 2, writeHash: 'd'.repeat(64), keys: [{ email: mail('anna'), sealedKey: SEALED('anna-d') }] }))).toBe(409);
+    expect((await sharedWithMeOne(db, 'anna', sid(1))).sealedKey).toBe(SEALED(`anna-${winner}`));
+  });
+
   it('Ausstehende werden beim Entfernen nicht als Rotation gezählt; Versiegeln mit alter Version wird abgelehnt', async () => {
     await inviteMember(db, sid(1), 'owner', { email: 'spaeter@example.com', role: 'viewer' }, NOW);
     await removeShareMember(db, sid(1), 'owner', 'spaeter@example.com');

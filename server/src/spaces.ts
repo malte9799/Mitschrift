@@ -488,9 +488,16 @@ export async function deleteAccountData(db: Db, userId: string, email: string): 
     ['DELETE FROM session WHERE userId = ?', userId],
     ['DELETE FROM account WHERE userId = ?', userId],
     // Anmeldecodes (Kennung enthält die E-Mail-Adresse) und E-Mail-Wechsel (Kennung enthält die Konto-ID und die neue Adresse).
-    ["DELETE FROM verification WHERE (? <> '' AND instr(identifier, ?) > 0) OR instr(identifier, ?) > 0", mail, mail, userId],
+    // Genau passende Kennungen (Better Auth: `<Art>-otp-<E-Mail>`, beim Wechsel `change-email-otp-<Konto-ID>:<neue Adresse>`), kein Teilstring.
+    [
+      "DELETE FROM verification WHERE (? <> '' AND identifier IN ('sign-in-otp-' || ?, 'email-verification-otp-' || ?, 'forget-password-otp-' || ?)) OR substr(identifier, 1, length(?)) = ?",
+      mail, mail, mail, mail, `change-email-otp-${userId}:`, `change-email-otp-${userId}:`,
+    ],
     // Mengenbegrenzungen mit der E-Mail-Adresse oder Konto-ID im Schlüssel.
-    ["DELETE FROM rate_limit WHERE (? <> '' AND instr(key, ?) > 0) OR instr(key, ?) > 0", mail, mail, userId],
+    [
+      "DELETE FROM rate_limit WHERE (? <> '' AND (key IN ('otp-mail:' || ?, 'otpv-mail:' || ?) OR substr(key, 1, length(?)) = ? OR substr(key, 1, length(?)) = ? OR substr(key, 1, length(?)) = ?)) OR key IN ('unlock:' || ?, 'unlock-offer:' || ?, 'share-relay:' || ?, 'share-lookup:' || ?, 'share-invite:' || ?, 'app-login-approve:' || ?)",
+      mail, mail, mail, `otpv-pair:${mail}|`, `otpv-pair:${mail}|`, `otp-pair:${mail}|`, `otp-pair:${mail}|`, `otp-cool:${mail}|`, `otp-cool:${mail}|`, userId, userId, userId, userId, userId, userId,
+    ],
     ['DELETE FROM user WHERE id = ?', userId],
   ]);
 }

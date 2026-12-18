@@ -56,6 +56,7 @@ Zahlen. Die Cron-Zeit gilt erst nach `wrangler deploy`; die Tabelle „Aufbewahr
 
 Lokal anstoßen: `wrangler dev --test-scheduled --port 8788`, dann `curl "http://localhost:8788/__scheduled?cron=0+3+*+*+*"`.
 Neue Migration `0008_retention.sql` (Spalte `subscription.deletion_warned_for`) mit `db:migrate:remote` einspielen, bevor der Worker deployt wird.
+Migration `0013_retention_warned_at.sql` ergänzt `subscription.deletion_warned_at`. Der Altbestand (schon gewarnt) bekommt den Zeitpunkt des Einspielens, damit auch er erst 14 Tage später gelöscht wird; ohne den Zeitpunkt würde er nie gelöscht.
 
 ## Schnittstelle
 
@@ -97,7 +98,7 @@ Alles unten verlangt Anmeldung (401) und Mitgliedschaft im Bereich (403):
 - `PUT /api/spaces/:id/members/:userId/role` `{role: 'editor'|'viewer'}` (Besitzer) – Rolle ändern, gilt sofort für offene Verbindungen. `POST /api/spaces/:id/leave` (Mitglied, nicht Besitzer) – Bereich verlassen, Rotation vorgemerkt. `DELETE /api/spaces/:id` (Besitzer) – Bereich löschen (Durable-Object-Speicher, dann D1-Zeilen) und in `space_gone` vermerken: Ein gelöschter Bereich antwortet danach mit **410** (`code: 'space_gone'`) statt 403; der Client schaltet den Sync dieses Vaults lokal ab („nicht mehr synchronisiert“), die Notizen bleiben. Die Vermerke räumt der tägliche Lauf nach einem Jahr ab.
 
 Sync ist je Vault: ein Bereich je synchronisiertem Vault, nur das eigene Konto (Einladungen und Mitglieder bleiben im Server, die App zeigt sie vorerst nicht). Migration `0010_vault_sync.sql` (`space.name_enc`, `space_gone`) wird mit dem Deploy eingespielt, nicht vorher.
-- E-Mail-Adresse ändern: Better Auth `POST /api/auth/email-otp/request-email-change` `{newEmail}` (Code an die neue Adresse, Mengenbegrenzung wie beim Anmelden) und `…/change-email` `{newEmail, otp}`; Name: `POST /api/auth/update-user`.
+- E-Mail-Adresse ändern in zwei Schritten (`changeEmail.verifyCurrentEmail`, `auth.ts`): zuerst Code an die **aktuelle** Adresse über `POST /api/auth/email-otp/send-verification-otp` `{email, type: 'email-verification'}`, dann `POST /api/auth/email-otp/request-email-change` `{newEmail}` mit diesem Code als `otp` (Code an die neue Adresse), und `…/change-email` `{newEmail, otp}`. Ohne den ersten Schritt könnte eine gestohlene Sitzung das Konto umbinden. Mengenbegrenzung wie beim Anmelden (`otpLimit.ts`); Name: `POST /api/auth/update-user`.
 
 Neue Durable-Object-Klasse `UserDO` (Binding `USER_CHANNEL`, Migrations-Tag `v2` in `wrangler.toml`); bei einem Deploy mit ausrollen. Neue Migrationen `0005_unlock.sql` (`device_grant`, `passkey_wrap`) und `0006_unlock_commit.sql` (Spalten für Commit-Reveal und Nachweis).
 

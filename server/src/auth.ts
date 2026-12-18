@@ -26,6 +26,24 @@ export function originAllowed(origin: string, env: Pick<Env, 'ALLOW_LOCAL_ORIGIN
   });
 }
 
+/**
+ * Schutz gegen fremde Seiten für schreibende eigene Routen (Better Auth prüft seine eigenen selbst):
+ * - mit Cookie muss der Origin bekannt sein (Bearer ohne Cookie, wie in der App, braucht keinen);
+ * - Inhalte nur als JSON (ein Formular oder `text/plain` ohne Preflight geht so nicht durch).
+ * Der Webhook des Zahlungsanbieters hat weder Origin noch Cookie und prüft die Signatur.
+ */
+export function guardCustomRoute(req: Request, env: Pick<Env, 'ALLOW_LOCAL_ORIGINS' | 'BETTER_AUTH_URL'>): Response | null {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return null;
+  const path = new URL(req.url).pathname;
+  if (/^\/api\/billing\/webhook\//.test(path)) return null;
+  if (req.headers.get('Cookie')) {
+    const origin = req.headers.get('Origin');
+    if (!origin || !originAllowed(origin, env)) return new Response('Ungültiger Ursprung', { status: 403 });
+  }
+  if (req.body !== null && !/^application\/json\b/i.test(req.headers.get('Content-Type') ?? '')) return new Response('Nur JSON erlaubt', { status: 415 });
+  return null;
+}
+
 /** Anbieter, deren Secrets gesetzt sind. */
 export function enabledProviders(env: Env): string[] {
   const p: string[] = [];
@@ -98,16 +116,47 @@ export function authOptions(env: Env, waitUntil?: (p: Promise<unknown>) => void)
     baseURL: env.BETTER_AUTH_URL,
     trustedOrigins: [...trustedOrigins(env), ...(socialProviders.apple ? ['https://appleid.apple.com'] : [])],
     socialProviders,
-    account: { accountLinking: { enabled: true, trustedProviders: ['google', 'apple', 'github', 'microsoft'] } },
+    // Eine Sitzung gilt nur 10 Minuten nach dem Anmelden als „frisch“ (Standard wäre 24 Stunden). Frisch verlangt Better Auth u. a. beim
+    // Hinzufügen eines Anmelde-Passkeys: Eine gestohlene ältere Sitzung kann sich so keinen dauerhaften Zugang eintragen.
+    session: { freshAge: 10 * 60 },
+    // Keine „vertrauten“ Anbieter: verknüpft wird nur, wenn der Anbieter die Adresse selbst als bestätigt meldet (sonst Kontoübernahme,
+    // z. B. über einen fremden Azure-Mandanten mit frei gesetzter E-Mail). Stand better-auth 1.7.30:
+    // - Google/Apple: `email_verified` des ID-Tokens.
+    // - GitHub: `verified` aus /user/emails für genau diese Adresse (sonst false).
+    // - Microsoft: `email_verified`-Claim, fehlt er, zählt `verified_primary_email`/`verified_secondary_email`, sonst false.
+    //   Microsoft-Anmeldung klappt also nur, wenn der Mandant diese Claims liefert; sonst wird sie abgelehnt (gewollt).
+    account: { accountLinking: { enabled: true, trustedProviders: [] } },
+    databaseHooks: {
+      user: {
+        create: {
+          // Neue Konten nur mit bestätigter Adresse (E-Mail-Code setzt `emailVerified` immer): sonst könnte jemand ein Konto
+          // mit fremder Adresse vorab anlegen und dessen Schlüssel/Daten belegen.
+          before: async (user) => (user.emailVerified === true ? undefined : false),
+        },
+        update: {
+          // Nach einem E-Mail-Wechsel alle anderen Sitzungen beenden (eine gestohlene Sitzung soll das Konto nicht umbinden und behalten).
+          after: async (user, ctx) => {
+            if (!user || ctx?.path !== '/email-otp/change-email') return;
+            const keep = ctx.context.session?.session.token;
+            const all = await ctx.context.internalAdapter.listSessions(String(user.id));
+            const others = all.map((s) => s.token).filter((t) => t !== keep);
+            if (others.length) await ctx.context.internalAdapter.deleteSessions(others);
+          },
+        },
+      },
+    },
     plugins: [
       emailOTP({
         otpLength: 6,
         expiresIn: 300,
-        // E-Mail-Adresse ändern: der Code geht an die neue Adresse (Anfrage mit Mengenbegrenzung wie beim Anmelden, siehe otpLimit.ts).
-        changeEmail: { enabled: true },
-        async sendVerificationOTP({ email, otp }) {
+        // E-Mail-Adresse ändern in zwei Schritten, beide mit Code (Mengenbegrenzung wie beim Anmelden, siehe otpLimit.ts):
+        // 1. Code an die AKTUELLE Adresse (`send-verification-otp` mit `type: 'email-verification'`), 2. mit diesem Code `request-email-change`
+        // (schickt den Code an die neue Adresse), 3. `change-email`. Ohne Schritt 1 könnte eine gestohlene Sitzung das Konto auf eine
+        // fremde Adresse umbinden und die Person aussperren.
+        changeEmail: { enabled: true, verifyCurrentEmail: true },
+        async sendVerificationOTP({ email, otp, type }) {
           // Auf Workers nicht auf den Versand warten (kürzere Antwortzeit, kein Rückschluss auf bekannte Adressen).
-          const job = mailer.sendOtp(email, otp);
+          const job = mailer.sendOtp(email, otp, type === 'email-verification' ? 'current-email' : type === 'change-email' ? 'new-email' : 'sign-in');
           if (waitUntil) waitUntil(job.catch((e) => console.error('Mail:', e)));
           else await job;
         },

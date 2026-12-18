@@ -160,7 +160,7 @@ describe('Abo beim Löschen kündigen', () => {
     const calls: unknown[] = [];
     const fake: BillingProvider = { ...betaProvider, name: 'fake', cancelSubscription: async (s) => void calls.push(s) };
     expect(await cancelUserSubscription(t.db, 'alice', {}, () => fake)).toEqual({ provider: 'fake' });
-    expect(calls).toEqual([{ customerId: 'cus_1', subscriptionId: 'sub_1' }]);
+    expect(calls).toEqual([{ userId: 'alice', customerId: 'cus_1', subscriptionId: 'sub_1' }]);
     const broken: BillingProvider = { ...fake, cancelSubscription: async () => Promise.reject(new Error('down')) };
     expect(await status(cancelUserSubscription(t.db, 'alice', {}, () => broken))).toBe(502);
     // Anbieter unbekannt, aber ein Abo läuft dort: abbrechen.
@@ -296,7 +296,7 @@ describe('Speicherzähler (Durable Object)', () => {
     const s = new SpaceStore(memorySql());
     s.usage();
     for (let i = 0; i < 20; i++) s.append(`d${i % 3}`, data(i + 1));
-    s.compact('d0', 100, data(7));
+    s.compact('d0', 20, data(7));
     const counted = s.usage().bytes;
     // Gegenprobe: Zähler verwerfen und neu aus dem Log rechnen.
     const fresh = new SpaceStore(memorySql());

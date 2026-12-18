@@ -173,6 +173,83 @@ describe('Webhook-Normalisierer', () => {
   });
 });
 
+describe('Abo-Wechsel (applyEvent)', () => {
+  it('Ereignisse eines anderen, nicht berechtigenden Abos stufen die Zeile nie herab', async () => {
+    await applyEvent(t.db, ev({ id: 'a1', subscriptionId: 'A', occurredAt: 1000 }));
+    await applyEvent(t.db, ev({ id: 'b1', subscriptionId: 'B', occurredAt: 2000 }));
+    expect(await applyEvent(t.db, ev({ id: 'a2', subscriptionId: 'A', type: 'ended', status: undefined, occurredAt: 3000 }))).toBe('foreign');
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'B', updated_at: 2000 });
+    // Ein „updated/active“ des alten Abos übernimmt bei berechtigtem Stand nicht.
+    expect(await applyEvent(t.db, ev({ id: 'a3', subscriptionId: 'A', type: 'updated', occurredAt: 4000 }))).toBe('foreign');
+    expect(row()).toMatchObject({ provider_subscription_id: 'B' });
+  });
+
+  it('nicht berechtigter Stand: ein gekündigtes neues Abo mit Restlaufzeit übernimmt, ein beendetes nicht', async () => {
+    await applyEvent(t.db, ev({ id: 'a1', subscriptionId: 'A', type: 'ended', status: undefined, occurredAt: 5000, currentPeriodEnd: undefined }));
+    expect(await applyEvent(t.db, ev({ id: 'x1', subscriptionId: 'X', type: 'ended', status: undefined, occurredAt: 6000 }))).toBe('foreign');
+    // Älter als das Ende von A (verspätet zugestellt): übernimmt nicht.
+    expect(await applyEvent(t.db, ev({ id: 'b0', subscriptionId: 'B', type: 'canceled', occurredAt: 4000, currentPeriodEnd: Date.now() + DAY }))).toBe('foreign');
+    expect(await applyEvent(t.db, ev({ id: 'b1', subscriptionId: 'B', type: 'canceled', occurredAt: 5500, currentPeriodEnd: Date.now() + DAY }))).toBe('applied');
+    expect(row()).toMatchObject({ status: 'canceled', provider_subscription_id: 'B', updated_at: 5500 });
+  });
+
+  it('gekündigtes, noch laufendes Abo A: jedes gewährende Ereignis von B übernimmt (nicht nur „created“), auch ein älteres', async () => {
+    await applyEvent(t.db, ev({ id: 'a1', subscriptionId: 'A', occurredAt: 1000 }));
+    await applyEvent(t.db, ev({ id: 'a2', subscriptionId: 'A', type: 'canceled', occurredAt: 5000, currentPeriodEnd: Date.now() + DAY }));
+    expect(await applyEvent(t.db, ev({ id: 'b1', subscriptionId: 'B', type: 'updated', occurredAt: 3000 }))).toBe('applied');
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'B', updated_at: 5000 });
+    // Gegenrichtung: B zuerst, dann das Ende von A: ändert nichts.
+    expect(await applyEvent(t.db, ev({ id: 'a3', subscriptionId: 'A', type: 'ended', status: undefined, occurredAt: 6000 }))).toBe('foreign');
+    expect(row()).toMatchObject({ status: 'active', provider_subscription_id: 'B' });
+  });
+
+  it('aktiver Stand: nur „created“ eines anderen Abos übernimmt, „updated“ nicht', async () => {
+    await applyEvent(t.db, ev({ id: 'a1', subscriptionId: 'A', occurredAt: 1000 }));
+    expect(await applyEvent(t.db, ev({ id: 'b1', subscriptionId: 'B', type: 'updated', occurredAt: 2000 }))).toBe('foreign');
+    expect(await applyEvent(t.db, ev({ id: 'b2', subscriptionId: 'B', type: 'created', occurredAt: 2500 }))).toBe('applied');
+    expect(row()).toMatchObject({ provider_subscription_id: 'B' });
+  });
+
+  it('verspätetes Ereignis eines alten Abos stellt den Zugang nach dem Ende des neueren nicht wieder her', async () => {
+    await applyEvent(t.db, ev({ id: 'a1', subscriptionId: 'A', occurredAt: 1000 }));
+    await applyEvent(t.db, ev({ id: 'a2', subscriptionId: 'A', type: 'ended', status: undefined, occurredAt: 2000 }));
+    await applyEvent(t.db, ev({ id: 'b1', subscriptionId: 'B', type: 'created', occurredAt: 3000 }));
+    await applyEvent(t.db, ev({ id: 'b2', subscriptionId: 'B', type: 'ended', status: undefined, occurredAt: 4000 }));
+    expect(await applyEvent(t.db, ev({ id: 'a3', subscriptionId: 'A', type: 'updated', occurredAt: 3500 }))).toBe('foreign');
+    expect(await applyEvent(t.db, ev({ id: 'a4', subscriptionId: 'A', type: 'created', occurredAt: 3600 }))).toBe('foreign');
+    expect(row()).toMatchObject({ status: 'ended', provider_subscription_id: 'B' });
+    // Ein neueres Abo C nach dem Ende darf wieder übernehmen.
+    expect(await applyEvent(t.db, ev({ id: 'c1', subscriptionId: 'C', type: 'created', occurredAt: 5000 }))).toBe('applied');
+  });
+
+  it('Gleichzeitigkeit: ändert sich die Zeile zwischen Lesen und Schreiben auf ein anderes Abo, wird nichts überschrieben (stale, vermerkt)', async () => {
+    await applyEvent(t.db, ev({ id: 'a1', subscriptionId: 'A', occurredAt: 1000 }));
+    // Nach dem Lesen des Stands schiebt ein „gleichzeitiger“ Webhook das Abo C hinein.
+    const racing = {
+      ...t.db,
+      async all(sql: string, ...p: unknown[]) {
+        const r = await t.db.all(sql, ...p);
+        if (sql.startsWith('SELECT updated_at, provider_subscription_id')) t.raw.prepare("UPDATE subscription SET provider_subscription_id = 'C', updated_at = 1500 WHERE user_id = 'owner'").run();
+        return r as never;
+      },
+    } as typeof t.db;
+    expect(await applyEvent(racing, ev({ id: 'b1', subscriptionId: 'B', type: 'created', occurredAt: 2000 }))).toBe('stale');
+    expect(row()).toMatchObject({ provider_subscription_id: 'C', updated_at: 1500 });
+    expect(await applyEvent(t.db, ev({ id: 'b1', subscriptionId: 'B', type: 'created', occurredAt: 2000 }))).toBe('duplicate');
+    // Gleiches Abo, Zeile wurde inzwischen übernommen: ebenfalls verworfen.
+    const racing2 = {
+      ...t.db,
+      async all(sql: string, ...p: unknown[]) {
+        const r = await t.db.all(sql, ...p);
+        if (sql.startsWith('SELECT updated_at, provider_subscription_id')) t.raw.prepare("UPDATE subscription SET provider_subscription_id = 'D' WHERE user_id = 'owner'").run();
+        return r as never;
+      },
+    } as typeof t.db;
+    expect(await applyEvent(racing2, ev({ id: 'c1', subscriptionId: 'C', type: 'updated', occurredAt: 3000 }))).toBe('stale');
+    expect(row()).toMatchObject({ provider_subscription_id: 'D' });
+  });
+});
+
 describe('Endpunkte', () => {
   it('GET /api/billing: kein Abo, Beta-Zugang, Checkout nicht verfügbar', async () => {
     expect(await billingInfo(t.db, env, 'owner', NOW)).toMatchObject({ plan: null, status: 'none', active: false, provider: 'beta', checkoutAvailable: false, portalAvailable: false });

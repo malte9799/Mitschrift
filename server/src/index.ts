@@ -2,12 +2,13 @@ import { accountOverview, deletionPreview } from './account';
 import { sharePage } from './sharePage';
 import { billingCheckout, billingInfo, billingPortal, billingWebhook, cancelUserSubscription } from './billing/routes';
 import { getAccountKeys, rewrapRecovery, setupAccountKeys, sharedPublicKey } from './accountKeys';
-import { createAuth, enabledProviders, originAllowed } from './auth';
+import { createAuth, enabledProviders, guardCustomRoute, originAllowed } from './auth';
+import { clientIp } from './clientIp';
 import { approvePairing, createPairing, pairingInfo, pollPairing, rateLimit, scanPairing } from './pairing';
 import type { Env } from './env';
 import { createMailer } from './mail';
 import { runRetention, summaryLine } from './retention';
-import { isOtpSendRequest, limitOtpRequest, otpTarget } from './otpLimit';
+import { isBlockedOtpPath, isOtpSendRequest, isOtpVerifyRequest, limitOtpRequest, limitOtpVerify, otpTarget } from './otpLimit';
 import { SpaceDO } from './space';
 import { ShareDO } from './shareRoom';
 import { SHARE_ID, allowInviteMail, createShare, inviteMember, issueShareTicket, openShareTicket, shareIdsOfMember, listShareMembers, lookupInvitee, removeShareMember, requireLiveShare, revokeShare, rotateShare, sealMemberKey, setMemberRole as setShareMemberRole, setShareAccess, setShareTitle, shareIdsOfAccount, shareIdsOfSpace, sharedWithMe, sharedWithMeOne, verifyShareTicket } from './shares';
@@ -84,7 +85,6 @@ export const userStub = (env: Pick<Env, 'USER_CHANNEL' | 'ALLOW_LOCAL_ORIGINS'>,
 const notifyUser = (env: Env, ctx: ExecutionContext, userId: string, op: 'request' | 'joined' | 'resolved', id: string) =>
   ctx.waitUntil(Promise.resolve(userStub(env, userId).notify({ t: 'unlock', op, id })).catch(() => undefined));
 
-const clientIp = (req: Request) => req.headers.get('CF-Connecting-IP') ?? req.headers.get('x-forwarded-for') ?? 'lokal';
 const clientPlace = (req: Request) => {
   const cf = (req as Request & { cf?: { city?: string; country?: string } }).cf;
   return [cf?.city, cf?.country].filter(Boolean).join(', ');
@@ -134,13 +134,20 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
 
   const auth = createAuth(env, (p) => ctx.waitUntil(p));
   if (path.startsWith('/api/auth/')) {
-    if (isOtpSendRequest(req)) {
+    // Ungenutzte Code-Pfade (Passwort-Rücksetzen u. a.) gar nicht erst an Better Auth geben.
+    if (isBlockedOtpPath(req)) return text('Nicht gefunden', 404);
+    if (isOtpSendRequest(req) || isOtpVerifyRequest(req)) {
       const body = (await readJson(req.clone())) as { email?: unknown; newEmail?: unknown };
-      const ip = req.headers.get('cf-connecting-ip') ?? 'lokal';
-      await limitOtpRequest(db, otpTarget(body), ip);
+      const ip = clientIp(req, env);
+      const target = otpTarget(path, body);
+      if (isOtpSendRequest(req)) await limitOtpRequest(db, target, ip);
+      else await limitOtpVerify(db, target, ip);
     }
     return auth.handler(req);
   }
+
+  const blocked = guardCustomRoute(req, env);
+  if (blocked) return blocked;
 
   // WebSocket: Anmeldung über Einmal-Ticket (Browser können keine Header setzen).
   const ws = /^\/api\/spaces\/([^/]+)\/ws$/.exec(path);
@@ -168,7 +175,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
         if (body.relay === true) ownerUserId = u.id;
         else memberUserId = u.id;
         await rateLimit(db, `share-relay:${u.id}`, 200, 10 * 60 * 1000);
-      } else await rateLimit(db, `share:${clientIp(req)}`, 40, 10 * 60 * 1000);
+      } else await rateLimit(db, `share:${clientIp(req, env)}`, 40, 10 * 60 * 1000);
       const share = await requireLiveShare(db, shareId);
       const t = await issueShareTicket(db, env.BETTER_AUTH_SECRET, share, { writeSecret: body.writeSecret, ownerUserId, memberUserId, keyVersion: body.keyVersion });
       return json({ ticket: t.ticket, expiresAt: t.expiresAt, role: t.role, kind: share.kind });
@@ -200,7 +207,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
 
   // Kopplung (ohne Anmeldung): neue Anfrage (je IP begrenzt) und Stand abfragen. Abholen übernimmt das Plugin `/api/auth/pairing/claim`.
   if (path === '/api/pairing' && req.method === 'POST') {
-    await rateLimit(db, `pairing:${clientIp(req)}`, 10, 10 * 60 * 1000);
+    await rateLimit(db, `pairing:${clientIp(req, env)}`, 10, 10 * 60 * 1000);
     return json(await createPairing(db, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) }), 201);
   }
   const pp = /^\/api\/pairing\/([^/]+)$/.exec(path);
@@ -223,7 +230,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   if (ug) {
     const gid = decode(ug[1]);
     if (ug[2] === 'join' && req.method === 'POST') {
-      await rateLimit(db, `unlock-join:${clientIp(req)}`, 20, 10 * 60 * 1000);
+      await rateLimit(db, `unlock-join:${clientIp(req, env)}`, 20, 10 * 60 * 1000);
       const joinBody = await readJson(req);
       const { userId: owner, ...r } = await joinOffer(db, gid, { publicKey: joinBody.publicKey, mac: joinBody.mac, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) });
       // Das Konto des Angebots erfährt davon sofort.
@@ -310,7 +317,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
   // Freigabe auf einem anderen Gerät (Phase 2b): alles an das Konto der Sitzung gebunden.
   if (path === '/api/unlock' && req.method === 'POST') {
     await rateLimit(db, `unlock:${user.id}`, 6, 10 * 60 * 1000);
-    await rateLimit(db, `unlock-ip:${clientIp(req)}`, 20, 10 * 60 * 1000);
+    await rateLimit(db, `unlock-ip:${clientIp(req, env)}`, 20, 10 * 60 * 1000);
     const r = await createRequest(db, user.id, { publicKey: (await readJson(req)).publicKey, userAgent: req.headers.get('User-Agent'), place: clientPlace(req) });
     notifyUser(env, ctx, user.id, 'request', r.id);
     return json(r, 201);
