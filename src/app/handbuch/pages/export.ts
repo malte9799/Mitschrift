@@ -57,6 +57,7 @@ const page: HandbuchPage = {
       ul(
         [b('Markdown-Dateien …'), ' – eine oder mehrere ', b('.md'), '-Dateien (und Bilder dazu) auswählen.'],
         [b('Ordner (Obsidian, Notion) …'), ' – einen ganzen Ordner wählen, zum Beispiel deinen Obsidian-Vault. Bei Notion exportierst du als „Markdown & CSV“, entpackst die ZIP-Datei und wählst den Ordner.'],
+        [b('Präsentation …'), ' – PowerPoint (.pptx), OpenDocument (.odp) oder Keynote (eingeschränkt). Mehr dazu unter ', noteLink('praesentationen', 'Präsentationen'), '.'],
       ),
       table(
         ['Im Original', 'In Mitschrift'],

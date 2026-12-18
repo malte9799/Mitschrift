@@ -74,6 +74,18 @@ const page: HandbuchPage = {
       p('Die ', b('Referentenansicht'), ' zeigt dir aktuelle und nächste Folie, deine Notizen, die Uhr und die Laufzeit. Das Publikum sieht nur die Folie – am besten legst du die Präsentation auf den Beamer und die Referentenansicht auf deinen Bildschirm.'),
       note('Das hier ist der Folien-Editor. Wie du eine normale Textnotiz als Folien zeigst, steht unter ', noteLink('praesentieren', 'Präsentieren'), '.'),
 
+      h2('Präsentationen importieren'),
+      p('Hast du schon Folien in PowerPoint, LibreOffice, Google Folien oder Keynote? Mit ', b('Ablage › Importieren › Präsentation …'), ' wird daraus eine neue Präsentationsnotiz.'),
+      table(
+        ['Programm', 'So kommst du an die Datei'],
+        [[b('PowerPoint')], '.pptx, .ppsx und .potx direkt importieren'],
+        [[b('Google Folien')], ['Datei › Herunterladen › Microsoft PowerPoint (.pptx)']],
+        [[b('LibreOffice, OpenOffice')], '.odp direkt importieren'],
+        [[b('Keynote')], ['In Keynote ', b('Ablage › Exportieren › PowerPoint'), ', dann die .pptx importieren. Eine .key-Datei selbst lässt sich nur eingeschränkt lesen: Du bekommst höchstens das Vorschaubild der ersten Folie.']],
+      ),
+      p('Übernommen werden Texte (mit fett, kursiv, Listen, Ausrichtung und Farbe), Formen, Linien, Bilder, Hintergründe, Referentennotizen und der Folienwechsel grob. Versteckte Folien werden zu übersprungenen Folien. Danach ist alles ganz normal bearbeitbar.'),
+      note('Grenzen: Animationen und Folienmaster werden nicht übernommen, Diagramme und SmartArt kommen nur als Text, Tabellen als Textzeilen. Schriften werden durch die des gewählten Themas ersetzt, und das alte .ppt-Format musst du zuerst als .pptx speichern.'),
+
       h2('Präsentation als Block im Text'),
       p('Du kannst eine Präsentation auch in eine normale Notiz einbetten: ', b('/Präsentation'), ' einfügen (oder ', b('/folien'), ', ', b('/keynote'), '). Im Text erscheint eine Karte mit der aktuellen Folie, Pfeilen zum Blättern und den Knöpfen ', b('Bearbeiten'), ' und ', b('Präsentieren'), '. Der Editor öffnet sich im Vollbild – mit Esc oder ', b('Fertig'), ' kommst du zurück.'),
       p('Eine Präsentationsnotiz lässt sich in andere Notizen verlinken; dort erscheint ihre erste Folie als Vorschau. Beim Export als Text, Markdown oder PDF landen Folientexte und Notizen als Abschnitte je Folie im Dokument, und die Suche findet sie ebenfalls (', b('ist:präsentation'), ' zeigt nur Präsentationen).'),

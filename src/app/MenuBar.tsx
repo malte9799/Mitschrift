@@ -25,6 +25,7 @@ import { formatShortcut, matchesShortcut } from '@/ui/shortcut';
 import { reloadTerms, setHighlight, useHighlight } from '@/glossary/store';
 import { termFromSelection } from '@/editor/Toolbar';
 import { runImport } from '@/import';
+import { runPresentationImport } from '@/import/presentation/run';
 import { downloadBackup, lastBackupAt, readBackup, restoreBackup } from '@/storage/backup';
 import { storageStatus, type StorageStatus } from '@/storage/persist';
 import { chooseFolder, disconnectFolder, folderSupported, openVault, setVaultManagerOpen, useVaultManagerOpen, useVaultState, vaultName } from '@/storage/vault';
@@ -399,6 +400,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           submenu: [
             { label: 'Markdown-Dateien …', action: () => void runImport('files') },
             { label: 'Ordner (Obsidian, Notion) …', action: () => void runImport('folder') },
+            { label: 'Präsentation (PowerPoint, OpenDocument, Keynote) …', action: () => void runPresentationImport((id) => navigate(`/n/${id}`)) },
           ],
         },
         { label: 'Backup aller Notizen sichern …', action: runBackup },
