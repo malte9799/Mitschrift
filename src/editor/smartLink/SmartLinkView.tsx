@@ -7,6 +7,7 @@ import { smartBlockToLink, type SmartLinkView_ } from './SmartLinkNode';
 import { SmartLinkOptions } from './SmartLinkOptions';
 import { analyzeUrl } from './urlPatterns';
 import { Favicon } from './Favicon';
+import { openExternal } from '@/platform/openExternal';
 
 /** Externer Link als Block: Zeile mit Favicon/Domain, eingebettetes Bild, Video oder Audio. */
 export function SmartLinkView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
@@ -25,7 +26,7 @@ export function SmartLinkView({ node, editor, getPos, updateAttributes }: NodeVi
   function open(e: React.MouseEvent) {
     if (e.button !== 0) return;
     e.preventDefault();
-    if (href) window.open(href, '_blank', 'noopener,noreferrer');
+    if (href) void openExternal(href);
   }
 
   function setView(v: SmartLinkView_) {
@@ -44,7 +45,7 @@ export function SmartLinkView({ node, editor, getPos, updateAttributes }: NodeVi
         <>
           {viewMenu.button}
           <BarSep />
-          <BarButton icon="external" label="Link öffnen" text="Öffnen" onClick={() => href && window.open(href, '_blank', 'noopener,noreferrer')} />
+          <BarButton icon="external" label="Link öffnen" text="Öffnen" onClick={() => href && void openExternal(href)} />
         </>,
       )}
       {viewMenu.submenu(

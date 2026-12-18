@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte des Hauptfensters: Ordner wählen und darin lesen/schreiben (Ordner-Speicher). Außerdem: Dateien als Kopie in den Temp-Ordner legen und mit System-Apps (z. B. Vorschau) öffnen.",
+  "description": "Rechte des Hauptfensters: Ordner wählen und darin lesen/schreiben (Ordner-Speicher). Drucken des Hauptfensters (Handbuch). Außerdem: Dateien als Kopie in den Temp-Ordner legen und mit System-Apps (z. B. Vorschau) öffnen.",
   "windows": [
     "main"
   ],
@@ -10,6 +10,7 @@
     "core:window:allow-set-title",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
+    "core:webview:allow-print",
     "dialog:allow-open",
     "dialog:allow-save",
     "fs:allow-exists",
