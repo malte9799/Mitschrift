@@ -82,8 +82,27 @@ function excalidrawFonts(base = '/'): Plugin {
   };
 }
 
+/**
+ * Kennung dieses Builds, im Code als __BUILD_ID__ und auf dem Server als /version.json.
+ * Daran erkennt die Web-App, ob ein festhängender Service Worker noch eine alte Version ausliefert (src/app/pwaUpdate.ts).
+ */
+const BUILD_ID = process.env.GITHUB_SHA || `local-${Date.now()}`;
+const APP_VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
+function versionFile(): Plugin {
+  return {
+    name: 'mitschrift-version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: APP_VERSION, build: BUILD_ID }) });
+    },
+  };
+}
+
 export default defineConfig({
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   plugins: [
+    versionFile(),
     react(),
     csp(),
     excalidrawFonts(),
