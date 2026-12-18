@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { saveFile } from '@/platform/saveFile';
+import { canOpenWithSystem, openWithSystem } from '@/platform/openFile';
 import { Icon } from '@/ui/Icon';
 import { FilePreview } from '@/files/FilePreview';
 import { useEditable } from '@/editor/useEditable';
@@ -121,7 +122,18 @@ export function AttachmentView({ node, editor, updateAttributes, deleteNode }: N
               <Icon name="eye" />
             </button>
           )}
-          {url && kind && (
+          {url && kind && fileId && canOpenWithSystem && (
+            // In der App öffnet ein `blob:`-Link mit target=_blank nichts – dort die Datei in der Standard-App des Systems zeigen.
+            <button
+              type="button"
+              className="b-attach-btn"
+              title="Mit Standard-App öffnen"
+              onClick={() => void fetch(url).then((r) => r.blob()).then((b) => openWithSystem(b, name, fileId))}
+            >
+              <Icon name="external" />
+            </button>
+          )}
+          {url && kind && !canOpenWithSystem && (
             <a className="b-attach-btn" href={url} target="_blank" rel="noopener" title="In neuem Tab öffnen">
               <Icon name="external" />
             </a>

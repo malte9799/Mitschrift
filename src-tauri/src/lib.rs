@@ -7,6 +7,8 @@ mod context_menu;
 mod agents;
 #[cfg(desktop)]
 pub mod connectors;
+#[cfg(desktop)]
+mod print;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_fs::FsExt;
@@ -73,8 +75,12 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .manage(connectors::Mcp::default())
+        // PDF-Export/Drucken: eigenes Fenster, siehe print.rs.
+        .manage(print::PrintDocs::default())
+        .register_uri_scheme_protocol(print::SCHEME, print::serve)
         .invoke_handler(tauri::generate_handler![
             create_vault_dir,
+            print::print_html,
             connectors::secret_get,
             connectors::secret_set,
             connectors::mcp_start,

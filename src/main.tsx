@@ -51,6 +51,7 @@ import './styles/images.css';
 import './styles/connectors.css';
 import './styles/shell.css';
 import './styles/settings.css';
+import { confirmDialog } from './ui/Dialog';
 
 // Vor allem anderen: `?beta=sync`, `#sync=`-Links und `/koppeln` schalten Konto und Sync ein.
 initBeta();
@@ -134,10 +135,11 @@ function offerJoinFromHash(kind: string) {
   if (!c) return;
   history.replaceState(null, '', location.pathname + location.search);
   if (!betaEnabled() || (kind !== 'browser' && kind !== 'folder') || getSyncConfig()?.spaceId === c.spaceId) return;
-  if (confirm('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.')) {
+  void confirmDialog('Diesem Mitschrift-Sync-Bereich beitreten? Deine Notizen werden danach mit den anderen Geräten abgeglichen.', { confirmLabel: 'Beitreten' }).then((ok) => {
+    if (!ok) return;
     setPendingJoin(c);
     void currentUser().then((u) => u || openLogin('Melde dich an, um dem Bereich beizutreten.'), () => openLogin('Melde dich an, um dem Bereich beizutreten.'));
-  }
+  });
 }
 
 // Besucher einer Link-Freigabe brauchen weder Speicher noch Sync noch die App-Oberfläche.
