@@ -27,8 +27,9 @@ import { KeychainBanner } from './KeychainBanner';
 import { VaultImportBanner } from './VaultImportBanner';
 import { setFocusOn, useFocus } from './focusMode';
 
-// Konnektoren gibt es nur in der App – im Browser wird ihr Code nie geladen.
-const AiDialogHost = lazy(() => import('@/connectors/AiDialog').then((m) => ({ default: m.AiDialogHost })));
+// Konnektoren gibt es nur in der App – im Browser wird ihr Code nie geladen (außer auf dem Dev-Server, für die Ansicht).
+const AssistantHost = lazy(() => import('@/connectors/assistant/Assistant').then((m) => ({ default: m.AssistantHost })));
+const showAssistant = isTauri || import.meta.env.DEV;
 
 const COLLAPSED_KEY = 'mitschrift-sidebar-collapsed';
 
@@ -152,9 +153,9 @@ export function AppLayout() {
       <EventDialogHost />
       <CaptureDialogHost />
       <CommandPalette />
-      {isTauri && (
+      {showAssistant && (
         <Suspense fallback={null}>
-          <AiDialogHost />
+          <AssistantHost />
         </Suspense>
       )}
       <ConflictHost />
