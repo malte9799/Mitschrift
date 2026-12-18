@@ -189,3 +189,18 @@ export function useDeck(ref: DeckRef): Deck | null {
   }, [ref.editor]);
   return deck;
 }
+
+/** Position des ersten `presentation`-Knotens auf oberster Ebene (Präsentationsnotiz). */
+export function firstPresentationPos(editor: Editor): number | undefined {
+  if (editor.isDestroyed) return undefined;
+  let found: number | undefined;
+  editor.state.doc.forEach((n, offset) => {
+    if (found === undefined && n.type.name === 'presentation') found = offset;
+  });
+  return found;
+}
+
+/** DeckRef für eine Präsentationsnotiz (die Position wird bei jedem Zugriff neu gesucht). */
+export function noteDeckRef(editor: Editor): DeckRef {
+  return { editor, getPos: () => firstPresentationPos(editor) };
+}

@@ -11,6 +11,8 @@ export interface PresentationWorkspaceProps {
   title?: string;
   /** Nur lesen (gesperrt, geteilt ohne Schreibrecht, Lernmodus). */
   readOnly?: boolean;
+  /** Meldet die gerade ausgewählte Folie (Index) – für „Präsentieren ab aktueller Folie“ (⇧⌥⌘P). */
+  onActiveSlide?: (index: number) => void;
 }
 
 /** Folien-Editor (Platzhalter – wird vom Editor-Agenten ersetzt). */
