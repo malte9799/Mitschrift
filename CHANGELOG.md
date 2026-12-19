@@ -2,7 +2,9 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
-## Unveröffentlicht
+## 1.3.0
+
+Notizen lassen sich jetzt in Ordnern organisieren, mit eigenem Symbol und eigener Farbe und auf allen Geräten gleich. Dazu kommt Text aus Craft vollständig an.
 
 ### Ordner
 - **Notizen in Ordnern:** Die Seitenleiste zeigt deine Notizen jetzt in Ordnern, auch Ordner in Ordnern sind möglich. Jeder bekommt Namen, Symbol, Farbe und auf Wunsch eine Beschreibung. Was keinen Ordner hat, liegt unter „Unsortiert“.
