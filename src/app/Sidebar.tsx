@@ -74,6 +74,16 @@ function relativeDate(ts: number): string {
 }
 
 /** Linke Leiste: neue Notiz, Bereiche, gespeicherte Suchen, Favoriten und alle Notizen. Gesucht wird in „Alle Dokumente“ (⌘F). */
+
+/* Zeilen wachsen/schrumpfen in der Höhe. Kommt eine Zeile hinzu und verschwindet
+   gleichzeitig eine andere (z. B. Notiz in einen Ordner verschoben), laufen beide
+   mit gleicher Dauer und Kurve: die Summe ihrer Höhen bleibt konstant, die übrigen
+   Zeilen bleiben stehen. marginBottom -1px hebt den 1px-`gap` der Liste auf,
+   solange die Zeile zugeklappt ist. */
+const ROW_HIDDEN = { opacity: 0, x: -8, height: 0, marginBottom: -1, overflow: 'hidden' } as const;
+const ROW_SHOWN = { opacity: 1, x: 0, height: 'auto', marginBottom: 0, transitionEnd: { overflow: 'visible' } } as const;
+const ROW_TRANSITION = { duration: 0.18, ease: 'easeInOut' } as const;
+
 export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const notes = useNotes();
   const tags = useTags();
@@ -318,10 +328,10 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
       <motion.li
         key={n.id}
         layout="position"
-        initial={{ opacity: 0, x: -8 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: -8 }}
-        transition={{ duration: 0.18 }}
+        initial={ROW_HIDDEN}
+        animate={ROW_SHOWN}
+        exit={ROW_HIDDEN}
+        transition={ROW_TRANSITION}
         className={depth === null ? undefined : 'side-tree-item'}
         style={depth === null ? undefined : ({ '--depth': depth } as React.CSSProperties)}
       >
