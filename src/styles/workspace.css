@@ -31,7 +31,7 @@
 .ws-window .ws-root{border:0;border-radius:0}
 body:has(.ws-window) .b-pop{z-index:1010}
 
-.ws-root{--ws-rail-w:200px;--ws-insp-w:288px;flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);overflow:hidden;color:var(--ink);font-size:13.5px;outline:none}
+.ws-root{--ws-rail-w:200px;--ws-thumb-w:152px;--ws-insp-w:288px;flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);overflow:hidden;color:var(--ink);font-size:13.5px;outline:none}
 .ws-empty{align-items:center;justify-content:center;color:var(--ink-soft);padding:40px}
 .ws-root button,.ws-panel-host button{font:inherit}
 .ws-root svg:not(.ps-shape):not(.ik-sample),.ws-panel-host svg:not(.ps-shape):not(.ik-sample){width:16px;height:16px;flex:none}
@@ -76,7 +76,7 @@ body:has(.ws-window) .b-pop{z-index:1010}
 .ws-rail-more{position:absolute;right:8px;top:9px;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-sm),0 0 0 1px var(--line);cursor:pointer;opacity:0;transition:opacity .12s}
 .ws-rail-item:hover .ws-rail-more,.ws-rail-more:focus-visible{opacity:1}
 @media (hover:none){.ws-rail-item.is-active .ws-rail-more{opacity:1}}
-.ws-rail-add{flex:none;margin:2px 8px 12px 30px;height:30px;border:1px dashed var(--line);border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ws-rail-add{flex:none;align-self:flex-start;box-sizing:border-box;width:calc(var(--ws-thumb-w) + 2px);margin:2px 0 12px 36px;height:30px;border:1px dashed var(--line);border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .ws-rail-add:hover{background:var(--hover);color:var(--ink)}
 .ws-inspector{flex:none;width:var(--ws-insp-w);display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card);min-height:0}
 .ws-tabs{flex:none;display:flex;gap:0;padding:6px 6px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
@@ -99,13 +99,14 @@ body:has(.ws-window) .b-pop{z-index:1010}
 .ws-field{display:flex;flex-direction:column;gap:4px}
 .ws-input,.ws-select{height:30px;box-sizing:border-box;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--paper);color:var(--ink);font:inherit;font-size:13px;min-width:0;max-width:100%}
 .ws-input:focus,.ws-select:focus,.ws-num input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.ws-select{appearance:none;-webkit-appearance:none;padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f98' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:13px;text-overflow:ellipsis}
 .ws-row .ws-select{width:168px}
 .ws-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ws-grid2 .ws-select{width:100%}
 .ws-num{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--paper);min-width:0}
 .ws-num:focus-within{outline:2px solid var(--accent);outline-offset:-1px}
-.ws-num-label{flex:none;font-size:11.5px;color:var(--ink-faint);max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ws-num input{flex:1;min-width:0;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:right;padding:0;outline:none;font-variant-numeric:tabular-nums}
+.ws-num-label{flex:0 1 auto;font-size:11.5px;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-num input{flex:1;min-width:34px;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:right;padding:0;outline:none;font-variant-numeric:tabular-nums}
 .ws-num-unit{font-size:11.5px;color:var(--ink-faint)}
 .ws-seg{display:flex;padding:2px;gap:2px;border-radius:var(--radius-xs);background:var(--paper-2);min-width:0}
 .ws-seg button{flex:1;height:26px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--ink-soft);font-size:12.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;white-space:nowrap}
@@ -146,8 +147,6 @@ body:has(.ws-window) .b-pop{z-index:1010}
   .note-page.is-canvas .note-title{font-size:20px}
   .ws-window{padding-bottom:env(safe-area-inset-bottom,0px)}
   .ws-tb-tools{gap:2px}
-  .ws-tb-hist{position:sticky;right:0;z-index:1;background:var(--paper)}
-  .ws-window .ws-tb-hist{background:var(--card)}
   .ws-root{border-radius:10px;font-size:14px}
   .ws-toolbar{min-height:48px;gap:2px}
   .ws-btn{height:40px;min-width:36px;padding:0 6px}
@@ -180,7 +179,7 @@ body:has(.ws-window) .b-pop{z-index:1010}
   .ws-rail-list{flex-direction:row;padding:8px 8px;gap:6px}
   .ws-rail-btn{flex-direction:column;align-items:center;gap:2px;padding:4px}
   .ws-rail-num{width:auto;text-align:center;padding:0}
-  .ws-rail-add{margin:0 10px 0 2px;width:44px;height:44px;flex:none}
+  .ws-rail-add{align-self:center;margin:0 10px 0 2px;width:44px;height:44px;flex:none}
   .ws-drop{display:none}
   .ws-window .ws-toolbar{flex-direction:column-reverse;align-items:stretch;gap:0}
   .ws-window .ws-tb-tools{flex:none}
@@ -220,12 +219,13 @@ body:has(.ws-window) .b-pop{z-index:1010}
 
 /* Handy quer: fast keine Höhe. Titel in die Kopfzeile, Ordner und Tags weg, schmale Leiste links. */
 @media (max-height:500px){
-  .ws-root{--ws-rail-w:146px;--ws-insp-w:264px}
+  .ws-root{--ws-rail-w:146px;--ws-thumb-w:96px;--ws-insp-w:264px}
   .note-screen > .note-page.is-canvas{padding:0 8px;grid-template:"title" auto "banner" auto "body" minmax(0,1fr) / minmax(0,1fr)}
   .note-page.is-canvas > .note-crumbs,.note-page.is-canvas > .note-tags{display:none}
   .note-page.is-canvas .note-title{font-size:16px}
   .ws-toolbar,.ws-root.is-embedded .ws-toolbar{min-height:42px;padding-top:1px;padding-bottom:1px}
   .ws-rail-list{padding:6px 4px;gap:4px}
+  .ws-rail-add{margin-left:32px}
   .pe-notes-text{height:48px;min-height:40px}
 }
 /* Kamera-Aussparung quer links oder rechts. */

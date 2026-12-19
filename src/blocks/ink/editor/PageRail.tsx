@@ -18,7 +18,7 @@ function thumbOf(p: InkPage): string {
 
 const noRoot = { current: null };
 
-/** Vorschau in der Breite der Leiste; hohe Seiten werden in die Höhe eingepasst. */
+/** Vorschau in der Breite der Leiste, hoch wie quer; `maxHeight` begrenzt nur sehr hohe Seiten (und am Handy den Streifen). */
 const Thumb = memo(function Thumb({ page, index, width, maxHeight }: { page: InkPage; index: number; width: number; maxHeight: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const visible = useInView(ref, noRoot, '200px 0px', index < 6);
@@ -66,7 +66,7 @@ export function PageRail({ doc, ink, index, editable, mobile, onGoto, onJump, on
       mobile={strip}
       noun={['Seite', 'Seiten']}
       canDeleteAll
-      thumb={(i) => <Thumb page={doc.pages[i]} index={i} width={strip ? 76 : short ? 96 : 152} maxHeight={strip ? 76 : short ? 110 : 190} />}
+      thumb={(i) => <Thumb page={doc.pages[i]} index={i} width={strip ? 120 : short ? 96 : 152} maxHeight={strip ? 76 : short ? 190 : 300} />}
       onActive={onGoto}
       onAdd={onAdd}
       onDuplicate={(idx) => {

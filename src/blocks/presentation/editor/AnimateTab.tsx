@@ -71,7 +71,7 @@ export function AnimateTab() {
                 )}
                 {build.effect !== 'appear' && (
                   <Row label="Dauer" wide>
-                    <Slider label="Dauer des Aufbaus" min={100} max={3000} step={50} value={build.duration} format={(v) => `${(v / 1000).toFixed(2)} s`} onChange={(v) => setBuild({ duration: v })} />
+                    <Slider label="Dauer des Aufbaus" min={100} max={3000} step={50} value={build.duration} format={(v) => `${(v / 1000).toFixed(2).replace('.', ',')} s`} onChange={(v) => setBuild({ duration: v })} />
                   </Row>
                 )}
                 <NumField label="Verzögerung (ms)" value={build.delay} min={0} max={10000} step={100} onChange={(v) => setBuild({ delay: v })} />
@@ -114,7 +114,7 @@ export function AnimateTab() {
         )}
         {t.type !== 'none' && (
           <Row label="Dauer" wide>
-            <Slider label="Dauer des Übergangs" min={100} max={3000} step={50} value={t.duration} format={(v) => `${(v / 1000).toFixed(2)} s`} onChange={(v) => pe.updateSlide((d) => ({ ...d, transition: { ...d.transition, duration: v } }))} />
+            <Slider label="Dauer des Übergangs" min={100} max={3000} step={50} value={t.duration} format={(v) => `${(v / 1000).toFixed(2).replace('.', ',')} s`} onChange={(v) => pe.updateSlide((d) => ({ ...d, transition: { ...d.transition, duration: v } }))} />
           </Row>
         )}
         {t.type === 'magic' && (

@@ -26,11 +26,32 @@ const HINTS = {
   laser: 'Zeigt einen roten Punkt mit Schweif, der nach einer Sekunde verblasst. Nichts davon wird gespeichert.',
 };
 
+/** Farbe und Breite des aktiven Stifts; `sample` zeigt dazu einen Probestrich (Menü der Leiste). */
+export function ColorWidth({ prefs, update, sample }: { prefs: ToolPrefs; update: Update; sample?: boolean }) {
+  const drawId = drawIdOf(prefs.tool);
+  if (!drawId) return null;
+  const hi = prefs.tool === 'highlighter';
+  const colors = hi ? HIGHLIGHTER_COLORS : PEN_COLORS;
+  const color = prefs.color[drawId].toLowerCase();
+  return (
+    <Section title="Farbe und Breite">
+      {sample && <StrokeSample prefs={prefs} />}
+      <div className="ik-palette" role="group" aria-label="Farbe">
+        {colors.map((c) => (
+          <button key={c} type="button" className={`ik-swatch${color === c ? ' is-active' : ''}`} style={{ background: c }} aria-label={`Farbe ${c}`} aria-pressed={color === c} onClick={() => update((s) => ({ color: { ...s.color, [drawId]: c } }))} />
+        ))}
+        <label className={`ik-swatch ik-swatch-custom${colors.every((c) => c !== color) ? ' is-active' : ''}`} title="Eigene Farbe">
+          <input type="color" value={prefs.color[drawId]} aria-label="Eigene Farbe" onChange={(e) => update((s) => ({ color: { ...s.color, [drawId]: e.target.value } }))} />
+        </label>
+      </div>
+      <Slider label="Breite" min={hi ? 4 : 0.5} max={hi ? 40 : 12} step={hi ? 1 : 0.1} value={prefs.width[drawId]} format={(v) => `${v.toFixed(hi ? 0 : 1).replace('.', ',')} pt`} onChange={(v) => update((s) => ({ width: { ...s.width, [drawId]: v } }))} />
+    </Section>
+  );
+}
+
 export function ToolOptions({ prefs, update, fingerDraws, setFingerDraws }: { prefs: ToolPrefs; update: Update; fingerDraws: boolean; setFingerDraws: (v: boolean) => void }) {
   const drawId = drawIdOf(prefs.tool);
   const hi = prefs.tool === 'highlighter';
-  const colors = hi ? HIGHLIGHTER_COLORS : PEN_COLORS;
-  const color = drawId ? prefs.color[drawId].toLowerCase() : '';
   const title = prefs.tool === 'eraser' ? 'Radierer' : prefs.tool === 'lasso' ? 'Lasso' : prefs.tool === 'laser' ? 'Laserpointer' : hi ? 'Textmarker' : prefs.tool === 'shape' ? 'Form' : 'Stift';
   return (
     <div className="ws-tab">
@@ -64,19 +85,7 @@ export function ToolOptions({ prefs, update, fingerDraws, setFingerDraws }: { pr
           </>
         )}
       </Section>
-      {drawId && (
-        <Section title="Farbe und Breite">
-          <div className="ik-palette" role="group" aria-label="Farbe">
-            {colors.map((c) => (
-              <button key={c} type="button" className={`ik-swatch${color === c ? ' is-active' : ''}`} style={{ background: c }} aria-label={`Farbe ${c}`} aria-pressed={color === c} onClick={() => update((s) => ({ color: { ...s.color, [drawId]: c } }))} />
-            ))}
-            <label className={`ik-swatch ik-swatch-custom${colors.every((c) => c !== color) ? ' is-active' : ''}`} title="Eigene Farbe">
-              <input type="color" value={prefs.color[drawId]} aria-label="Eigene Farbe" onChange={(e) => update((s) => ({ color: { ...s.color, [drawId]: e.target.value } }))} />
-            </label>
-          </div>
-          <Slider label="Breite" min={hi ? 4 : 0.5} max={hi ? 40 : 12} step={hi ? 1 : 0.1} value={prefs.width[drawId]} format={(v) => `${v.toFixed(hi ? 0 : 1).replace('.', ',')} pt`} onChange={(v) => update((s) => ({ width: { ...s.width, [drawId]: v } }))} />
-        </Section>
-      )}
+      {drawId && <ColorWidth prefs={prefs} update={update} />}
       <Section title="Eingabe">
         <label className="ws-check">
           <input type="checkbox" checked={fingerDraws} onChange={(e) => setFingerDraws(e.target.checked)} />

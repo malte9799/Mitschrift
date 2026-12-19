@@ -9,11 +9,14 @@
 .ik-swatch-custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:0}
 .ik-current{display:none;gap:5px}
 .ik-current-color{width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:2px solid var(--card);box-shadow:0 0 0 1.5px var(--ink-faint);flex:none}
-.ik-current-width{border-radius:50%;background:currentColor;flex:none}
+/* Feste Fläche: Der Punkt wächst darin, ohne die Leiste zu verschieben. */
+.ik-current-width{display:grid;place-items:center;width:18px;height:18px;flex:none}
+.ik-current-width span{display:block;border-radius:50%;background:currentColor}
 @container ws-tools (max-width:815px){.ik-widths{display:none}.ik-current{display:inline-flex}.ik-current-color{display:none}}
 @container ws-tools (max-width:700px){.ik-colors{display:none}.ik-current-color{display:block}}
 @container ws-tools (max-width:610px){.ik-new .has-text span{display:none}}
 @container ws-tools (max-width:555px){.ik-finger{display:none}}
+@container ws-tools (max-width:385px){.ik-current-width{display:none}}
 @media (pointer:coarse){
   @container ws-tools (max-width:960px){.ik-widths{display:none}.ik-current{display:inline-flex}.ik-current-color{display:none}}
   @container ws-tools (max-width:790px){.ik-colors{display:none}.ik-current-color{display:block}}

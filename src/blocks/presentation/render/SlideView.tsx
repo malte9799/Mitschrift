@@ -275,7 +275,7 @@ export function shapePath(el: ShapeElement): string {
     case 'star': {
       const pts: string[] = [];
       for (let i = 0; i < 10; i++) {
-        const r = i % 2 ? 0.4 : 0.5;
+        const r = i % 2 ? 0.2 : 0.5;
         const a = -Math.PI / 2 + (i * Math.PI) / 5;
         pts.push(`${w / 2 + Math.cos(a) * r * w} ${h / 2 + Math.sin(a) * r * h * 1.05 + h * 0.03}`);
       }

@@ -6,12 +6,11 @@ import { pickImage } from '@/editor/image/files';
 import { SHAPES, createShapeElement, createTextElement, type ShapeKind } from '../model';
 import { addElements } from '../ops';
 import { LayoutGrid } from './LayoutGrid';
+import { ShapeIcon } from './ShapeIcon';
 import { newSlide } from './SlideRail';
 import type { CanvasHistory } from '@/blocks/workspace/history';
 import { HistoryButtons, WindowTools, type WindowToolsProps } from '@/blocks/workspace/bar';
 import { IconBtn, usePE } from './ui';
-
-const SHAPE_ICON = { rect: 'shapeRect', roundRect: 'shapeRect', ellipse: 'shapeEllipse', line: 'shapeLine' } as const;
 
 /** `window`: nur im Vollfenster aus einer Textnotiz – in der Notizseite liegen Titel, Zoom, Informationen und Präsentieren in der App-Leiste. */
 export function Toolbar({ history, window: win }: { history: CanvasHistory; window?: { title: string } & Omit<WindowToolsProps, 'mobile'> }) {
@@ -72,7 +71,7 @@ export function Toolbar({ history, window: win }: { history: CanvasHistory; wind
           <div className="b-pop-list">
             {SHAPES.map((s) => (
               <button key={s.id} type="button" className="b-pop-item" onClick={() => addShape(s.id)}>
-                <Icon name={(SHAPE_ICON as unknown as Record<string, 'shapeRect'>)[s.id] ?? 'shapeRect'} className="b-pop-icon" /> {s.label}
+                <ShapeIcon shape={s.id} className="b-pop-icon" /> {s.label}
               </button>
             ))}
           </div>

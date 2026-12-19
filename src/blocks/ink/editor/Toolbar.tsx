@@ -8,7 +8,7 @@ import type { CanvasZoom } from '@/app/docZoom';
 import { HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_WIDTHS, TOOL_LABELS, type InkPage, type PageTemplate } from '../model';
 import { InkIcon } from './InkIcons';
 import { clipboard } from './lasso';
-import { TemplateGrid, ToolOptions } from './ToolOptions';
+import { ColorWidth, TemplateGrid, ToolOptions } from './ToolOptions';
 import { drawIdOf, type ToolId, type ToolPrefs } from './toolState';
 
 interface Props {
@@ -37,7 +37,7 @@ const WITH_OPTIONS: ToolId[] = ['pen', 'highlighter', 'shape', 'eraser'];
 
 export function Toolbar(p: Props) {
   const { prefs, update, editable, mobile } = p;
-  const [menu, setMenu] = useState<{ kind: 'tool' | 'template'; el: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'tool' | 'color' | 'template'; el: HTMLElement } | null>(null);
   const close = () => setMenu(null);
   p.closeMenuRef.current = close;
   const clip = useSyncExternalStore(clipboard.subscribe, () => clipboard.get().length);
@@ -45,6 +45,12 @@ export function Toolbar(p: Props) {
   const hi = prefs.tool === 'highlighter';
   const colors = hi ? HIGHLIGHTER_COLORS : PEN_COLORS;
   const widths = hi ? HIGHLIGHTER_WIDTHS : PEN_WIDTHS;
+
+  /** Punkt in der Größe der Breite; Textmarker sind viel breiter, daher eigener Maßstab. */
+  const dot = (w: number) => {
+    const d = Math.min(18, hi ? 4 + w * 0.5 : 3 + w * 1.4);
+    return { width: d, height: d };
+  };
 
   const tool = (id: ToolId, label: string, icon: React.ReactNode, key: string) => {
     const on = prefs.tool === id;
@@ -92,6 +98,14 @@ export function Toolbar(p: Props) {
             {tool('shape', 'Form zeichnen', <Icon name="shapeRect" />, 'S')}
             {tool('laser', 'Laserpointer', <Icon name="laser" />, 'O')}
           </div>
+          <span className="ws-tb-sep" />
+          <HistoryButtons history={p.history} />
+          {hasTouch && (
+            <button type="button" className={`ws-btn ik-finger${p.fingerDraws ? ' is-active' : ''}`} aria-pressed={p.fingerDraws} aria-label="Mit Finger zeichnen" title="Mit Finger zeichnen. Sobald ein Stift erkannt wird, bleibt der Finger zum Blättern und Zoomen." onClick={() => p.setFingerDraws(!p.fingerDraws)}>
+              <InkIcon name="finger" />
+            </button>
+          )}
+          {/* Was vom Werkzeug abhängt, steht am Ende: So verschiebt sich beim Wechseln nichts. */}
           {/* Passt nicht alles, weichen erst die Breiten, dann die Farben einem Knopf für beides (Stil: ink-editor.css). */}
           {drawId && (
             <>
@@ -104,26 +118,21 @@ export function Toolbar(p: Props) {
               <div className="ws-tb-group ik-widths" role="group" aria-label="Breite">
                 {widths.map((w) => (
                   <button key={w} type="button" className={`ws-btn ik-width${prefs.width[drawId] === w ? ' is-active' : ''}`} aria-label={`Breite ${w}`} aria-pressed={prefs.width[drawId] === w} title={`${String(w).replace('.', ',')} pt`} onClick={() => update((s) => ({ width: { ...s.width, [drawId]: w } }))}>
-                    <span style={{ width: Math.min(18, 3 + w * 1.4), height: Math.min(18, 3 + w * 1.4) }} />
+                    <span style={dot(w)} />
                   </button>
                 ))}
               </div>
-              <button type="button" className="ws-btn ik-current" aria-label="Farbe und Breite" aria-haspopup="dialog" title="Farbe und Breite" onClick={(e) => setMenu(menu?.kind === 'tool' ? null : { kind: 'tool', el: e.currentTarget })}>
+              <button type="button" className="ws-btn ik-current" aria-label="Farbe und Breite" aria-haspopup="dialog" title="Farbe und Breite" onClick={(e) => setMenu(menu?.kind === 'color' ? null : { kind: 'color', el: e.currentTarget })}>
                 <span className="ik-current-color" style={{ background: prefs.color[drawId] }} />
-                <span className="ik-current-width" style={{ width: Math.min(18, 3 + prefs.width[drawId] * 1.4), height: Math.min(18, 3 + prefs.width[drawId] * 1.4) }} />
+                <span className="ik-current-width">
+                  <span style={dot(prefs.width[drawId])} />
+                </span>
               </button>
             </>
           )}
           {prefs.tool === 'lasso' && clip > 0 && (
             <button type="button" className="ws-btn has-text" onClick={p.pasteHere} title="Kopierte Striche auf dieser Seite einfügen">
               Einfügen
-            </button>
-          )}
-          <span className="ws-tb-sep" />
-          <HistoryButtons history={p.history} />
-          {hasTouch && (
-            <button type="button" className={`ws-btn ik-finger${p.fingerDraws ? ' is-active' : ''}`} aria-pressed={p.fingerDraws} aria-label="Mit Finger zeichnen" title="Mit Finger zeichnen. Sobald ein Stift erkannt wird, bleibt der Finger zum Blättern und Zoomen." onClick={() => p.setFingerDraws(!p.fingerDraws)}>
-              <InkIcon name="finger" />
             </button>
           )}
         </div>
@@ -133,6 +142,13 @@ export function Toolbar(p: Props) {
       {menu?.kind === 'tool' && (
         <Popover anchor={menu.el} onClose={close} className="ik-pop" label="Werkzeug-Optionen">
           <ToolOptions prefs={prefs} update={update} fingerDraws={p.fingerDraws} setFingerDraws={p.setFingerDraws} />
+        </Popover>
+      )}
+      {menu?.kind === 'color' && drawId && (
+        <Popover anchor={menu.el} onClose={close} className="ik-pop" label="Farbe und Breite">
+          <div className="ws-tab">
+            <ColorWidth prefs={prefs} update={update} sample />
+          </div>
         </Popover>
       )}
       {menu?.kind === 'template' && (
