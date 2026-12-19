@@ -37,7 +37,7 @@ export function Toolbar({ history, window: win }: { history: CanvasHistory; wind
     <div className={`ws-toolbar${win ? '' : ' is-embedded'}`} role="toolbar" aria-label="Werkzeuge">
       {win && !mobile && <strong className="ws-tb-title">{win.title}</strong>}
       {editable && (
-        <>
+        <div className="ws-tb-tools">
           <div className="ws-tb-group">
             <button type="button" className="ws-btn has-text" onClick={() => newSlide(pe)} aria-label="Neue Folie" title="Neue Folie">
               <Icon name="plus" />
@@ -58,7 +58,7 @@ export function Toolbar({ history, window: win }: { history: CanvasHistory; wind
           </div>
           <span className="ws-tb-sep" />
           <HistoryButtons history={history} />
-        </>
+        </div>
       )}
       {win && <WindowTools {...win} mobile={mobile} />}
 

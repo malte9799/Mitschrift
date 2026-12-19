@@ -6,6 +6,10 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
 Zwei neue Notizarten: Präsentationen mit frei gestalteten Folien und Handschrift für Stift und Tablet. Beide sind gleich aufgebaut – Werkzeuge oben, Folien oder Seiten links, Einstellungen in der rechten Seitenleiste – und lassen sich auch als Block in normale Notizen setzen.
 
+### Tablet und Handy
+- **Werkzeugleiste passt sich an:** Beide Notizarten funktionieren auf Tablet und Handy im Hoch- und Querformat. Wird es eng, fasst die Leiste Farben und Breiten zu einem Knopf zusammen; „Präsentieren“ und „Fertig“ bleiben immer erreichbar.
+- **Mehr Platz zum Arbeiten:** Auf dem Tablet liegen die Einstellungen über der Arbeitsfläche, statt sie schmaler zu machen. Im Querformat am Handy rücken Titel und Vorschaubilder zusammen, damit Seite oder Folie groß bleibt. Die Referentenansicht zeigt im Hochformat die Folie oben und Uhr und Notizen darunter.
+
 ### Präsentationen
 - **Neue Notizart Präsentation:** Folien mit Textfeldern, Formen und Bildern frei gestalten, wie in Keynote. Anlegen geht über Ablage → Neue Präsentation, den Pfeil neben „Neues Dokument“ oder die Befehlspalette. Themen ändern Farben und Schriften aller Folien auf einmal.
 - **Übergänge und Aufbauten:** Jede Folie bekommt ihren eigenen Übergang, Elemente erscheinen auf Wunsch Schritt für Schritt. „Magisch bewegen“ lässt gleiche Objekte von einer Folie zur nächsten fließen, samt Größe, Farbe und Form.

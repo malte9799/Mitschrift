@@ -4,7 +4,7 @@
  * Rückgängig/Wiederholen: `editor.commands.undo()/redo()`, wie im Folien-Editor – mit Sync übernimmt das Yjs).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useIsMobile } from '@/hooks/useMedia';
+import { OVERLAY_QUERY, SHORT_QUERY, useIsMobile } from '@/hooks/useMedia';
 import { useEditable } from '@/editor/useEditable';
 import { activateCanvasZoom, createCanvasZoom, useCanvasZoom, type CanvasZoom } from '@/app/docZoom';
 import { InspectorSlot } from '@/blocks/workspace/InspectorSlot';
@@ -58,7 +58,7 @@ function Workspace({ ink, readOnly, title = '', inspectorHost, canvasZoom, onAct
   const mobile = useIsMobile();
   const editable = useEditable(ink.editor) && !readOnly;
   const history = useCanvasHistory(ink.editor, !noteMode);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(() => !window.matchMedia(`${OVERLAY_QUERY}, ${SHORT_QUERY}`).matches);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<InkTab>('tool');
   const [prefs, update, prefsRef] = usePrefs();

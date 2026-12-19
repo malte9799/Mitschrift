@@ -1,4 +1,5 @@
 /** Arbeitsfläche: Folie, Auswahl, Ziehen, Skalieren, Drehen, Hilfslinien, Textbearbeitung. */
+import { useIsShort } from '@/hooks/useMedia';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { showContextMenu, CTX_SEP, type CtxEntry } from '@/ui/contextMenu';
 import { imageFiles, storeImageFile } from '@/editor/image/files';
@@ -51,7 +52,8 @@ export function Stage({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => v
     return () => ro.disconnect();
   }, []);
 
-  const pad = pe.mobile ? 12 : 36;
+  const short = useIsShort();
+  const pad = pe.mobile || short ? 12 : 36;
   const fit = Math.max(0.03, Math.min((size.w - 2 * pad) / W, (size.h - 2 * pad) / SLIDE_H));
   const scale = fit * zoom;
   const width = W * scale;

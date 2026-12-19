@@ -1,4 +1,5 @@
 /** Seitenleiste der Handschrift (gemeinsame `Rail` mit Seiten-Vorschauen). */
+import { useIsShort } from '@/hooks/useMedia';
 import { memo, useEffect, useRef, useState } from 'react';
 import { confirmDialog } from '@/ui/Dialog';
 import { Rail } from '@/blocks/workspace/Rail';
@@ -54,15 +55,18 @@ const Thumb = memo(function Thumb({ page, index, width, maxHeight }: { page: Ink
 });
 
 export function PageRail({ doc, ink, index, editable, mobile, onGoto, onJump, onAdd }: { doc: InkDoc; ink: InkRef; index: number; editable: boolean; mobile: boolean; onGoto: (i: number) => void; onJump: (pageId: string) => void; onAdd: (after: number) => void }) {
+  const short = useIsShort();
+  // Streifen unten nur hochkant; quer fehlt dafür die Höhe, dann steht die Leiste links.
+  const strip = mobile && !short;
   return (
     <Rail
       items={doc.pages}
       index={index}
       editable={editable}
-      mobile={mobile}
+      mobile={strip}
       noun={['Seite', 'Seiten']}
       canDeleteAll
-      thumb={(i) => <Thumb page={doc.pages[i]} index={i} width={mobile ? 76 : 152} maxHeight={mobile ? 76 : 190} />}
+      thumb={(i) => <Thumb page={doc.pages[i]} index={i} width={strip ? 76 : short ? 96 : 152} maxHeight={strip ? 76 : short ? 110 : 190} />}
       onActive={onGoto}
       onAdd={onAdd}
       onDuplicate={(idx) => {

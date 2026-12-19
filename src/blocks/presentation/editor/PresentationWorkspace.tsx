@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import { useIsMobile } from '@/hooks/useMedia';
+import { MOBILE_QUERY, OVERLAY_QUERY, SHORT_QUERY, useIsMobile } from '@/hooks/useMedia';
 import { activateCanvasZoom, createCanvasZoom, useCanvasZoom, type CanvasZoom } from '@/app/docZoom';
 import { useEditable } from '@/editor/useEditable';
 import { InspectorSlot } from '@/blocks/workspace/InspectorSlot';
@@ -72,10 +72,10 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
   const [sel, setSel] = useState<{ slideId: string; ids: string[] }>({ slideId: slide.id, ids: [] });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [textEditor, setTextEditorState] = useState<Editor | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(() => !window.matchMedia(`${OVERLAY_QUERY}, ${SHORT_QUERY}`).matches);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<InspectorTab>('format');
-  const [notesOpen, setNotesOpen] = useState(true);
+  const [notesOpen, setNotesOpen] = useState(() => !window.matchMedia(`${MOBILE_QUERY}, ${SHORT_QUERY}`).matches);
 
   const editingRef = useRef<string | null>(null);
   /** Folie des bearbeiteten Textes: Duplizierte Folien teilen sich Element-IDs (für „Magisch bewegen“). */

@@ -24,7 +24,7 @@ const page: HandbuchPage = {
 
       h2('Folien bearbeiten'),
       ul(
-        [b('Folien'), ': Links siehst du alle Folien als Miniaturen. Mit dem Plus legst du eine neue an, per Ziehen sortierst du um, per Rechtsklick oder über ', b('…'), ' duplizierst, überspringst oder löschst du sie. Am Handy liegt die Leiste unten.'],
+        [b('Folien'), ': Links siehst du alle Folien als Miniaturen. Mit dem Plus legst du eine neue an, per Ziehen sortierst du um, per Rechtsklick oder über ', b('…'), ' duplizierst, überspringst oder löschst du sie. Am Handy im Hochformat liegt die Leiste unten.'],
         [b('Layouts'), ': Titel, Titel und Inhalt, zwei Spalten, Zitat und weitere – ein Layout setzt nur Platzhalter; du kannst alles danach frei verschieben.'],
         [b('Textfelder'), ': Doppelklick auf ein Feld, dann tippen. Fett, kursiv, Listen und Überschriften gehen wie im Rest von Mitschrift.'],
         [b('Formen'), ': Rechteck, Ellipse, Pfeil, Stern und mehr. Füllung, Rand und Transparenz stellst du rechts ein; in Formen kannst du auch schreiben.'],

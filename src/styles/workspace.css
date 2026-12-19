@@ -1,7 +1,8 @@
 /*
  * Arbeitsfläche: gemeinsame Hülle von Folien- und Handschrift-Editor (blocks/workspace). Präfix ws-.
  * Nur Präsentation: presentation-editor.css (pe-), nur Handschrift: ink-editor.css (ik-).
- * Mobil nur in @media (max-width:760px).
+ * Handy: @media (max-width:760px). Handy quer: (max-height:500px). Tablet: (max-width:1100px), dazu (pointer:coarse).
+ * Was in die Werkzeugleiste passt, entscheidet ihre eigene Breite (Container `ws-tools` und `ws-bar`), nicht das Fenster.
  */
 
 /* Notizseite mit Arbeitsfläche: ganze Breite und Höhe, Titel und Tags in einer flachen Zeile darüber. */
@@ -34,11 +35,13 @@ body:has(.ws-window) .b-pop{z-index:1010}
 .ws-empty{align-items:center;justify-content:center;color:var(--ink-soft);padding:40px}
 .ws-root button,.ws-panel-host button{font:inherit}
 .ws-root svg:not(.ps-shape):not(.ik-sample),.ws-panel-host svg:not(.ps-shape):not(.ik-sample){width:16px;height:16px;flex:none}
-.ws-toolbar{flex:none;display:flex;overflow-x:auto;scrollbar-width:none;align-items:center;gap:6px;min-height:46px;padding:5px 10px;background:var(--card);border-bottom:1px solid var(--line)}
+.ws-toolbar{container:ws-bar/inline-size;flex:none;display:flex;align-items:center;gap:6px;min-height:46px;padding:5px 10px;background:var(--card);border-bottom:1px solid var(--line)}
+/* Links die Werkzeuge (scrollen zur Not), rechts bleibt „Präsentieren“ und „Fertig“ immer stehen. */
+.ws-tb-tools{container:ws-tools/inline-size;flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none}
+.ws-tb-end{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto}
 .ws-tb-title{font-size:14px;font-weight:600;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6px}
 .ws-tb-group{flex:none;display:flex;align-items:center;gap:2px}
 .ws-tb-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
-.ws-tb-spacer{flex:1}
 .ws-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 8px;border:0;border-radius:var(--radius-xs);background:none;color:var(--ink);cursor:pointer;white-space:nowrap}
 .ws-btn.has-text{padding:0 10px}
 .ws-btn.ws-btn-narrow{min-width:22px;padding:0 3px}
@@ -52,6 +55,7 @@ body:has(.ws-window) .b-pop{z-index:1010}
 .ws-btn.ws-primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
 .ws-present .ws-btn:first-child{border-radius:var(--radius-xs) 0 0 var(--radius-xs)}
 .ws-present .ws-btn:last-child{border-radius:0 var(--radius-xs) var(--radius-xs) 0}
+.ws-present .ws-btn:only-child{border-radius:var(--radius-xs)}
 .ws-done{border:1px solid var(--line);margin-left:4px}
 .ws-tb-group .ws-btn:first-child:nth-last-child(2).has-text{border-radius:var(--radius-xs) 0 0 var(--radius-xs)}
 .ws-main{flex:1 1 0;min-height:0;display:flex}
@@ -141,23 +145,16 @@ body:has(.ws-window) .b-pop{z-index:1010}
   .note-screen > .note-page.is-canvas{padding:4px 8px 0}
   .note-page.is-canvas .note-title{font-size:20px}
   .ws-window{padding-bottom:env(safe-area-inset-bottom,0px)}
-  /* „Fertig“ bleibt stehen, auch wenn die Leiste gescrollt werden muss. */
-  .ws-toolbar .ws-done{position:sticky;right:-4px;z-index:1;background:var(--card);box-shadow:-8px 0 8px var(--card);color:var(--accent);font-weight:600}
+  .ws-tb-tools{gap:2px}
+  .ws-tb-hist{position:sticky;right:0;z-index:1;background:var(--paper)}
+  .ws-window .ws-tb-hist{background:var(--card)}
   .ws-root{border-radius:10px;font-size:14px}
-  .ws-toolbar{min-height:48px;padding:4px 6px;gap:2px;overflow-x:auto;scrollbar-width:none}
+  .ws-toolbar{min-height:48px;gap:2px}
   .ws-btn{height:40px;min-width:36px;padding:0 6px}
   .ws-btn.has-text{padding:0 6px}
   .ws-btn-narrow{min-width:22px;padding:0 2px}
   .ws-toolbar{padding:4px 4px}
   .ws-tb-sep{margin:0 2px}
-  .ws-main{flex-direction:column}
-  .ws-rail{order:2;width:auto;flex-direction:row;align-items:center;border-right:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
-  .ws-center{order:1}
-  .ws-rail-list{flex-direction:row;padding:8px 8px;gap:6px}
-  .ws-rail-btn{flex-direction:column;align-items:center;gap:2px;padding:4px}
-  .ws-rail-num{width:auto;text-align:center;padding:0}
-  .ws-rail-add{margin:0 10px 0 2px;width:44px;height:44px;flex:none}
-  .ws-drop{display:none}
   .ws-rail-more{right:7px;top:auto;bottom:7px;width:28px;height:28px;display:none}
   .ws-rail-item.is-active .ws-rail-more{display:grid;opacity:1}
   .ws-sheet-backdrop{position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.4)}
@@ -173,6 +170,85 @@ body:has(.ws-window) .b-pop{z-index:1010}
 }
 @media (min-width:761px){
   .ws-sheet,.ws-sheet-backdrop{display:none}
+}
+
+/* Handy hochkant: Seitenstreifen unten; im Vollfenster stehen Fertig, Informationen und Präsentieren in einer eigenen Zeile über den Werkzeugen. */
+@media (max-width:760px) and (min-height:501px){
+  .ws-main{flex-direction:column}
+  .ws-rail{order:2;width:auto;flex-direction:row;align-items:center;border-right:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
+  .ws-center{order:1}
+  .ws-rail-list{flex-direction:row;padding:8px 8px;gap:6px}
+  .ws-rail-btn{flex-direction:column;align-items:center;gap:2px;padding:4px}
+  .ws-rail-num{width:auto;text-align:center;padding:0}
+  .ws-rail-add{margin:0 10px 0 2px;width:44px;height:44px;flex:none}
+  .ws-drop{display:none}
+  .ws-window .ws-toolbar{flex-direction:column-reverse;align-items:stretch;gap:0}
+  .ws-window .ws-tb-tools{flex:none}
+  .ws-window .ws-tb-end{width:100%;margin:0}
+  .ws-tb-end .ws-done{order:-1;margin:0 auto 0 0;padding:0 10px;border:0;color:var(--accent);font-weight:600}
+}
+
+/* Leiste nach eigener Breite: Text weicht, bevor Knöpfe aus dem Bild laufen. */
+@container ws-bar (max-width:1120px){.ws-tb-title{display:none}}
+@container ws-bar (max-width:1000px){.ws-present .has-text span{display:none}}
+@container ws-tools (max-width:420px){.ws-btn.has-text:has(svg) span{display:none}.ws-btn.has-text:has(svg){padding:0 8px}}
+
+/* Finger statt Maus: größere Tippflächen, auch auf dem Tablet. */
+@media (min-width:761px) and (pointer:coarse){
+  .ws-btn,.ws-root.is-embedded .ws-btn{height:40px;min-width:40px}
+  .ws-btn.ws-btn-narrow,.ws-root.is-embedded .ws-btn.ws-btn-narrow{min-width:30px}
+  .ws-tabs button{height:40px}
+  .ws-seg button{height:32px}
+  .ws-rail-more{width:32px;height:32px}
+  .ws-rail-add{height:40px}
+}
+
+/* Tablet und schmales Fenster: Die Informationen liegen über der Arbeitsfläche, statt ihr Breite zu nehmen. */
+@media (min-width:761px) and (max-width:1100px){
+  .ws-window .ws-main{position:relative}
+  .ws-window .ws-inspector{position:absolute;top:0;right:0;bottom:0;z-index:5;box-shadow:var(--shadow-lg)}
+  /* Die Leiste rückt zur Seite, damit kein Werkzeug darunter verschwindet. */
+  .app:has(.note-panel) .ws-root.is-embedded .ws-toolbar{margin-right:calc(var(--panel-w) - 12px)}
+}
+/* Ohne obere App-Zeile: Knöpfe ganz rechts (die Mitte mit „Bearbeiten/Lernen“ gibt es hier nicht), Informationen darunter. */
+@media (max-width:860px){
+  .note-screen:has(> .note-page.is-canvas) > .note-bar .note-bar-right{grid-column:3}
+}
+@media (min-width:761px) and (max-width:860px){
+  .note-panel:not(.is-sheet){top:calc(var(--menubar-h) + 52px)}
+}
+
+/* Handy quer: fast keine Höhe. Titel in die Kopfzeile, Ordner und Tags weg, schmale Leiste links. */
+@media (max-height:500px){
+  .ws-root{--ws-rail-w:146px;--ws-insp-w:264px}
+  .note-screen > .note-page.is-canvas{padding:0 8px;grid-template:"title" auto "banner" auto "body" minmax(0,1fr) / minmax(0,1fr)}
+  .note-page.is-canvas > .note-crumbs,.note-page.is-canvas > .note-tags{display:none}
+  .note-page.is-canvas .note-title{font-size:16px}
+  .ws-toolbar,.ws-root.is-embedded .ws-toolbar{min-height:42px;padding-top:1px;padding-bottom:1px}
+  .ws-rail-list{padding:6px 4px;gap:4px}
+  .pe-notes-text{height:48px;min-height:40px}
+}
+/* Kamera-Aussparung quer links oder rechts. */
+@media (max-height:500px){
+  .ws-window{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  .note-screen > .note-page.is-canvas{padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}
+  .ws-sheet{height:88dvh}
+}
+@media (max-height:500px) and (min-width:861px){
+  /* Der Titel steht schon im Tab. */
+  .note-page.is-canvas .note-title{display:none}
+}
+@media (max-height:500px) and (max-width:860px){
+  .note-screen:has(> .note-page.is-canvas) > .note-bar{height:44px;flex:none}
+  .note-page.is-canvas .note-title{position:absolute;z-index:21;top:10px;left:84px;width:calc(100% - 330px)}
+}
+
+/* Kleine Bildschirme: Der Assistent ist nur noch das Symbol und deckt weder Leiste noch Knöpfe zu. */
+@media (max-width:860px),(max-height:500px){
+  body:has(.note-page.is-canvas) .as-fab{width:40px;height:40px;padding:0;justify-content:center;font-size:0;gap:0}
+}
+@media (max-width:760px){
+  body:has(.note-page.is-canvas) .as-dock{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 }
 
 /* Fokus */

@@ -1,4 +1,5 @@
 /** Folienleiste (gemeinsame `Rail` mit Folien-Vorschauen). */
+import { useIsShort } from '@/hooks/useMedia';
 import { memo } from 'react';
 import { Rail } from '@/blocks/workspace/Rail';
 import { createSlide, duplicateSlide, type Aspect, type LayoutId, type Slide, type Theme } from '../model';
@@ -27,14 +28,17 @@ export function SlideRail() {
   const pe = usePE();
   const { deck, theme, index, editable, mobile } = pe;
   const slides = deck.slides;
+  const short = useIsShort();
+  // Streifen unten nur hochkant; quer fehlt dafür die Höhe, dann steht die Leiste links.
+  const strip = mobile && !short;
   return (
     <Rail
       items={slides.map((s) => ({ id: s.id, skip: s.data.skip }))}
       index={index}
       editable={editable}
-      mobile={mobile}
+      mobile={strip}
       noun={['Folie', 'Folien']}
-      thumb={(i) => <Thumb slide={slides[i]} theme={theme} aspect={deck.aspect} width={mobile ? 112 : 152} />}
+      thumb={(i) => <Thumb slide={slides[i]} theme={theme} aspect={deck.aspect} width={strip ? 112 : short ? 96 : 152} />}
       onActive={(i) => pe.setActive(i)}
       onAdd={(after) => newSlide(pe, undefined, after)}
       onDuplicate={(idx) => {

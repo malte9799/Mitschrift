@@ -23,7 +23,7 @@ const page: HandbuchPage = {
       p('Du bekommst eine leere Seite. Mit dem Stift schreibst du los, mit dem Finger blätterst und scrollst du. Neue Seiten legst du mit ', b('+ Seite'), ' an; der Pfeil daneben wählt das Papier.'),
 
       h2('Werkzeuge'),
-      p('Oben wählst du Werkzeug, Farbe und Breite. Alles Weitere steht rechts in der Seitenleiste unter ', b('Werkzeug'), ' – oder du klickst das aktive Werkzeug ein zweites Mal an. Am Handy zeigt die Leiste nur die aktuelle Farbe, ein Tipp darauf öffnet die Auswahl.'),
+      p('Oben wählst du Werkzeug, Farbe und Breite. Alles Weitere steht rechts in der Seitenleiste unter ', b('Werkzeug'), ' – oder du klickst das aktive Werkzeug ein zweites Mal an. Ist wenig Platz, etwa auf Handy und Tablet, zeigt die Leiste nur die aktuelle Farbe und Breite; ein Tipp darauf öffnet die Auswahl.'),
       table(
         ['Werkzeug', 'Was es tut'],
         [b('Stift'), 'Kugelschreiber, Füller, Pinsel und Bleistift. Der Füller reagiert auf Druck, der Pinsel wird beim Ziehen breiter.'],
@@ -55,7 +55,7 @@ const page: HandbuchPage = {
         [b('Ausrichtung'), 'Hoch oder Quer'],
         [b('Papierfarbe'), 'Weiß, drei helle Töne und Dunkel'],
       ),
-      p('Links (am Handy unten) liegen alle Seiten als Miniaturen. Ein Klick springt hin, Ziehen sortiert um, Rechtsklick oder ', b('…'), ' dupliziert, verschiebt und löscht. Mit ', kbd('⇧'), ' oder ', kbd('⌘'), ' wählst du mehrere aus.'),
+      p('Links (am Handy im Hochformat unten) liegen alle Seiten als Miniaturen. Ein Klick springt hin, Ziehen sortiert um, Rechtsklick oder ', b('…'), ' dupliziert, verschiebt und löscht. Mit ', kbd('⇧'), ' oder ', kbd('⌘'), ' wählst du mehrere aus.'),
       note('Cornell-Notizen haben einen Rand für Stichworte und einen Bereich für die Zusammenfassung – dieselbe Mitschreibmethode wie in der Vorlage ', b('Cornell-Notizen'), ' für Text.'),
 
       h2('Als Block im Text'),

@@ -7,6 +7,17 @@
 .ik-swatch.ik-paper{border-radius:7px;width:30px}
 .ik-swatch-custom{background:conic-gradient(#f44,#fa0,#ee3,#4c4,#4bf,#85f,#f44);overflow:hidden}
 .ik-swatch-custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:0}
+.ik-current{display:none;gap:5px}
+.ik-current-color{width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:2px solid var(--card);box-shadow:0 0 0 1.5px var(--ink-faint);flex:none}
+.ik-current-width{border-radius:50%;background:currentColor;flex:none}
+@container ws-tools (max-width:815px){.ik-widths{display:none}.ik-current{display:inline-flex}.ik-current-color{display:none}}
+@container ws-tools (max-width:700px){.ik-colors{display:none}.ik-current-color{display:block}}
+@container ws-tools (max-width:610px){.ik-new .has-text span{display:none}}
+@container ws-tools (max-width:555px){.ik-finger{display:none}}
+@media (pointer:coarse){
+  @container ws-tools (max-width:960px){.ik-widths{display:none}.ik-current{display:inline-flex}.ik-current-color{display:none}}
+  @container ws-tools (max-width:790px){.ik-colors{display:none}.ik-current-color{display:block}}
+}
 .ik-palette{display:flex;flex-wrap:wrap;gap:2px}
 .ik-sample{display:block;width:100%;height:44px;border-radius:var(--radius-xs);background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
 .ik-pens{display:flex;flex-wrap:wrap;gap:6px}
@@ -53,6 +64,8 @@
 
 @media (max-width:760px){
   .ik-chip{height:38px}
+  /* Neue Seiten legt die Leiste unten an, den Finger-Schalter gibt es in den Optionen. */
+  .ik-new,.ik-finger{display:none}
   .ik-swatch{width:28px;height:28px}
 }
 @media (min-width:761px){

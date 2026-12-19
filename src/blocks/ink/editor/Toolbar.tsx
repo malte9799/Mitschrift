@@ -73,8 +73,8 @@ export function Toolbar(p: Props) {
     <div className={`ws-toolbar${p.window ? '' : ' is-embedded'}`} role="toolbar" aria-label="Handschrift-Werkzeuge">
       {p.window && !mobile && <strong className="ws-tb-title">{p.window.title}</strong>}
       {editable && (
-        <>
-          <div className="ws-tb-group">
+        <div className="ws-tb-tools">
+          <div className="ws-tb-group ik-new">
             <button type="button" className="ws-btn has-text" onClick={() => p.addPage()} aria-label="Neue Seite" title="Neue Seite nach dieser">
               <Icon name="plus" />
               {!mobile && <span>Seite</span>}
@@ -83,13 +83,7 @@ export function Toolbar(p: Props) {
               <Icon name="chevron" />
             </button>
           </div>
-          <span className="ws-tb-sep" />
-          {/* Handy: nur die aktuelle Farbe; ein Tipp darauf zeigt Farben, Breite und Stiftart. Vorn, damit er neben „Fertig“ sichtbar bleibt. */}
-          {drawId && mobile && (
-            <button type="button" className="ws-btn" aria-label="Farbe und Breite" aria-haspopup="dialog" title="Farbe und Breite" onClick={(e) => setMenu(menu?.kind === 'tool' ? null : { kind: 'tool', el: e.currentTarget })}>
-              <span className="ik-swatch" style={{ background: prefs.color[drawId] }} />
-            </button>
-          )}
+          <span className="ws-tb-sep ik-new" />
           <div className="ws-tb-group" role="group" aria-label="Werkzeug">
             {tool('pen', TOOL_LABELS[prefs.penType], <InkIcon name="pen" />, 'P')}
             {tool('highlighter', 'Textmarker', <Icon name="marker" />, 'H')}
@@ -98,7 +92,8 @@ export function Toolbar(p: Props) {
             {tool('shape', 'Form zeichnen', <Icon name="shapeRect" />, 'S')}
             {tool('laser', 'Laserpointer', <Icon name="laser" />, 'O')}
           </div>
-          {drawId && !mobile && (
+          {/* Passt nicht alles, weichen erst die Breiten, dann die Farben einem Knopf für beides (Stil: ink-editor.css). */}
+          {drawId && (
             <>
               <span className="ws-tb-sep" />
               <div className="ws-tb-group ik-colors" role="group" aria-label="Farbe">
@@ -113,6 +108,10 @@ export function Toolbar(p: Props) {
                   </button>
                 ))}
               </div>
+              <button type="button" className="ws-btn ik-current" aria-label="Farbe und Breite" aria-haspopup="dialog" title="Farbe und Breite" onClick={(e) => setMenu(menu?.kind === 'tool' ? null : { kind: 'tool', el: e.currentTarget })}>
+                <span className="ik-current-color" style={{ background: prefs.color[drawId] }} />
+                <span className="ik-current-width" style={{ width: Math.min(18, 3 + prefs.width[drawId] * 1.4), height: Math.min(18, 3 + prefs.width[drawId] * 1.4) }} />
+              </button>
             </>
           )}
           {prefs.tool === 'lasso' && clip > 0 && (
@@ -123,11 +122,11 @@ export function Toolbar(p: Props) {
           <span className="ws-tb-sep" />
           <HistoryButtons history={p.history} />
           {hasTouch && (
-            <button type="button" className={`ws-btn${p.fingerDraws ? ' is-active' : ''}`} aria-pressed={p.fingerDraws} aria-label="Mit Finger zeichnen" title="Mit Finger zeichnen. Sobald ein Stift erkannt wird, bleibt der Finger zum Blättern und Zoomen." onClick={() => p.setFingerDraws(!p.fingerDraws)}>
+            <button type="button" className={`ws-btn ik-finger${p.fingerDraws ? ' is-active' : ''}`} aria-pressed={p.fingerDraws} aria-label="Mit Finger zeichnen" title="Mit Finger zeichnen. Sobald ein Stift erkannt wird, bleibt der Finger zum Blättern und Zoomen." onClick={() => p.setFingerDraws(!p.fingerDraws)}>
               <InkIcon name="finger" />
             </button>
           )}
-        </>
+        </div>
       )}
       {p.window && <WindowTools {...p.window} mobile={mobile} presentMenu={false} />}
 

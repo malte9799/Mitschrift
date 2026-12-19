@@ -10,7 +10,7 @@ import { IconBtn } from './ui';
 /** Rückgängig/Wiederholen – immer sichtbar, weil iPad und Handy kein ⌘Z haben. */
 export function HistoryButtons({ history }: { history: CanvasHistory }) {
   return (
-    <div className="ws-tb-group">
+    <div className="ws-tb-group ws-tb-hist">
       <IconBtn icon="undo" label={`Rückgängig (${formatShortcut('⌘Z')})`} onClick={history.undo} disabled={!history.canUndo} />
       <IconBtn icon="redo" label={`Wiederholen (${formatShortcut('⇧⌘Z')})`} onClick={history.redo} disabled={!history.canRedo} />
     </div>
@@ -39,8 +39,7 @@ export function WindowTools({ mobile, zoom, inspectorOpen, toggleInspector, onPr
   const open = (kind: 'zoom' | 'present') => (e: React.MouseEvent<HTMLElement>) => setMenu(menu?.kind === kind ? null : { kind, el: e.currentTarget });
   const close = () => setMenu(null);
   return (
-    <>
-      <span className="ws-tb-spacer" />
+    <div className="ws-tb-end">
       {!mobile && (
         <div className="ws-tb-group">
           <button type="button" className="ws-btn has-text ws-zoom" onClick={open('zoom')} aria-label="Zoom" aria-haspopup="menu" title={`Zoom (${formatShortcut('⌘+')} / ${formatShortcut('⌘−')})`}>
@@ -91,6 +90,6 @@ export function WindowTools({ mobile, zoom, inspectorOpen, toggleInspector, onPr
           </div>
         </Popover>
       )}
-    </>
+    </div>
   );
 }
