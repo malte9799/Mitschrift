@@ -4,16 +4,27 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
 ## Unveröffentlicht
 
+Zwei neue Notizarten: Präsentationen mit frei gestalteten Folien und Handschrift für Stift und Tablet. Beide sind gleich aufgebaut – Werkzeuge oben, Folien oder Seiten links, Einstellungen in der rechten Seitenleiste – und lassen sich auch als Block in normale Notizen setzen.
+
+### Präsentationen
+- **Neue Notizart Präsentation:** Folien mit Textfeldern, Formen und Bildern frei gestalten, wie in Keynote. Anlegen geht über Ablage → Neue Präsentation, den Pfeil neben „Neues Dokument“ oder die Befehlspalette. Themen ändern Farben und Schriften aller Folien auf einmal.
+- **Übergänge und Aufbauten:** Jede Folie bekommt ihren eigenen Übergang, Elemente erscheinen auf Wunsch Schritt für Schritt. „Magisch bewegen“ lässt gleiche Objekte von einer Folie zur nächsten fließen, samt Größe, Farbe und Form.
+- **Vorführen:** Im Vollbild mit Laserpointer, Folienübersicht und schwarzem Bildschirm. Die Referentenansicht zeigt dir in einem eigenen Fenster die nächste Folie, deine Notizen und die Laufzeit.
+- **Importieren:** Ablage → Importieren → Präsentation … liest PowerPoint (.pptx) und OpenDocument (.odp) ein, Keynote nur eingeschränkt. Texte, Formen, Linien, Bilder und Referentennotizen bleiben bearbeitbar; Animationen und Folienmaster kommen nicht mit.
+- **Als Block im Text:** `/Präsentation` setzt eine Folienkarte in eine normale Notiz. Sie kann auch auf eine vorhandene Präsentation zeigen und bleibt dann immer auf deren Stand.
+- **KI-Agenten:** Verbundene Agenten können Präsentationen lesen und, wenn du das Schreiben erlaubst, anlegen und ändern.
+
 ### Handschrift
-- **Neue Notizart Handschrift:** Schreiben und Zeichnen direkt auf Seiten, wie in GoodNotes. Anlegen geht über Ablage → Neue Handschrift, die Vorlage „Handschrift“ oder die Befehlspalette; in der Seitenleiste und der Suche steht sie mit einem Stift-Symbol (`ist:handschrift`).
-- **Werkzeuge:** Kugelschreiber, Füller, Pinsel und Bleistift, dazu ein Textmarker, der unter der Schrift liegt. Radierer (ganze Striche, genau oder nur Textmarker), Lasso zum Verschieben, Skalieren, Färben und Kopieren sowie ein Formwerkzeug für Linie, Rechteck, Ellipse und Dreieck. Rückgängig und Wiederholen mit ⌘Z und ⇧⌘Z.
+- **Neue Notizart Handschrift:** Schreiben und Zeichnen direkt auf Seiten, wie in GoodNotes. Anlegen geht über Ablage → Neue Handschrift, den Pfeil neben „Neues Dokument“ oder die Befehlspalette; in Seitenleiste und Suche steht sie mit einem Stift-Symbol (`ist:handschrift`).
+- **Werkzeuge:** Kugelschreiber, Füller, Pinsel und Bleistift, dazu ein Textmarker, der unter der Schrift liegt. Radierer (ganze Striche, genau oder nur Textmarker), Lasso zum Verschieben, Skalieren, Färben und Kopieren sowie ein Formwerkzeug für Linie, Rechteck, Ellipse und Dreieck. Jeder Strich lässt sich einzeln mit ⌘Z zurücknehmen.
 - **Stift und Finger:** Der Apple Pencil schreibt mit Druckstärke, der Finger scrollt, zwei Finger zoomen. Sobald ein Stift erkannt wurde, bleibt der Finger beim Scrollen, und der Handballen wird ignoriert. Am Mac zeichnen Maus und Trackpad; Tasten P, H, E und L wechseln die Werkzeuge.
-- **Seiten und Vorlagen:** Leer, Liniert, Eng liniert, Kariert, Gepunktet und Cornell in A4, A5, US Letter oder Quadrat, hoch oder quer. Die Seitenübersicht springt zu Seiten, dupliziert, verschiebt und löscht sie.
+- **Seiten und Papier:** Leer, Liniert, Eng liniert, Kariert, Gepunktet und Cornell in A4, A5, US Letter oder Quadrat, hoch oder quer. Eingestellt wird das rechts unter „Seite“. In der Seitenleiste links sortierst du Seiten durch Ziehen um, duplizierst und löschst sie.
+- **Vorführen:** „Präsentieren“ zeigt die Seiten einer Handschrift im Vollbild, mit Pfeiltasten, Wischen und Laserpointer.
 - **Als Block im Text:** Über `/Handschrift` lässt sich Handschrift auch in normale Notizen einbetten. Im Text erscheint eine Vorschau der aktuellen Seite mit Blättern; „Bearbeiten“ öffnet die volle Arbeitsfläche im Vollbild, „Fertig“ oder Esc schließt sie wieder.
-- **Export:** Eine Seite als PNG, die ganze Notiz als PDF. In HTML erscheinen die Seiten als Bilder, in Markdown und Text als Platzhalter „[Handschrift: N Seiten]“.
+- **Export:** Unter Ablage → Exportieren die ganze Notiz als PDF oder HTML, die aktuelle Seite als PNG oder SVG. In Markdown und Text steht für einen Handschrift-Block der Platzhalter „[Handschrift: N Seiten]“.
 - **Sync:** Jeder Strich wird einzeln abgeglichen, sodass sich gleichzeitiges Schreiben auf zwei Geräten nicht gegenseitig überschreibt. Handschrift wird noch nicht durchsucht und nicht in Text umgewandelt.
-- **Handschrift importieren:** Ablage → Importieren → Handschrift importieren … liest Xournal++ (.xopp), Xournal (.xoj) und InkML (.inkml) ein. Jede Datei wird eine neue Handschrift-Notiz mit Strichen, Farben, Textmarker und Seitenvorlage; Bilder, Textfelder und PDF-Hintergründe werden übersprungen und in der Zusammenfassung gezählt. Am Handy steht der Eintrag unter „Mehr“.
-- **PDF importieren und beschriften:** Ablage → Importieren → Handschrift importieren … nimmt jetzt auch PDFs (z. B. Folien, Arbeitsblätter oder aus GoodNotes/Notability exportierte Dateien): Jede PDF-Seite wird ein Seitenhintergrund im Originalformat, auf dem du schreibst; Tinten-Anmerkungen im PDF werden zu echten Strichen. In einer bestehenden Handschrift fügt Seite → PDF einfügen … die Seiten hinter der aktuellen ein, Seite → Hintergrund entfernen löst das Bild wieder. Die Hintergründe erscheinen auch in Vorschau, Seitenübersicht sowie in PNG-, PDF- und HTML-Export. PDF-Seiten liegen als Bild nur auf diesem Gerät, bis Dateien zwischen Geräten abgeglichen werden.
+- **Importieren:** Ablage → Importieren → Handschrift … liest Xournal++ (.xopp), Xournal (.xoj), InkML (.inkml) und PDF ein. Striche, Farben, Textmarker und Papier kommen mit; was nicht übernommen wurde, steht danach in der Zusammenfassung. Am Handy steht der Eintrag unter „Mehr“.
+- **PDF beschriften:** Jede PDF-Seite wird ein Seitenhintergrund im Originalformat, auf dem du schreibst; Tinten-Anmerkungen im PDF werden zu echten Strichen. In einer bestehenden Handschrift fügt rechts Seite → PDF einfügen … die Seiten hinter der aktuellen ein. Die Hintergründe liegen vorerst nur auf dem Gerät, auf dem du importiert hast.
 
 ## 1.3.0
 

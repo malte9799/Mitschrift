@@ -26,6 +26,8 @@ const page: HandbuchPage = {
       ),
       p('Interaktive Blöcke werden dabei in eine lesbare Form gebracht: Karteikarten und Quiz als Tabelle mit Fragen und Antworten, Diagramme und Zeitstrahl als beschriftete Liste, der Funktionsplotter als Grafik, Sammlungen als Tabelle.'),
 
+      p('Bei einer ', noteLink('handschrift', 'Handschrift'), ' gibt es statt der Textformate PDF, HTML und die aktuelle Seite als Bild (PNG oder SVG). Eine ', noteLink('praesentationen', 'Präsentation'), ' wird mit den Texten und Notizen ihrer Folien exportiert, noch nicht als Folienbilder.'),
+
       h2('Drucken'),
       p(b('Ablage → Drucken …'), ' oder ', kbd('⌘P'), ' öffnet den Druckdialog für die aktuelle Notiz. Das Ergebnis ist für Papier gestaltet: ohne Seitenleiste und Menüs, in gut lesbarer Schrift.'),
       h3('Seiten selbst festlegen'),
@@ -58,6 +60,7 @@ const page: HandbuchPage = {
         [b('Markdown-Dateien …'), ' – eine oder mehrere ', b('.md'), '-Dateien (und Bilder dazu) auswählen.'],
         [b('Ordner (Obsidian, Notion) …'), ' – einen ganzen Ordner wählen, zum Beispiel deinen Obsidian-Vault. Bei Notion exportierst du als „Markdown & CSV“, entpackst die ZIP-Datei und wählst den Ordner.'],
         [b('Präsentation …'), ' – PowerPoint (.pptx), OpenDocument (.odp) oder Keynote (eingeschränkt). Mehr dazu unter ', noteLink('praesentationen', 'Präsentationen'), '.'],
+        [b('Handschrift …'), ' – PDF, Xournal++ oder InkML. Mehr dazu unter ', noteLink('handschrift', 'Handschrift'), '.'],
       ),
       table(
         ['Im Original', 'In Mitschrift'],

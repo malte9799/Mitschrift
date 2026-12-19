@@ -83,6 +83,7 @@ export const inkDebugPages = [writing, shapes];
 const doc: DebugDoc = {
   key: 'ink',
   title: 'Debug: Handschrift',
+  version: 2,
   doc: { type: 'doc', content: [inkToJSON({ pages: [writing, shapes, empty] })] },
 };
 export default doc;

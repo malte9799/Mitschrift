@@ -17,14 +17,14 @@ const page: HandbuchPage = {
       h2('Eine Präsentation anlegen'),
       ul(
         [b('Ablage › Neue Präsentation'), ' im Menü.'],
-        ['In der Seitenleiste auf den Pfeil neben ', b('Neues Dokument'), ' klicken und ', b('Präsentation'), ' wählen.'],
+        ['In der Seitenleiste auf den Pfeil neben ', b('Neues Dokument'), ' klicken und ', b('Neue Präsentation'), ' wählen.'],
         ['Über die Befehlspalette (', kbd('⌘K'), '): „Neue Präsentation“ tippen.'],
       ),
       p('Du bekommst eine Titelfolie. Alles Weitere fügst du an der linken Folienleiste und in der Werkzeugleiste hinzu.'),
 
       h2('Folien bearbeiten'),
       ul(
-        [b('Folien'), ': Links siehst du alle Folien als Miniaturen. Mit dem Plus legst du eine neue an, per Ziehen sortierst du um, per Rechtsklick duplizierst, überspringst oder löschst du sie.'],
+        [b('Folien'), ': Links siehst du alle Folien als Miniaturen. Mit dem Plus legst du eine neue an, per Ziehen sortierst du um, per Rechtsklick oder über ', b('…'), ' duplizierst, überspringst oder löschst du sie. Am Handy liegt die Leiste unten.'],
         [b('Layouts'), ': Titel, Titel und Inhalt, zwei Spalten, Zitat und weitere – ein Layout setzt nur Platzhalter; du kannst alles danach frei verschieben.'],
         [b('Textfelder'), ': Doppelklick auf ein Feld, dann tippen. Fett, kursiv, Listen und Überschriften gehen wie im Rest von Mitschrift.'],
         [b('Formen'), ': Rechteck, Ellipse, Pfeil, Stern und mehr. Füllung, Rand und Transparenz stellst du rechts ein; in Formen kannst du auch schreiben.'],
@@ -59,7 +59,7 @@ const page: HandbuchPage = {
       ),
 
       h2('Vorführen und Referentenansicht'),
-      p('Starte mit ', b('Präsentieren'), ' im Editor – ab der ersten oder der aktuellen Folie.'),
+      p('Starte mit ', b('Präsentieren'), ' oben rechts. Der Pfeil daneben bietet den Start ab der ersten oder der aktuellen Folie und die Referentenansicht.'),
       table(
         ['Taste', 'Aktion'],
         [[kbd('→'), ', ', kbd('Leertaste'), ', ', kbd('↵')], 'Weiter (zeigt auch den nächsten Aufbau)'],
