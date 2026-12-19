@@ -84,6 +84,12 @@ export function Toolbar(p: Props) {
             </button>
           </div>
           <span className="ws-tb-sep" />
+          {/* Handy: nur die aktuelle Farbe; ein Tipp darauf zeigt Farben, Breite und Stiftart. Vorn, damit er neben „Fertig“ sichtbar bleibt. */}
+          {drawId && mobile && (
+            <button type="button" className="ws-btn" aria-label="Farbe und Breite" aria-haspopup="dialog" title="Farbe und Breite" onClick={(e) => setMenu(menu?.kind === 'tool' ? null : { kind: 'tool', el: e.currentTarget })}>
+              <span className="ik-swatch" style={{ background: prefs.color[drawId] }} />
+            </button>
+          )}
           <div className="ws-tb-group" role="group" aria-label="Werkzeug">
             {tool('pen', TOOL_LABELS[prefs.penType], <InkIcon name="pen" />, 'P')}
             {tool('highlighter', 'Textmarker', <Icon name="marker" />, 'H')}
@@ -92,12 +98,6 @@ export function Toolbar(p: Props) {
             {tool('shape', 'Form zeichnen', <Icon name="shapeRect" />, 'S')}
             {tool('laser', 'Laserpointer', <Icon name="laser" />, 'O')}
           </div>
-          {/* Handy: nur die aktuelle Farbe; ein Tipp darauf zeigt Farben, Breite und Stiftart. */}
-          {drawId && mobile && (
-            <button type="button" className="ws-btn" aria-label="Farbe und Breite" aria-haspopup="dialog" title="Farbe und Breite" onClick={(e) => setMenu(menu?.kind === 'tool' ? null : { kind: 'tool', el: e.currentTarget })}>
-              <span className="ik-swatch" style={{ background: prefs.color[drawId] }} />
-            </button>
-          )}
           {drawId && !mobile && (
             <>
               <span className="ws-tb-sep" />
