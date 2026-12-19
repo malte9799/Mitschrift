@@ -112,7 +112,7 @@ const page: HandbuchPage = {
       h3('Markdown einfügen und kopieren'),
       p('Kopierst du Markdown-Text aus einem Chat, einem Editor oder einer ', code('.md'), '-Datei und fügst ihn mit ', kbd('⌘V'), ' ein, baut Mitschrift daraus echte Blöcke: Überschriften, Listen, Checklisten, Tabellen, Codeblöcke, Formeln (', code('$…$'), ', ', code('$$…$$'), '), Fußnoten (', code('[^1]'), ') und sogar Hinweis-Kästen im GitHub-Stil (', code('> [!NOTE]'), ', ', code('> [!TIP]'), ' …).'),
       p('Umgekehrt landet alles, was du in Mitschrift kopierst, zusätzlich als Markdown in der Zwischenablage. Fügst du es in einen reinen Texteditor ein, bekommst du sauberes Markdown; in Word oder einer E-Mail bleibt die Formatierung erhalten.'),
-      tip('Text von Webseiten, aus Word oder anderen Notiz-Apps behält beim Einfügen seine Struktur – Überschriften, Listen und Fettdruck kommen also mit.'),
+      tip('Text von Webseiten, aus Word oder anderen Notiz-Apps behält beim Einfügen seine Struktur – Überschriften, Listen und Fettdruck kommen also mit. Liefert eine App wie Craft zusätzlich Markdown, nimmt Mitschrift das: So bleiben auch Bilder, Tabellen und Zeilenumbrüche erhalten.'),
       note('Noch mehr Formate – Formeln, Fußnoten, Codeblöcke – erklärt das Kapitel ', noteLink('bloecke-formeln-code', 'Formeln, Code & Fußnoten'), '. ', i('Alle'), ' Kürzel auf einen Blick stehen unter ', noteLink('tastenkuerzel', 'Tastenkürzel'), '.'),
     ],
   }),

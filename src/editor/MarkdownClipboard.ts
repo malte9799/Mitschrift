@@ -1,24 +1,12 @@
 import { Extension } from '@tiptap/core';
 import { DOMSerializer, type Node as ProseNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { marked } from 'marked';
 import { blockHtml } from '@/export/html';
 import { blocksToMarkdown } from '@/export/text';
 import type { PMNode } from '@/export/model';
-
-/** Zeilen, die fast nur in Markdown vorkommen (Überschrift, Liste, Zitat, Code-Zaun, Tabelle, Toggle …). */
-const MD_LINE = /^(<details>|#{1,6}\s|\s*[-*+]\s+\[[ xX]\]\s|\s*[-*+]\s|\s*\d+[.)]\s|>\s?|```|~~~|\|.*\|\s*$|(-{3,}|\*{3,}|_{3,})\s*$|\[\^[^\]]+\]:)/m;
-/** Inline-Markdown: **fett**, `code`, [Link](url), ![Bild](url), $Formel$, [^Fußnote]. */
-const MD_INLINE = /(\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|!?\[[^\]\n]*\]\([^)\s]+\)|\$[^\s$](?:[^$\n]*?[^\s$\\])?\$|\[\^[^\]\n]+\])/;
-
-function looksLikeMarkdown(text: string) {
-  return MD_LINE.test(text) || MD_INLINE.test(text);
-}
-
-/** Echte Rich-Text-Quellen (Webseite, Word, andere Notiz-Apps) bringen Struktur-Tags mit – dann deren HTML nehmen. */
-function htmlHasStructure(html: string) {
-  return /<(h[1-6]|ul|ol|li|table|pre|blockquote|strong|b|em|i|a|img)[\s>]/i.test(html);
-}
+import { escapeLoneAsterisks, escapePercent, pasteSource } from './pasteSource';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -81,17 +69,18 @@ function extractMathAndFootnotes(md: string): string {
     }
     if (inFence) return line;
     const block = /^\$\$(.+)\$\$$/.exec(line.trim());
-    if (block) return `<div data-math-block data-latex="${esc(block[1].trim())}"></div>`;
+    if (block) return `<div data-math-block data-latex="${esc(escapePercent(block[1].trim()))}"></div>`;
     return line
-      .replace(/(?<![$\\\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\$)/g, (_m, latex: string) => `<span data-math-inline data-latex="${esc(latex)}"></span>`)
+      .replace(/(?<![$\\\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\$)/g, (_m, latex: string) => `<span data-math-inline data-latex="${esc(escapePercent(latex))}"></span>`)
       .replace(/\[\^([^\]\n]+)\]/g, (m, id: string) => (footnotes.has(id) ? `<sup data-footnote data-footnote="${esc(footnotes.get(id)!)}"></sup>` : m));
   });
   return out.join('\n');
 }
 
-/** Markdown → HTML, das die eigenen Knoten (Checklisten, Hinweise, Mermaid, Formeln, Fußnoten) beim Einlesen wiedererkennen. */
-export function markdownToHtml(md: string) {
-  const doc = new DOMParser().parseFromString(marked.parse(extractMathAndFootnotes(md), { async: false, gfm: true }), 'text/html');
+/** Markdown → HTML, das die eigenen Knoten (Checklisten, Hinweise, Mermaid, Formeln, Fußnoten) beim Einlesen wiedererkennen. `breaks`: einfache Zeilenumbrüche bleiben erhalten. */
+export function markdownToHtml(md: string, { breaks = false } = {}) {
+  const source = extractMathAndFootnotes(breaks ? escapeLoneAsterisks(md) : md);
+  const doc = new DOMParser().parseFromString(marked.parse(source, { async: false, gfm: true, breaks }), 'text/html');
 
   // Checklisten: <li><input type=checkbox> … → Tiptap-TaskList.
   doc.querySelectorAll('li > input[type="checkbox"]:first-child').forEach((box) => {
@@ -142,6 +131,16 @@ export function markdownToHtml(md: string) {
   return doc.body.innerHTML;
 }
 
+/** Fügt den Text-Teil der Zwischenablage als Markdown ein, wenn er die bessere Quelle ist; sonst `false`. */
+export function pasteMarkdown(view: EditorView, text: string, html: string) {
+  // Im Codeblock bleibt Text Text.
+  if (!text || view.state.selection.$from.parent.type.spec.code) return false;
+  const source = pasteSource(text, html);
+  if (source === 'html') return false;
+  // Ohne das Original-Event, sonst landet der Paste wieder in `handlePaste`.
+  return view.pasteHTML(markdownToHtml(text, { breaks: source === 'app' }));
+}
+
 /** Blöcke, die ihre Daten nur in Attributen tragen – ihr HTML wäre in anderen Apps leer. */
 const DATA_BLOCKS = ['mermaid', 'whiteboard', 'svg', 'quiz', 'matching', 'ordering', 'freetext', 'flashcards', 'collection', 'diagram', 'plot', 'timeline'];
 
@@ -187,14 +186,7 @@ export const MarkdownClipboard = Extension.create({
           },
           handlePaste(view, event) {
             const data = event.clipboardData;
-            const text = data?.getData('text/plain');
-            if (!text || !looksLikeMarkdown(text)) return false;
-            // Im Codeblock bleibt Text Text.
-            if (view.state.selection.$from.parent.type.spec.code) return false;
-            const html = data?.getData('text/html');
-            if (html && htmlHasStructure(html)) return false;
-            // Ohne das Original-Event, sonst landet der Paste wieder hier.
-            return view.pasteHTML(markdownToHtml(text));
+            return pasteMarkdown(view, data?.getData('text/plain') ?? '', data?.getData('text/html') ?? '');
           },
         },
       }),

@@ -2,6 +2,12 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Behoben
+- **Einfügen aus Craft:** Aus Craft kopierte Notizen verloren beim Einfügen Bilder (nur „Image.png“ als Text), Überschriften und Tabellen, und a), b), c) wurden als eigene Nummern weitergezählt. Liefert eine App neben dem formatierten Text auch Markdown mit, nimmt Mitschrift jetzt das Markdown. Das gilt für ⌘V und für „Einsetzen“ im Menü; Text von Webseiten und aus Word kommt an wie bisher.
+- **Prozentzeichen in Formeln:** In eingefügten Formeln wie `$x = a*100%$` verschwand das Prozentzeichen. Jetzt bleibt es stehen.
+
 ## 1.2.0
 
 Sync ist keine Beta mehr, Anmelden geht mit Passkey und in der Desktop-App über den Browser. Dazu eine eigene Seite „Verbinden“ und ein Assistent unten rechts (Beta).
