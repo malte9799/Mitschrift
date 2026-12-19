@@ -1,6 +1,6 @@
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { Schema } from '@tiptap/pm/model';
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
 import { noteExtensions, collabNoteExtensions } from './extensions';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
@@ -42,6 +42,11 @@ interface NoteEditorProps {
   collab?: NoteCollab;
   /** Zusätzliche Block-Typen, z. B. die nur im Handbuch vorkommenden. Beim Mounten festgelegt. */
   extensions?: AnyExtension[];
+  /**
+   * Eigene Oberfläche statt Text-Editor (Präsentationsnotizen): Der Editor läuft unsichtbar weiter
+   * (Speichern, Sync, Rückgängig), gezeigt wird nur, was `renderBody` liefert.
+   */
+  renderBody?: (editor: Editor) => ReactNode;
 }
 
 /**
@@ -94,7 +99,7 @@ function cursorUser(clientId: number, user?: AccountUser | null) {
   return { name: user.name?.trim() || user.email.split('@')[0], color: colors[h % colors.length] };
 }
 
-export function NoteEditor({ noteId, content, onChange, learning, onEditorReady, collab, extensions = [] }: NoteEditorProps) {
+export function NoteEditor({ noteId, content, onChange, learning, onEditorReady, collab, extensions = [], renderBody }: NoteEditorProps) {
   const { snippets } = useSnippets();
   const { user } = useSession();
   const snippetsRef = useRef(snippets);
@@ -224,6 +229,21 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady,
   }, [editor, learning, locked]);
 
   if (!editor) return null;
+
+  if (renderBody)
+    return (
+      <div className="c-editor is-custom">
+        {locked && (
+          <p className="c-editor-locked" role="alert">
+            Diese Notiz enthält Inhalte, die Mitschrift nicht darstellen kann. Bearbeiten ist gesperrt, damit nichts überschrieben wird.
+          </p>
+        )}
+        <div hidden>
+          <EditorContent editor={editor} />
+        </div>
+        {renderBody(editor)}
+      </div>
+    );
 
   return (
     <div className={`c-editor${learning ? ' is-learning' : ''}`}>

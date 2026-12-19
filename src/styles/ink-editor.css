@@ -1,0 +1,76 @@
+/* Handschrift-Editor (blocks/ink/editor). Präfix ik-; die gemeinsame Hülle steht in workspace.css. Mobil nur in @media (max-width:760px). */
+
+/* Leiste und Werkzeug-Optionen */
+.ik-width span{display:block;border-radius:50%;background:currentColor}
+.ik-swatch{position:relative;width:24px;height:24px;margin:4px 3px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0;flex:none}
+.ik-swatch.is-active{box-shadow:0 0 0 2px var(--accent)}
+.ik-swatch.ik-paper{border-radius:7px;width:30px}
+.ik-swatch-custom{background:conic-gradient(#f44,#fa0,#ee3,#4c4,#4bf,#85f,#f44);overflow:hidden}
+.ik-swatch-custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:0}
+.ik-current{display:none;gap:5px}
+.ik-current-color{width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:2px solid var(--card);box-shadow:0 0 0 1.5px var(--ink-faint);flex:none}
+/* Feste Fläche: Der Punkt wächst darin, ohne die Leiste zu verschieben. */
+.ik-current-width{display:grid;place-items:center;width:18px;height:18px;flex:none}
+.ik-current-width span{display:block;border-radius:50%;background:currentColor}
+@container ws-tools (max-width:815px){.ik-widths{display:none}.ik-current{display:inline-flex}.ik-current-color{display:none}}
+@container ws-tools (max-width:700px){.ik-colors{display:none}.ik-current-color{display:block}}
+@container ws-tools (max-width:610px){.ik-new .has-text span{display:none}}
+@container ws-tools (max-width:555px){.ik-finger{display:none}}
+@container ws-tools (max-width:385px){.ik-current-width{display:none}}
+@media (pointer:coarse){
+  @container ws-tools (max-width:960px){.ik-widths{display:none}.ik-current{display:inline-flex}.ik-current-color{display:none}}
+  @container ws-tools (max-width:790px){.ik-colors{display:none}.ik-current-color{display:block}}
+}
+.ik-palette{display:flex;flex-wrap:wrap;gap:2px}
+.ik-sample{display:block;width:100%;height:44px;border-radius:var(--radius-xs);background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.ik-pens{display:flex;flex-wrap:wrap;gap:6px}
+.ik-chip{height:30px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--card);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
+.ik-chip:hover{background:var(--hover)}
+.ik-chip.is-active{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+.b-pop.ik-pop{width:290px;max-width:calc(100vw - 16px);max-height:min(560px,calc(100dvh - 24px));overflow-y:auto;padding:2px 14px;font-size:13.5px}
+.b-pop.ik-tplpop{width:290px;max-width:calc(100vw - 16px);padding:12px}
+.ik-templates{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ik-template{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;padding:6px 4px;border:0;border-radius:8px;background:none;color:var(--ink-soft);font:inherit;font-size:11.5px;cursor:pointer}
+.ik-template img{display:block;max-width:100%;max-height:74px;border-radius:3px;box-shadow:0 0 0 1px var(--line)}
+.ik-template:hover{background:var(--hover);color:var(--ink)}
+.ik-template.is-active{color:var(--accent);font-weight:600}
+.ik-template.is-active img{box-shadow:0 0 0 2px var(--accent)}
+.ik-swatch:focus-visible,.ik-chip:focus-visible,.ik-template:focus-visible,.ik-addpage:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ik-thumb{display:block;overflow:hidden}
+.ik-thumb img{display:block;width:100%;height:100%}
+
+/* Seiten */
+.ik-scroll{flex:1 1 0;min-width:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;background:var(--paper-2);--ik-s:1}
+.ik-pages{--ik-pad:28px;min-width:100%;width:max-content;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:6px;padding:var(--ik-pad) var(--ik-pad) 80px}
+.ik-page-wrap{display:flex;flex-direction:column;align-items:center;flex:none}
+.ik-page{position:relative;flex:none;width:calc(var(--pw) * var(--ik-s) * 1px);box-shadow:var(--shadow);border-radius:2px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ik-scroll.is-readonly .ik-page{touch-action:none}
+.ik-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.ik-over{pointer-events:auto;-webkit-tap-highlight-color:transparent}
+.ik-scroll[data-tool="pen"] .ik-over,.ik-scroll[data-tool="highlighter"] .ik-over,.ik-scroll[data-tool="shape"] .ik-over{cursor:crosshair}
+.ik-scroll[data-tool="eraser"] .ik-over{cursor:none}
+.ik-scroll[data-tool="laser"] .ik-over{cursor:crosshair}
+.ik-scroll[data-tool="lasso"] .ik-over{cursor:default}
+.ik-scroll.is-readonly .ik-over{cursor:default}
+.ik-page-no{font-size:11.5px;color:var(--ink-faint);padding:6px 0 14px}
+.ik-addpage{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 18px;border:1.5px dashed var(--line);border-radius:var(--radius-sm);background:none;color:var(--ink-soft);cursor:pointer;margin-top:4px}
+.ik-addpage:hover{background:var(--hover);color:var(--ink)}
+.ik-addpage svg{width:16px;height:16px}
+
+/* Auswahl-Leiste (Lasso) */
+.ik-selbar{position:absolute;z-index:3;transform:translate(-50%,calc(-100% - 10px));display:flex;align-items:center;gap:2px;padding:3px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);touch-action:manipulation;white-space:nowrap}
+.ik-selbar.is-below{transform:translate(-50%,10px)}
+.ik-page.is-dragging .ik-selbar{display:none}
+.ik-danger:hover:not(:disabled){background:var(--red-bg);color:var(--red)}
+.ik-selbar-colors{display:flex;align-items:center;gap:2px;padding:0 4px}
+.ik-selbar .ik-swatch{margin:7px 3px;width:24px;height:24px}
+
+@media (max-width:760px){
+  .ik-chip{height:38px}
+  /* Neue Seiten legt die Leiste unten an, den Finger-Schalter gibt es in den Optionen. */
+  .ik-new,.ik-finger{display:none}
+  .ik-swatch{width:28px;height:28px}
+}
+@media (min-width:761px){
+  .ws-root.is-embedded .ik-scroll{border-radius:var(--radius-sm)}
+}

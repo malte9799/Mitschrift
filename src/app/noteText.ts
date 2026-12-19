@@ -1,8 +1,10 @@
 import type { Note } from '@/storage';
+import { normalizeSlide, slideTexts, type SlideData } from '@/blocks/presentation/model';
 
 interface JsonNode {
   type?: string;
   text?: string;
+  attrs?: Record<string, unknown>;
   content?: JsonNode[];
 }
 
@@ -21,6 +23,11 @@ function extract(content: string): string {
   const parts: string[] = [];
   const walk = (n: JsonNode) => {
     if (n.text) parts.push(n.text);
+    // Folientexte stecken in den Attributen, nicht im Inhalt.
+    if (n.type === 'presentationSlide') {
+      const d = normalizeSlide(n.attrs?.data as SlideData | undefined);
+      parts.push(...[...slideTexts(d), d.notes].filter((t) => t.trim()).map((t) => t + ' '));
+    }
     if (n.content) {
       n.content.forEach(walk);
       parts.push(' ');

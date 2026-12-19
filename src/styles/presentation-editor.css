@@ -1,0 +1,85 @@
+/* Folien-Editor (blocks/presentation/editor). Präfix pe-; die gemeinsame Hülle steht in workspace.css. Mobil nur in @media (max-width:760px). */
+
+.pe-swatch:focus-visible,.pe-color:focus-visible,.pe-layout:focus-visible,.pe-theme:focus-visible,.pe-notes-head:focus-visible,.pe-stage:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Arbeitsfläche */
+.pe-stage{flex:1 1 0;min-height:0;min-width:0;display:flex;overflow:auto;background:var(--paper-2);outline:none}
+.pe-stage-inner{margin:auto;box-sizing:content-box;flex:none}
+.pe-slide-wrap{position:relative;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 6px 28px -8px rgba(0,0,0,.28);touch-action:none;user-select:none;-webkit-user-select:none;cursor:default}
+.pe-layer{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+.pe-sel{position:absolute;box-sizing:border-box;outline:solid var(--accent);transform-origin:50% 50%;pointer-events:none}
+.pe-sel.is-thin{outline-color:color-mix(in srgb,var(--accent) 70%,transparent)}
+.pe-sel.is-line{outline:none}
+.pe-sel.is-group{outline-style:dashed}
+.pe-sel.is-locked{outline-style:dotted}
+.pe-handle{position:absolute;box-sizing:border-box;border:solid var(--accent);background:#fff;border-radius:2px;pointer-events:auto;touch-action:none}
+.pe-handle.pe-rot{border-radius:50%;cursor:grab}
+.pe-rot-stem{position:absolute;left:50%;background:var(--accent);pointer-events:none}
+.pe-h-n,.pe-h-s{cursor:ns-resize}
+.pe-h-e,.pe-h-w{cursor:ew-resize}
+.pe-h-nw,.pe-h-se{cursor:nwse-resize}
+.pe-h-ne,.pe-h-sw{cursor:nesw-resize}
+.pe-guide{position:absolute;background:#FF3B8D;pointer-events:none}
+.pe-marquee{position:absolute;box-sizing:border-box;border:solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);pointer-events:none}
+.pe-layer .pe-editing{pointer-events:auto;outline:2px solid var(--accent);cursor:text;user-select:text;-webkit-user-select:text}
+.pe-editing .ps-text{cursor:text}
+.pe-pm{outline:none;min-height:1em;caret-color:currentColor}
+.pe-pm p.is-editor-empty:first-child::before{content:none}
+.pe-editing .ps-text h1,.pe-editing .ps-text h2,.pe-editing .ps-text h3{margin:0;font-weight:700;line-height:inherit}
+.pe-editing .ps-text h1{font-size:1.6em}
+.pe-editing .ps-text h2{font-size:1.3em}
+.pe-editing .ps-text h3{font-size:1.1em}
+.pe-editing .ps-text ul{list-style:disc}
+.pe-editing .ps-text ul ul{list-style:circle}
+
+/* Referentennotizen */
+.pe-notes{flex:none;border-top:1px solid var(--line);background:var(--card)}
+.pe-notes-head{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 12px;border:0;background:none;color:var(--ink-soft);font-size:12.5px;font-weight:600;cursor:pointer;text-align:left}
+.pe-notes-head:hover{color:var(--ink)}
+.pe-notes-chev{transition:transform .15s var(--ease);transform:rotate(-90deg)}
+.pe-notes.is-open .pe-notes-chev{transform:none}
+.pe-notes-text{display:block;width:100%;box-sizing:border-box;height:96px;min-height:48px;max-height:40vh;resize:vertical;padding:4px 14px 12px;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;line-height:1.5;outline:none}
+
+/* Farben */
+.pe-color{width:34px;height:28px;padding:3px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--paper);cursor:pointer}
+.pe-color:hover{border-color:var(--ink-faint)}
+.pe-color-chip{display:block;width:100%;height:100%;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}
+.pe-color.is-none .pe-color-chip{background:linear-gradient(135deg,transparent 46%,#E5484D 46%,#E5484D 54%,transparent 54%)}
+.b-pop.pe-colorpop{width:244px;max-width:244px;padding:8px}
+.pe-swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:2px 8px 6px}
+.pe-swatch{height:30px;border-radius:7px;border:1px solid rgba(127,127,127,.35);cursor:pointer;padding:0}
+.pe-swatch.is-active{outline:2px solid var(--accent);outline-offset:2px}
+.pe-color-custom{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 2px;border-top:1px solid var(--line);margin-top:4px}
+.pe-color-custom label{display:flex;align-items:center;gap:8px;color:var(--ink-soft);font-size:12.5px}
+.pe-color-custom input[type=color]{width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
+
+/* Layouts, Themen */
+.b-pop.pe-layoutpop{max-width:372px;width:372px}
+.pe-layouts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px}
+.ws-tab .pe-layouts{grid-template-columns:repeat(2,1fr);padding:0}
+.pe-layout,.pe-theme{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink-soft);font-size:11.5px;cursor:pointer;min-width:0}
+.pe-layout > .ps-slide,.pe-theme > .ps-slide{border:1px solid var(--line);border-radius:3px;max-width:100%}
+.pe-layout:hover,.pe-theme:hover:not(:disabled){background:var(--hover)}
+.pe-layout.is-active,.pe-theme.is-active{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+.pe-themes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* Aufbau-Liste */
+.pe-buildlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.pe-buildlist li{display:flex;align-items:center;gap:2px;border-radius:7px}
+.pe-buildlist li.is-sel{background:var(--accent-bg)}
+.pe-build-pick{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:30px;padding:0 6px;border:0;background:none;color:var(--ink);cursor:pointer;text-align:left}
+.pe-build-n{width:18px;height:18px;border-radius:50%;background:var(--paper-2);display:flex;align-items:center;justify-content:center;font-size:11px;flex:none}
+.pe-build-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pe-build-t{font-size:11px;color:var(--ink-faint)}
+.pe-buildlist .ws-btn{height:26px;min-width:26px;padding:0}
+
+/* Nur lesen */
+.ws-root.is-readonly .pe-stage{cursor:default}
+
+/* In der Notizseite (Desktop): kein eigener Kasten – Leiste, Folien und Fläche liegen direkt auf der Seite, die Informationen in der rechten App-Leiste. */
+
+/* Handy */
+@media (max-width:760px){
+  .pe-notes-text{height:72px}
+  .pe-layouts{grid-template-columns:repeat(2,1fr)}
+}
