@@ -32,6 +32,10 @@ export interface Note {
   id: string;
   title: string;
   content: string;
+  /**
+   * Ordner als Pfad („Schule/Mathe“), `null` = kein Ordner. Gilt nur für Notizen der obersten Ebene:
+   * Unterseiten liegen dort, wo ihre oberste Notiz liegt (siehe `app/folders.ts`).
+   */
   folder: string | null;
   /** Übergeordnete Notiz (Verschachtelung); `null`/fehlend = oberste Ebene. */
   parentId?: string | null;
@@ -43,6 +47,16 @@ export interface Note {
   template?: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Ein Ordner. `path` enthält die Oberordner („Schule/Mathe“); der letzte Teil ist sein Name. */
+export interface FolderDef {
+  path: string;
+  /** Schlüssel aus `app/folderIcons.ts`; fehlt = Ordner-Symbol. */
+  icon?: string;
+  /** Farbton wie bei Tags oder eine eigene Farbe („#rrggbb“). */
+  color?: string;
+  description?: string;
 }
 
 /** Früherer Stand einer Notiz (Versionsverlauf). `at` ist der Zeitpunkt, zu dem dieser Stand zuletzt bearbeitet wurde. */
@@ -191,6 +205,10 @@ export interface StorageAdapter {
   /** Ersetzt die Definitionen. Werte in Notizen bleiben (auch von entfernten Eigenschaften) unberührt. */
   saveProperties(list: PropertyDef[]): Promise<void>;
 
+  /** Angelegte Ordner mit Aussehen. Ordner mit Notizen ergeben sich auch aus `Note.folder`, leere nur hieraus. */
+  listFolders(): Promise<FolderDef[]>;
+  saveFolders(list: FolderDef[]): Promise<void>;
+
   /** Lernstände aller Karteikarten. */
   listReviews(): Promise<CardReview[]>;
   /** Fügt Stände hinzu bzw. ersetzt sie (nach `id`) und entfernt die unter `removeIds`. */
@@ -251,6 +269,7 @@ export interface StorageDump {
   events?: CalendarEvent[];
   properties?: PropertyDef[];
   reviews?: CardReview[];
+  folders?: FolderDef[];
 }
 
 export interface MergeResult {

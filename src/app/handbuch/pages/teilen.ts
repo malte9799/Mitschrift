@@ -10,7 +10,7 @@ const page: HandbuchPage = {
   doc: () => ({
     type: 'doc',
     content: [
-      p('Du kannst eine einzelne Notiz oder einen ganzen Ordner mit anderen teilen – zum Lesen oder zum gemeinsamen Schreiben. Das klappt in jedem Vault, auch ohne Sync.'),
+      p('Du kannst eine einzelne Notiz oder eine Notiz samt allen Unterseiten mit anderen teilen – zum Lesen oder zum gemeinsamen Schreiben. Das klappt in jedem Vault, auch ohne Sync.'),
       note('Zum Einladen brauchst du ein Abo; wer eingeladen wird, braucht nur ein kostenloses Mitschrift-Konto.'),
 
       h2('So teilst du'),
@@ -19,7 +19,7 @@ const page: HandbuchPage = {
         ['E-Mail-Adresse eingeben und ', b('Einladen'), '. Wer noch kein Konto hat, bekommt eine Mail mit dem Hinweis, eins anzulegen – ohne Inhalt und ohne Schlüssel.'],
         ['Pro Person legst du fest: ', b('Kann lesen'), ' oder ', b('Kann bearbeiten'), '.'],
         ['Mit dem Link-Zugriff kann jeder mit dem Link lesen oder bearbeiten – ganz ohne Konto. Standard ist ', b('Nur eingeladene Personen'), '.'],
-        ['Ein ', b('Ordner'), ' ist eine Notiz samt allen Unterseiten – auch denen, die du später anlegst.'],
+        [b('Mit allen Unterseiten'), ' teilst du auch die, die du später anlegst. Ordner aus der Seitenleiste lassen sich nicht als Ganzes teilen.'],
       ),
       p('Was dir andere geteilt haben, findest du in der Seitenleiste unter ', b('Mit mir geteilt'), '.'),
 

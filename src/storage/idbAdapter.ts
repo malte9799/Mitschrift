@@ -1,6 +1,7 @@
 import { openDB, type DBSchema } from 'idb';
 import { activeDbName } from './appVaults';
-import type { CalendarEvent, CardReview, Note, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
+import { liftedPlace } from './place';
+import type { CalendarEvent, CardReview, FolderDef, Note, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from './types';
 
 interface MitschriftDB extends DBSchema {
   notes: { key: string; value: Note; indexes: { updatedAt: number } };
@@ -110,7 +111,7 @@ export function createIdbAdapter(dbName: string): StorageAdapter {
       const prev = await tx.store.get(id);
       if (!prev) return undefined;
       // Reines Verschieben im Baum zählt nicht als Bearbeitung – die Liste soll nicht umsortieren.
-      const onlyMove = Object.keys(patch).every((k) => k === 'parentId');
+      const onlyMove = Object.keys(patch).every((k) => k === 'parentId' || k === 'folder');
       const next = { ...prev, ...patch, updatedAt: onlyMove ? prev.updatedAt : Date.now() };
       await tx.store.put(next);
       await tx.done;
@@ -126,7 +127,7 @@ export function createIdbAdapter(dbName: string): StorageAdapter {
       await notes.delete(id);
       // Unterseiten nicht mitlöschen, sondern an die Eltern-Notiz hängen (ohne updatedAt zu ändern).
       for (const child of await notes.getAll()) {
-        if (child.parentId === id) await notes.put({ ...child, parentId: note?.parentId ?? null });
+        if (child.parentId === id) await notes.put({ ...child, ...liftedPlace(note) });
       }
       await tx.done;
     },
@@ -160,6 +161,14 @@ export function createIdbAdapter(dbName: string): StorageAdapter {
 
     async saveProperties(list) {
       await (await dbPromise).put('meta', list, 'properties');
+    },
+
+    async listFolders() {
+      return ((await (await dbPromise).get('meta', 'folders')) as FolderDef[] | undefined) ?? [];
+    },
+
+    async saveFolders(list) {
+      await (await dbPromise).put('meta', list, 'folders');
     },
 
     async listReviews() {
@@ -395,7 +404,7 @@ export function createIdbAdapter(dbName: string): StorageAdapter {
     async dumpAll() {
       const db = await dbPromise;
       const tx = db.transaction(['notes', 'tags', 'snippets', 'files', 'terms', 'events', 'meta']);
-      const [notes, tags, snippets, files, terms, events, properties, reviews] = await Promise.all([
+      const [notes, tags, snippets, files, terms, events, properties, reviews, folders] = await Promise.all([
         tx.objectStore('notes').getAll(),
         tx.objectStore('tags').getAll(),
         tx.objectStore('snippets').getAll(),
@@ -404,9 +413,10 @@ export function createIdbAdapter(dbName: string): StorageAdapter {
         tx.objectStore('events').getAll(),
         tx.objectStore('meta').get('properties') as Promise<PropertyDef[] | undefined>,
         tx.objectStore('meta').get('reviews') as Promise<CardReview[] | undefined>,
+        tx.objectStore('meta').get('folders') as Promise<FolderDef[] | undefined>,
       ]);
       await tx.done;
-      return { notes, tags, snippets, files, terms, events, properties: properties ?? [], reviews: reviews ?? [] };
+      return { notes, tags, snippets, files, terms, events, properties: properties ?? [], reviews: reviews ?? [], folders: folders ?? [] };
     },
 
     async mergeAll(dump: StorageDump) {
@@ -437,6 +447,11 @@ export function createIdbAdapter(dbName: string): StorageAdapter {
         const have = ((await tx.objectStore('meta').get('properties')) as PropertyDef[] | undefined) ?? [];
         const extra = dump.properties.filter((p) => !have.some((h) => h.id === p.id));
         if (extra.length) await tx.objectStore('meta').put([...have, ...extra], 'properties');
+      }
+      if (dump.folders?.length) {
+        const have = ((await tx.objectStore('meta').get('folders')) as FolderDef[] | undefined) ?? [];
+        const extra = dump.folders.filter((f) => !have.some((h) => h.path === f.path));
+        if (extra.length) await tx.objectStore('meta').put([...have, ...extra], 'folders');
       }
       // Lernstände: bei gleicher Karte gilt die zuletzt gelernte.
       if (dump.reviews?.length) {

@@ -28,6 +28,7 @@ const page: HandbuchPage = {
         [[code('"genaue Wortfolge"')], 'Notizen mit genau dieser Folge'],
         [[code('-wort')], 'Notizen ohne dieses Wort (das Minus geht vor jeder Bedingung)'],
         [[code('tag:mathe'), ' oder ', code('#mathe')], 'Notizen mit dem Tag'],
+        [[code('ordner:mathe'), ', ', code('ordner:ohne')], 'Notizen im Ordner (samt Unterordnern) bzw. ohne Ordner'],
         [[code('titel:'), ' / ', code('text:')], 'nur im Titel bzw. nur im Inhalt'],
         [[code('hat:aufgabe'), ', ', code('hat:offen')], 'Notizen mit Aufgaben bzw. mit offenen Aufgaben'],
         [[code('hat:bild'), ', ', code('link'), ', ', code('tabelle'), ', ', code('code'), ', ', code('formel'), ', ', code('anhang')], 'Notizen, die so etwas enthalten'],

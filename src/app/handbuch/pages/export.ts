@@ -67,7 +67,7 @@ const page: HandbuchPage = {
         ['![[bild.png]] und ![](bild.png)', 'Bild in der Notiz'],
         ['> [!tip] Titel (Hinweis-Kasten)', 'Hinweis-Kasten; die Typen werden den fünf Varianten zugeordnet'],
         ['Ordner mit gleichnamiger Notiz (Notion)', 'Unterseiten'],
-        ['Andere Ordner', 'Ein Tag mit dem Ordnernamen'],
+        ['Andere Ordner', 'Ordner mit demselben Namen'],
         ['Checklisten, Tabellen, Code, Formeln, Fußnoten', 'Bleiben als eigene Blöcke erhalten'],
       ),
       tip('Importiere in einem Rutsch, damit sich die Verweise zwischen den Notizen finden. Ein zweiter Import derselben Dateien legt Kopien an – nichts wird überschrieben.'),

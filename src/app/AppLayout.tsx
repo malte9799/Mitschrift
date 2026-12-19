@@ -12,6 +12,7 @@ import { isTauri } from '@/platform';
 import { TermDialogHost } from '@/glossary/TermDialog';
 import { EventDialogHost } from './EventDialog';
 import { CaptureDialogHost } from './CaptureDialog';
+import { FolderDialogHost } from './FolderDialog';
 import { CommandPalette } from './CommandPalette';
 import { installWheelZoom } from './docZoom';
 import { NAVIGATE_EVENT } from './noteLinks';
@@ -155,6 +156,7 @@ export function AppLayout() {
       <TermDialogHost />
       <EventDialogHost />
       <CaptureDialogHost />
+      <FolderDialogHost />
       <CommandPalette />
       {showAssistant && (
         <Suspense fallback={null}>

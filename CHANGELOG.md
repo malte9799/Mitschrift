@@ -2,6 +2,16 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Ordner
+- **Notizen in Ordnern:** Die Seitenleiste zeigt deine Notizen jetzt in Ordnern, auch Ordner in Ordnern sind möglich. Jeder bekommt Namen, Symbol, Farbe und auf Wunsch eine Beschreibung. Was keinen Ordner hat, liegt unter „Unsortiert“.
+- **Einsortieren:** Notizen und Ordner in der Seitenleiste ziehen oder „In Ordner verschieben“ im Kontextmenü und unter Ablage wählen. Unterseiten ziehen mit ihrer Hauptnotiz um. Löschst du einen Ordner, bleibt sein Inhalt erhalten.
+- **Ansicht wechseln:** In den Optionen der Seitenleiste stellst du unter „Zeigen“ zwischen „Ordner“ (Standard) und der bisherigen Liste „Dokumente“ um.
+- **Finden:** „Alle Dokumente“ lässt sich nach Ordnern gruppieren, die Suche versteht `ordner:mathe` und `ordner:ohne`. Über dem Titel einer Notiz steht, in welchem Ordner sie liegt.
+- **Import:** Ordner aus Obsidian oder Notion werden zu Ordnern statt zu Tags. Früher importierte Notizen behalten ihre Tags.
+- **Sync:** In welchem Ordner eine Notiz liegt, wird abgeglichen. Symbol, Farbe, Beschreibung und leere Ordner bleiben vorerst auf dem Gerät.
+
 ## 1.2.0
 
 Sync ist keine Beta mehr, Anmelden geht mit Passkey und in der Desktop-App über den Browser. Dazu eine eigene Seite „Verbinden“ und ein Assistent unten rechts (Beta).

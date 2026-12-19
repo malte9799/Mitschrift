@@ -1,5 +1,6 @@
-import type { CalendarEvent, CardReview, Note, NoteConflict, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
+import type { CalendarEvent, CardReview, FolderDef, Note, NoteConflict, NoteVersion, PropertyDef, NotePatch, Snippet, StorageAdapter, StorageDump, StoredFile, Tag, Term, TrashedNote } from '../types';
 import { emitConflictsChanged, emitExternalChange, emitStorageError, type ExternalChange } from '../changes';
+import { liftedPlace } from '../place';
 import { buildMirror } from './mirror';
 import type { VaultFs } from './fs';
 import { pathId } from './pathId';
@@ -43,6 +44,7 @@ const META = {
   trash: 'papierkorb.json',
   properties: 'eigenschaften.json',
   reviews: 'lernstand.json',
+  folders: 'ordner.json',
   imported: 'import.json',
 } as const;
 type MetaKey = keyof typeof META;
@@ -178,6 +180,8 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   let files: FileEntry[] = [];
   let properties: PropertyDef[] = [];
   let reviews: CardReview[] = [];
+  /** Angelegte Ordner (innerhalb von Mitschrift, keine Ordner auf der Festplatte). */
+  let folders: FolderDef[] = [];
   /** Aus Markdown-Dateien des Ordners übernommene Notizen: Pfad → fest, ID und Spiegel-Verzicht folgen daraus. */
   const importedPaths = new Set<string>();
   const importedIds = new Set<string>();
@@ -340,7 +344,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
   // ---------- Metadaten (.mitschrift/*.json) ----------
   const metaPath = (key: MetaKey) => `${META_DIR}/${META[key]}`;
   function saveMeta(key: MetaKey) {
-    const data = { tags, snippets, terms, events, files, trash, properties, reviews, imported: [...importedPaths] }[key];
+    const data = { tags, snippets, terms, events, files, trash, properties, reviews, folders, imported: [...importedPaths] }[key];
     return write(metaPath(key), json(data));
   }
 
@@ -370,6 +374,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     else if (key === 'trash') trash = data as TrashedNote[];
     else if (key === 'properties') properties = data as PropertyDef[];
     else if (key === 'reviews') reviews = data as CardReview[];
+    else if (key === 'folders') folders = (data as FolderDef[]).filter((f) => typeof f?.path === 'string' && !!f.path);
     else if (key === 'imported') {
       for (const path of data as string[]) {
         importedPaths.add(path);
@@ -568,7 +573,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if ((await loadMeta(key, initial)) && key !== 'files' && key !== 'trash' && key !== 'imported') change[key] = true;
     }
 
-    const any = change.notes.length || change.tags || change.snippets || change.terms || change.events || change.properties || change.reviews;
+    const any = change.notes.length || change.tags || change.snippets || change.terms || change.events || change.properties || change.reviews || change.folders;
     return any ? change : null;
   }
 
@@ -751,7 +756,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       const prev = notes.get(id);
       if (!prev) return undefined;
       // Reines Verschieben im Baum zählt nicht als Bearbeitung – die Liste soll nicht umsortieren.
-      const onlyMove = Object.keys(patch).every((k) => k === 'parentId');
+      const onlyMove = Object.keys(patch).every((k) => k === 'parentId' || k === 'folder');
       const next = { ...prev, ...patch, updatedAt: onlyMove ? prev.updatedAt : Date.now() };
       notes.set(id, next);
       await persistNote(next);
@@ -775,7 +780,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       // Unterseiten nicht mitlöschen, sondern an die Eltern-Notiz hängen (ohne updatedAt zu ändern).
       for (const child of notes.values()) {
         if (child.parentId === id) {
-          const moved = { ...child, parentId: note?.parentId ?? null };
+          const moved = { ...child, ...liftedPlace(note) };
           notes.set(child.id, moved);
           jobs.push(persistNote(moved));
         }
@@ -812,6 +817,15 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
     async saveProperties(list) {
       properties = [...list];
       await saveMeta('properties');
+    },
+
+    async listFolders() {
+      return [...folders];
+    },
+
+    async saveFolders(list) {
+      folders = [...list];
+      await saveMeta('folders');
     },
 
     async listReviews() {
@@ -1036,6 +1050,7 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
         events: [...events],
         properties: [...properties],
         reviews: [...reviews],
+        folders: [...folders],
         files: stored,
       };
     },
@@ -1065,6 +1080,11 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       if (newProps.length) {
         properties = [...properties, ...newProps];
         jobs.push(saveMeta('properties'));
+      }
+      const newFolders = (dump.folders ?? []).filter((f) => !folders.some((h) => h.path === f.path));
+      if (newFolders.length) {
+        folders = [...folders, ...newFolders];
+        jobs.push(saveMeta('folders'));
       }
       if (dump.reviews?.length) {
         const byId = new Map(reviews.map((r) => [r.id, r]));

@@ -13,6 +13,9 @@ import { ensureDailyNote } from './dailyNote';
 import { openCapture } from './capture';
 import { toggleFocus, toggleFocusDim, toggleFocusTypewriter, useFocus } from './focusMode';
 import { noteHref } from './noteLinks';
+import { useFolders } from '@/hooks/useFolders';
+import { folderMenu } from './folderActions';
+import { openFolderDialog } from './folderDialogStore';
 import { version as APP_VERSION } from '../../package.json';
 import { builtinTemplates, userTemplates } from './templates';
 import { FOCUS_SEARCH_EVENT, useActiveNote } from './activeNote';
@@ -232,6 +235,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   const note = active?.note ?? null;
   const allNotes = useNotes();
+  const folders = useFolders();
   const ownTemplates = userTemplates(allNotes ?? []);
   // Editor-Befehle nur im Bearbeiten-Modus.
   const ed = active && !active.learning ? active.editor : null;
@@ -375,6 +379,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         { label: 'Dateien verwalten …', action: () => navigate('/dateien') },
         { label: 'Tagesnotiz öffnen', shortcut: '⌥⌘T', bind: true, action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
         { label: 'Neue Unterseite', shortcut: '⇧⌥⌘N', bind: true, disabled: !note, action: () => note && void newNote({ parentId: note.id, tags: note.tags }) },
+        { label: 'Neuer Ordner …', action: () => openFolderDialog({ parent: null }) },
         {
           label: 'Neue Notiz aus Vorlage',
           submenu: [
@@ -407,6 +412,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           disabled: !note,
           action: () => active?.toggleStar(),
         },
+        { label: 'In Ordner verschieben', disabled: !note, submenu: note ? folderMenu(note, allNotes ?? [], folders) : [] },
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
         { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
         { label: 'Teilen …', disabled: !note, action: () => note && requestShare(note.id) },
@@ -561,6 +567,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
               { label: 'Lernmodus', checked: active.learning, action: () => active.setLearning(!active.learning) },
               { label: 'Favorit', checked: note.starred, action: () => active.toggleStar() },
               { label: 'Präsentieren', action: () => active.present() },
+              pickEntry('Ablage', 'In Ordner verschieben'),
               { label: 'Teilen', action: () => requestShare(note.id) },
               pickEntry('Ablage', 'Exportieren'),
               { label: 'Versionsverlauf', action: () => active.openHistory() },

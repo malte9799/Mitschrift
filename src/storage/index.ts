@@ -11,6 +11,7 @@ export type {
   MergeResult,
   NoteConflict,
   CardReview,
+  FolderDef,
   PropertyDef,
   PropValue,
   Note,
@@ -83,8 +84,14 @@ const wrapped: Partial<StorageAdapter> = {
     return note;
   },
   async deleteNote(id: string) {
+    const children = (await active.listNotes()).filter((n) => n.parentId === id);
     await active.deleteNote(id);
     notify((h) => h.afterDelete(id));
+    // Die Unterseiten sind eine Ebene nach oben gerückt (siehe `liftedPlace`) – auch das müssen die anderen Geräte erfahren.
+    for (const { id: childId } of children) {
+      const child = await active.getNote(childId);
+      if (child) notify((h) => h.afterUpdate(child, { parentId: child.parentId ?? null, folder: child.folder }));
+    }
   },
   async restoreNote(id: string) {
     const note = await active.restoreNote(id);

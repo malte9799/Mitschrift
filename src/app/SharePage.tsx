@@ -190,10 +190,10 @@ function FolderBody({ session, editable, guest }: { session: ShareSession; edita
       {n.children.length > 0 && <ul>{n.children.map((c) => row(c, depth + 1))}</ul>}
     </li>
   );
-  if (!entries.length) return <p className="share-notice">Dieser Ordner ist noch leer.</p>;
+  if (!entries.length) return <p className="share-notice">Hier ist noch nichts.</p>;
   return (
     <div className="share-folder">
-      <nav className="share-tree" aria-label="Notizen im Ordner">
+      <nav className="share-tree" aria-label="Geteilte Notizen">
         <ul>{roots.map((r) => row(r, 0))}</ul>
       </nav>
       <div className="share-folder-note">

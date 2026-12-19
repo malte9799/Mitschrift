@@ -7,9 +7,12 @@ import { Icon, type IconName } from '@/ui/Icon';
 import { TagChip } from '@/ui/TagChip';
 import { Popover } from '@/blocks/collection/Popover';
 import { useNotes } from '@/hooks/useNotes';
+import { useFolderDefs, useFolders } from '@/hooks/useFolders';
 import { useTags } from '@/hooks/useTags';
 import type { Note, Tag } from '@/storage';
 import { createNote, seedIfFirstRun, toggleStar } from './actions';
+import { FolderIcon } from './FolderIcon';
+import { folderLabel, folderOf } from './folders';
 import { noteMenu } from './noteMenu';
 import { showContextMenu } from '@/ui/contextMenu';
 import { noteHref } from './noteLinks';
@@ -23,7 +26,7 @@ import { addSavedSearch, useSavedSearches } from '@/search/saved';
 import { promptDialog } from '@/ui/Dialog';
 
 type Layout = 'grid' | 'mosaic' | 'list';
-type Group = 'none' | 'tag' | 'date';
+type Group = 'none' | 'folder' | 'tag' | 'date';
 type Sort = 'name' | 'viewed' | 'created' | 'updated';
 type Size = 's' | 'm' | 'l';
 
@@ -56,6 +59,7 @@ const layouts: { value: Layout; label: string; icon: IconName }[] = [
 ];
 const groups: { value: Group; label: string }[] = [
   { value: 'none', label: 'Keine' },
+  { value: 'folder', label: 'Ordnern' },
   { value: 'tag', label: 'Tags' },
   { value: 'date', label: 'Datum' },
 ];
@@ -127,6 +131,7 @@ interface Section {
   key: string;
   label: string;
   tag?: Tag;
+  folder?: string;
   notes: Note[];
 }
 
@@ -148,6 +153,8 @@ function radioKeys<T>(values: T[], current: T, set: (v: T) => void) {
 export function HomePage() {
   const notes = useNotes();
   const tags = useTags();
+  const folders = useFolders();
+  const folderDefs = useFolderDefs();
   const viewed = useViewed();
   const navigate = useNavigate();
   const { sidebarOpen, toggleSidebar } = useOutletContext<LayoutContext>();
@@ -244,6 +251,18 @@ export function HomePage() {
 
   const sections = useMemo<Section[]>(() => {
     if (prefs.group === 'none') return [{ key: 'all', label: '', notes: sorted }];
+    if (prefs.group === 'folder') {
+      const byFolder = new Map<string | null, Note[]>();
+      for (const n of sorted) {
+        const f = folderOf(n, notes ?? []);
+        const list = byFolder.get(f);
+        if (list) list.push(n);
+        else byFolder.set(f, [n]);
+      }
+      const groups: Section[] = folders.map((f) => ({ key: `ordner:${f}`, label: folderLabel(f), folder: f, notes: byFolder.get(f) ?? [] }));
+      groups.push({ key: 'unsorted', label: 'Unsortiert', notes: byFolder.get(null) ?? [] });
+      return groups.filter((s) => s.notes.length > 0);
+    }
     if (prefs.group === 'tag') {
       // Eine Notiz mit mehreren Tags erscheint in jedem davon.
       const out: Section[] = tagList
@@ -261,7 +280,7 @@ export function HomePage() {
     }
     return [...map.values()];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dateOf hängt nur an prefs.sort/viewed
-  }, [sorted, prefs.group, tagList, activeTag, tagById, prefs.sort, viewed]);
+  }, [sorted, prefs.group, folders, notes, tagList, activeTag, tagById, prefs.sort, viewed]);
 
   // Neue Suche, Sortierung, Gruppierung oder Darstellung: wieder von oben anfangen.
   useEffect(() => setShown(PAGE_SIZE), [query, activeTag, prefs.sort, prefs.asc, prefs.group, prefs.layout]);
@@ -314,9 +333,10 @@ export function HomePage() {
 
   const card = (n: Note, sectionKey: string) => {
     const parent = n.parentId ? byId.get(n.parentId) : undefined;
+    const inFolder = !parent && n.folder && <span className="lib-parent">in {folderLabel(n.folder)}</span>;
     const noteTags = n.tags.map((id) => tagById.get(id)).filter((t): t is Tag => !!t);
     const open = () => navigate(noteHref(n.id));
-    const menu = (e: React.MouseEvent) => showContextMenu(e, noteMenu(n, { navigate, notes }));
+    const menu = (e: React.MouseEvent) => showContextMenu(e, noteMenu(n, { navigate, notes, folders }));
     const star = (
       <button
         type="button"
@@ -362,6 +382,7 @@ export function HomePage() {
               <span className="lib-title">
                 {title(n)}
                 {parent && <span className="lib-parent">in {title(parent)}</span>}
+                {inFolder}
               </span>
               <span className="lib-snippet">{noteText(n).slice(0, 220) || 'Noch kein Inhalt'}</span>
               {noteTags.length > 0 && (
@@ -421,6 +442,7 @@ export function HomePage() {
               )}
               {date}
               {parent && <span className="lib-parent">in {title(parent)}</span>}
+              {inFolder}
             </span>
           </div>
         </a>
@@ -568,6 +590,7 @@ export function HomePage() {
                 {s.label && (
                   <button type="button" className="lib-section-head" aria-expanded={!isCollapsed} onClick={() => toggleSection(s.key)}>
                     <Icon name="chevron" className={`lib-twisty${isCollapsed ? ' is-closed' : ''}`} />
+                    {s.folder && <FolderIcon def={folderDefs.get(s.folder)} />}
                     {s.tag && <span className="tag-dot" data-color={s.tag.color} />}
                     <span>{s.label}</span>
                     <span className="lib-count">{s.notes.length}</span>
@@ -708,7 +731,7 @@ export function HomePage() {
                     </button>
                   </>
                 )}
-                <p className="lib-menu-tip">Im Suchfeld geht auch tag:mathe, hat:quiz, ist:vorlage oder titel:…</p>
+                <p className="lib-menu-tip">Im Suchfeld geht auch tag:mathe, ordner:schule, hat:quiz, ist:vorlage oder titel:…</p>
               </>
             )}
           </div>

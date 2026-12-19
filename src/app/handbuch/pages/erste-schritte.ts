@@ -34,7 +34,7 @@ const page: HandbuchPage = {
         [b('Lernen'), ', ', b('Glossar'), ' und ', b('Handbuch'), ' – deine fälligen Karteikarten, deine Begriffe und diese Anleitung.'],
         [b('Vault-Name oben'), ' – öffnet die Einstellungen, dort findest du auch Dateien und Papierkorb.'],
         [b('Favoriten'), ' – Notizen, die du mit einem Stern markiert hast, stehen ganz oben.'],
-        [b('Dokumente'), ' – deine Notizen als Baum. Unterseiten klappst du mit dem kleinen Pfeil auf und zu. Rechts neben der Überschrift filterst du nach einem Tag.'],
+        [b('Ordner'), ' – deine Notizen, in ', noteLink('organisieren', 'Ordnern'), ' sortiert. Neue liegen unter „Unsortiert“. Lieber eine einfache Liste? Der Pfeil oben in der Seitenleiste wechselt auf „Dokumente“. Unterseiten klappst du mit dem kleinen Pfeil auf und zu. Rechts neben der Überschrift filterst du nach einem Tag.'],
       ),
       p('Mit ', kbd('⌘B'), ' oder dem Symbol oben rechts in der Seitenleiste blendest du die Seitenleiste aus und wieder ein (', kbd('⌘B'), ' nur, solange kein Text markiert ist – sonst macht es den Text fett).'),
 
