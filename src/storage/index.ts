@@ -46,6 +46,8 @@ export interface SyncHooks {
   afterUpdate(note: Note, patch: NotePatch): void;
   afterDelete(id: string): void;
   afterRestore(note: Note): void;
+  /** Die Liste der Ordner (Name, Symbol, Farbe …) wurde in der App geändert. */
+  afterFolders?(): void;
 }
 let syncHooks: SyncHooks | null = null;
 export function setSyncHooks(hooks: SyncHooks | null) {
@@ -97,6 +99,10 @@ const wrapped: Partial<StorageAdapter> = {
     const note = await active.restoreNote(id);
     if (note) notify((h) => h.afterRestore(note));
     return note;
+  },
+  async saveFolders(list) {
+    await active.saveFolders(list);
+    notify((h) => h.afterFolders?.());
   },
   async purgeNote(id: string) {
     await active.purgeNote(id);

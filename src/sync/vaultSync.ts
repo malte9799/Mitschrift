@@ -1,9 +1,11 @@
 import { type SyncHooks } from '@/storage';
+import { onExternalChange } from '@/storage/changes';
 import type { StorageAdapter } from '@/storage/types';
 import { createApplier, createHooks } from './bridge';
 import type { KeyRing } from './crypto';
 import type { SyncDb } from './db';
 import { SyncEngine } from './engine';
+import { createFolderSync } from './folders';
 import { reconcileAll, watchExternalChanges, type ReconcileDeps } from './reconcile';
 import type { Transport } from './transport';
 
@@ -52,6 +54,7 @@ export function createVaultSync(o: VaultSyncOptions): VaultSync {
     holdBack,
     known: o.trackVanished ? { load: () => o.db.getMeta<{ at: number; ids: string[] }>('knownNotes'), save: (v) => o.db.putMeta('knownNotes', v) } : undefined,
   };
+  const folders = createFolderSync({ engine: () => engine, adapter: o.adapter, db: o.db });
   engine = new SyncEngine({
     keys: o.keys,
     db: o.db,
@@ -60,11 +63,14 @@ export function createVaultSync(o: VaultSyncOptions): VaultSync {
     schema: o.schema,
     // Erst nach dem ersten Abgleich: nur Notizen, die der Bereich noch nicht kennt, werden hochgeladen.
     listNotes: () => o.adapter().listNotes(),
-    reconcile: () => reconcileAll(rdeps),
+    reconcile: async () => {
+      await folders.run('first');
+      await reconcileAll(rdeps);
+    },
     onNotice: o.onNotice,
     backoff: o.backoff,
   });
-  const hooks = createHooks(() => engine);
+  const hooks: SyncHooks = { ...createHooks(() => engine), afterFolders: () => void folders.run('local') };
   let unwatch: (() => void) | null = null;
   return {
     engine,
@@ -78,7 +84,14 @@ export function createVaultSync(o: VaultSyncOptions): VaultSync {
           for (const id of prev.ids) if (!have.has(id)) holdBack.add(id);
         }
       }
-      unwatch = watchExternalChanges(rdeps);
+      const off = [
+        watchExternalChanges(rdeps),
+        folders.watch(),
+        onExternalChange((c) => {
+          if (c.folders && c.source !== 'sync') void folders.run('outside');
+        }),
+      ];
+      unwatch = () => off.forEach((f) => f());
       await engine.start();
     },
     stop() {

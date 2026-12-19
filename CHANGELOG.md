@@ -10,7 +10,7 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Ansicht wechseln:** In den Optionen der Seitenleiste stellst du unter „Zeigen“ zwischen „Ordner“ (Standard) und der bisherigen Liste „Dokumente“ um.
 - **Finden:** „Alle Dokumente“ lässt sich nach Ordnern gruppieren, die Suche versteht `ordner:mathe` und `ordner:ohne`. Über dem Titel einer Notiz steht, in welchem Ordner sie liegt.
 - **Import:** Ordner aus Obsidian oder Notion werden zu Ordnern statt zu Tags. Früher importierte Notizen behalten ihre Tags.
-- **Sync:** In welchem Ordner eine Notiz liegt, wird abgeglichen. Symbol, Farbe, Beschreibung und leere Ordner bleiben vorerst auf dem Gerät.
+- **Sync:** Ordner sehen auf allen Geräten gleich aus. Name, Symbol, Farbe und Beschreibung werden verschlüsselt abgeglichen, auch leere Ordner. Dafür muss auf allen Geräten die neue Version laufen.
 
 ### Behoben
 - **Einfügen aus Craft:** Aus Craft kopierte Notizen verloren beim Einfügen Bilder (nur „Image.png“ als Text), Überschriften und Tabellen, und a), b), c) wurden als eigene Nummern weitergezählt. Liefert eine App neben dem formatierten Text auch Markdown mit, nimmt Mitschrift jetzt das Markdown. Das gilt für ⌘V und für „Einsetzen“ im Menü; Text von Webseiten und aus Word kommt an wie bisher.
