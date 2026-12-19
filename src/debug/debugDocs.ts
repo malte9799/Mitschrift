@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { BlockTypeId } from '@/editor/blockTypes';
 import { storage } from '@/storage';
+import { notifyFoldersChanged } from '@/hooks/useFolders';
 import { notifyNotesChanged } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
 
@@ -9,7 +10,7 @@ import { notifyTagsChanged } from '@/hooks/useTags';
  *
  * Jede Datei in `src/debug/docs/*.ts` exportiert per `export default` ein {@link DebugDoc}.
  * Neue Dateien werden automatisch eingesammelt (keine zentrale Liste, die man anpassen muss).
- * Beim Start wird jede Notiz einmal angelegt und bekommt das Tag „debug“; „Debug: Übersicht“ verlinkt alle.
+ * Beim Start wird jede Notiz einmal angelegt und bekommt das Tag „debug“ und liegt im Ordner „Debug“; „Debug: Übersicht“ verlinkt alle.
  * Je Block gibt es ein Dokument (Varianten eines Blocks zusammen), `blocks` nennt die abgedeckten Block-Typen –
  * `coverage.test.ts` schlägt fehl, wenn ein Block kein Debug-Dokument oder keine Erwähnung im Handbuch hat.
  * `version` erhöhen, um den Inhalt einer bereits angelegten Notiz beim nächsten Laden zu ersetzen.
@@ -26,7 +27,10 @@ export interface DebugDoc {
 }
 
 export const DEBUG_TAG = 'debug';
+const DEBUG_FOLDER = 'Debug';
 const STATE_KEY = 'mitschrift-debug-docs';
+/** Gesetzt, sobald ältere Debug-Notizen einmal einsortiert wurden – danach bleibt liegen, was man selbst verschiebt. */
+const FOLDER_KEY = 'mitschrift-debug-folder';
 const OVERVIEW_KEY = 'uebersicht';
 /**
  * Aufgeteilte Sammel-Dokumente: ihre alten Notizen wandern in den Papierkorb. Bewusst eine feste Liste statt
@@ -65,6 +69,34 @@ function readState(): State {
   }
 }
 
+/** Legt den Ordner „Debug“ an, falls er fehlt. */
+async function ensureFolder() {
+  const list = await storage.listFolders();
+  if (list.some((f) => f.path === DEBUG_FOLDER)) return;
+  await storage.saveFolders([...list, { path: DEBUG_FOLDER, icon: 'Bug', color: 'red', description: 'Test-Ansichten des Dev-Servers' }]);
+  notifyFoldersChanged();
+}
+
+/** Sortiert einmalig Debug-Notizen ein, die es schon vor dem Ordner gab. Wer schon in einem Ordner liegt, bleibt dort. */
+async function moveOldDocs(state: State) {
+  try {
+    if (localStorage.getItem(FOLDER_KEY)) return;
+  } catch {
+    return;
+  }
+  const tag = (await storage.listTags()).find((t) => t.name === DEBUG_TAG);
+  const ids = new Set(Object.values(state).map((s) => s.id));
+  const old = (await storage.listNotes()).filter(
+    (n) => !n.folder && !n.parentId && (ids.has(n.id) || (!!tag && n.tags.includes(tag.id) && n.title.startsWith('Debug:'))),
+  );
+  if (old.length) {
+    await ensureFolder();
+    for (const n of old) await storage.updateNote(n.id, { folder: DEBUG_FOLDER });
+    notifyNotesChanged();
+  }
+  localStorage.setItem(FOLDER_KEY, '1');
+}
+
 let pending: Promise<void> | null = null;
 
 /** Legt fehlende/veraltete Debug-Notizen an. Mehrfachaufrufe (StrictMode) teilen sich einen Durchlauf. */
@@ -72,6 +104,7 @@ export function seedDebugDocs(): Promise<void> {
   if (!import.meta.env.DEV) return Promise.resolve();
   pending ??= (async () => {
     const state = readState();
+    await moveOldDocs(state);
     const docs = await loadDebugDocs();
     const signature = docs.map((d) => `${d.key}:${d.title}`).join('|');
     const todo = docs.filter((d) => state[d.key]?.version !== (d.version ?? 1));
@@ -93,7 +126,8 @@ export function seedDebugDocs(): Promise<void> {
     // Erst alle fehlenden Notizen anlegen, damit Dokumente aufeinander verweisen können.
     const ensure = async (key: string, title: string) => {
       if (state[key] && (await storage.getNote(state[key].id))) return;
-      state[key] = { id: (await storage.createNote({ title, tags })).id, version: 0 };
+      await ensureFolder();
+      state[key] = { id: (await storage.createNote({ title, tags, folder: DEBUG_FOLDER })).id, version: 0 };
     };
     for (const d of todo) await ensure(d.key, d.title);
     await ensure(OVERVIEW_KEY, 'Debug: Übersicht');
