@@ -2,6 +2,19 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Handschrift
+- **Neue Notizart Handschrift:** Schreiben und Zeichnen direkt auf Seiten, wie in GoodNotes. Anlegen geht über Ablage → Neue Handschrift, die Vorlage „Handschrift“ oder die Befehlspalette; in der Seitenleiste und der Suche steht sie mit einem Stift-Symbol (`ist:handschrift`).
+- **Werkzeuge:** Kugelschreiber, Füller, Pinsel und Bleistift, dazu ein Textmarker, der unter der Schrift liegt. Radierer (ganze Striche, genau oder nur Textmarker), Lasso zum Verschieben, Skalieren, Färben und Kopieren sowie ein Formwerkzeug für Linie, Rechteck, Ellipse und Dreieck. Rückgängig und Wiederholen mit ⌘Z und ⇧⌘Z.
+- **Stift und Finger:** Der Apple Pencil schreibt mit Druckstärke, der Finger scrollt, zwei Finger zoomen. Sobald ein Stift erkannt wurde, bleibt der Finger beim Scrollen, und der Handballen wird ignoriert. Am Mac zeichnen Maus und Trackpad; Tasten P, H, E und L wechseln die Werkzeuge.
+- **Seiten und Vorlagen:** Leer, Liniert, Eng liniert, Kariert, Gepunktet und Cornell in A4, A5, US Letter oder Quadrat, hoch oder quer. Die Seitenübersicht springt zu Seiten, dupliziert, verschiebt und löscht sie.
+- **Als Block im Text:** Über `/Handschrift` lässt sich Handschrift auch in normale Notizen einbetten. Im Text erscheint eine Vorschau der aktuellen Seite mit Blättern; „Bearbeiten“ öffnet die volle Arbeitsfläche im Vollbild, „Fertig“ oder Esc schließt sie wieder.
+- **Export:** Eine Seite als PNG, die ganze Notiz als PDF. In HTML erscheinen die Seiten als Bilder, in Markdown und Text als Platzhalter „[Handschrift: N Seiten]“.
+- **Sync:** Jeder Strich wird einzeln abgeglichen, sodass sich gleichzeitiges Schreiben auf zwei Geräten nicht gegenseitig überschreibt. Handschrift wird noch nicht durchsucht und nicht in Text umgewandelt.
+- **Handschrift importieren:** Ablage → Importieren → Handschrift importieren … liest Xournal++ (.xopp), Xournal (.xoj) und InkML (.inkml) ein. Jede Datei wird eine neue Handschrift-Notiz mit Strichen, Farben, Textmarker und Seitenvorlage; Bilder, Textfelder und PDF-Hintergründe werden übersprungen und in der Zusammenfassung gezählt. Am Handy steht der Eintrag unter „Mehr“.
+- **PDF importieren und beschriften:** Ablage → Importieren → Handschrift importieren … nimmt jetzt auch PDFs (z. B. Folien, Arbeitsblätter oder aus GoodNotes/Notability exportierte Dateien): Jede PDF-Seite wird ein Seitenhintergrund im Originalformat, auf dem du schreibst; Tinten-Anmerkungen im PDF werden zu echten Strichen. In einer bestehenden Handschrift fügt Seite → PDF einfügen … die Seiten hinter der aktuellen ein, Seite → Hintergrund entfernen löst das Bild wieder. Die Hintergründe erscheinen auch in Vorschau, Seitenübersicht sowie in PNG-, PDF- und HTML-Export. PDF-Seiten liegen als Bild nur auf diesem Gerät, bis Dateien zwischen Geräten abgeglichen werden.
+
 ## 1.3.0
 
 Notizen lassen sich jetzt in Ordnern organisieren, mit eigenem Symbol und eigener Farbe und auf allen Geräten gleich. Dazu kommt Text aus Craft vollständig an.

@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Note } from '@/storage';
 import { resolveSrc } from '@/editor/image/files';
+import { inkFromContent, isInkContent } from '@/blocks/ink/model';
+import { pageToSvg, svgDataUri } from '@/blocks/ink/render';
+import { pageSrc } from '@/blocks/ink/editor/previewSrc';
 import { deckFromContent, isPresentationContent, normalizeSlide, slideTexts, themeOf, type SlideData } from '@/blocks/presentation/model';
 import { SlideView } from '@/blocks/presentation/render/SlideView';
 
@@ -68,6 +71,7 @@ const blockLabels: Record<string, string> = {
   diagram: 'Diagramm',
   whiteboard: 'Whiteboard',
   presentation: 'Präsentation',
+  ink: 'Handschrift',
   svg: 'Grafik',
   mathBlock: 'Formel',
 };
@@ -180,6 +184,18 @@ export function NotePreview({ note }: { note: Note }) {
   // Präsentationsnotiz: statt einer Textseite die erste Folie zeigen.
   const deck = useMemo(() => (isPresentationContent(note.content) ? deckFromContent(note.content) : null), [note.content]);
 
+  // Handschrift: erste Seite als Bild.
+  const inkPage = useMemo(() => (isInkContent(note.content) ? (inkFromContent(note.content)?.pages[0] ?? null) : null), [note.content]);
+  const [inkSrc, setInkSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setInkSrc(inkPage ? svgDataUri(pageToSvg(inkPage)) : null);
+    if (inkPage?.bg) void pageSrc(inkPage, 500).then((s) => alive && setInkSrc(s));
+    return () => {
+      alive = false;
+    };
+  }, [inkPage]);
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -194,6 +210,13 @@ export function NotePreview({ note }: { note: Note }) {
   }, []);
 
   const doc = parse(note.content);
+  if (inkSrc) {
+    return (
+      <div className="np-sheet np-deck" ref={ref} aria-hidden="true">
+        <img src={inkSrc} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+      </div>
+    );
+  }
   if (deck && deck.slides[0]) {
     return (
       <div className="np-sheet np-deck" ref={ref} aria-hidden="true">

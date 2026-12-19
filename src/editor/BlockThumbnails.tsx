@@ -502,6 +502,17 @@ function draw(id: BlockTypeId, uid: string): ReactNode {
           <rect x="48" y="38" width="10" height="6" rx="1.5" className="node" />
         </>
       );
+    case 'ink':
+      return (
+        <>
+          <rect x="22" y="4" width="36" height="40" rx="3" className="sf" />
+          <rect x="22" y="4" width="36" height="40" rx="3" className="st thin" />
+          <Ln x={27} y={13} w={26} h={1.4} c="ls" />
+          <Ln x={27} y={21} w={26} h={1.4} c="ls" />
+          <Ln x={27} y={29} w={26} h={1.4} c="ls" />
+          <path d="M27 24 C31 12 34 12 36 22 S42 32 46 18 S50 14 53 20" className="st" fill="none" />
+        </>
+      );
     case 'plot':
       return (
         <>

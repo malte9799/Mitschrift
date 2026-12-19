@@ -1,4 +1,5 @@
 import { sanitizeHref } from '@/lib/url';
+import { pageToSvg, svgDataUri } from '@/blocks/ink/render';
 import { slideTexts } from '@/blocks/presentation/model';
 import { lowlight } from '@/blocks/code/CodeBlock';
 import { kindLabels, type DiagramItem, type DiagramKind } from '@/blocks/diagram/DiagramNode';
@@ -7,7 +8,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { applyStyle, contentStyleOf, svgDataUrl } from '@/blocks/svg/model';
 import { glossaryRows, plotSummary, plotSvg, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode, inkDoc } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 import { gradientStyle, safeGradient } from '@/editor/highlight';
 
@@ -259,6 +260,9 @@ function block(n: PMNode, assets: Assets): string {
         })
         .join('')}</section>`;
     }
+    case 'ink':
+      // Jede Seite als <img> mit SVG-Datenadresse (Papier inklusive).
+      return inkDoc(n).pages.map((p, i) => `<figure class="whiteboard"><img src="${svgDataUri(pageToSvg(p, { bgHref: assets.inkBgs?.get(p.bg) }))}" alt="Handschrift, Seite ${i + 1}"></figure>`).join('');
     case 'whiteboard':
       // Als <img>: Das SVG stammt aus dem Dokument und könnte beim Einfügen von außen gekommen sein.
       return a.svg ? `<figure class="whiteboard"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(a.svg)}" alt="Whiteboard"></figure>` : '';
