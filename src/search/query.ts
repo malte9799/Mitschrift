@@ -118,6 +118,8 @@ const FEATURES: Record<string, (f: Set<string>) => boolean> = {
   anhang: (f) => f.has('attachment'),
   datei: (f) => f.has('attachment'),
   diagramm: (f) => f.has('mermaid') || f.has('diagram') || f.has('whiteboard'),
+  praesentation: (f) => f.has('presentation'),
+  folien: (f) => f.has('presentation'),
   karteikarten: (f) => f.has('flashcards'),
   quiz: (f) => f.has('quiz'),
   zuordnen: (f) => f.has('matching'),
@@ -174,6 +176,8 @@ function conditionFor(t: Token, ctx: SearchContext, now: Date): ((n: Note) => bo
             return !!n.parentId;
           case 'oberste': case 'root': case 'hauptseite':
             return !n.parentId;
+          case 'prasentation': case 'praesentation': case 'presentation': case 'folien': case 'slides':
+            return noteFeatures(n).has('presentation');
           case 'leer': case 'empty':
             return !searchText(n).body.trim();
           default:
@@ -240,7 +244,7 @@ function propertyMatches(def: PropertyDef, value: PropValue | undefined, spec: s
 
 /**
  * Suchsprache: Wörter (alle müssen vorkommen), `"genaue Wortfolge"`, `-ausgeschlossen`, dazu Operatoren:
- * `tag:` / `#tag`, `titel:`, `text:`, `ist:favorit|vorlage|unterseite|leer`, `hat:aufgabe|offen|bild|link|tabelle|code|formel|anhang|eigenschaft`,
+ * `tag:` / `#tag`, `titel:`, `text:`, `ist:favorit|vorlage|unterseite|leer|präsentation`, `hat:aufgabe|offen|bild|link|tabelle|code|formel|anhang|eigenschaft`,
  * `erstellt:` / `geändert:` (`heute`, `woche`, `2026`, `2026-12`, `>2026-01-01` …), `vor:` / `nach:` sowie
  * jede Eigenschaft unter ihrem Namen (`status:offen`, `punkte:>5`, `fällig:<heute`). Ein vorangestelltes `-` verneint.
  */

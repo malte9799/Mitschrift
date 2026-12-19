@@ -4,10 +4,13 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { confirmDialog } from '@/ui/Dialog';
+import { deckText } from '@/blocks/presentation/model';
+import { deckOfNode } from '@/blocks/presentation/ops';
 
 /** Aufwendige Blöcke, deren Löschen erst bestätigt werden muss – normaler Text nicht. */
 const GUARDED: Record<string, string> = {
   whiteboard: 'Whiteboard',
+  presentation: 'Präsentation',
   svg: 'SVG-Grafik',
   table: 'Tabelle',
   collection: 'Sammlung',
@@ -30,6 +33,10 @@ export const CONFIRMED = 'confirmDelete$confirmed';
 /** Leere Whiteboards und Codeblöcke sind schnell neu gemacht – die dürfen ohne Nachfrage weg. */
 function hasContent(n: PMNode): boolean {
   if (n.type.name === 'whiteboard') return !!n.attrs.scene?.elements?.length;
+  if (n.type.name === 'presentation') {
+    if (n.childCount > 1) return true;
+    return !!deckText(deckOfNode(n)).trim();
+  }
   if (n.type.name === 'svg') return !!n.attrs.svg;
   if (n.type.name === 'codeBlock') return !!n.textContent.trim();
   if (n.type.name === 'timeline') return (n.attrs.entries as { date: string; title: string }[] | undefined)?.some((e) => e.date.trim() || e.title.trim()) ?? false;

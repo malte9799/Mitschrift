@@ -1,5 +1,6 @@
 import type { Note, NotePatch } from '@/storage';
 import type { IconName } from '@/ui/Icon';
+import { presentationNoteContent } from '@/blocks/presentation/model';
 
 /** Vorlage für eine neue Notiz: mitgelieferte Gerüste und eigene Notizen, die als Vorlage markiert sind. */
 export interface NoteTemplate {
@@ -128,6 +129,13 @@ export const builtinTemplates: NoteTemplate[] = [
         p(),
       ),
     }),
+  },
+  {
+    id: 'praesentation',
+    name: 'Präsentation',
+    hint: 'Folien mit Textfeldern, Formen und Übergängen',
+    icon: 'present',
+    init: () => ({ content: presentationNoteContent() }),
   },
 ];
 

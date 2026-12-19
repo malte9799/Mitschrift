@@ -1,5 +1,5 @@
 import type { HandbuchPage } from '@/app/handbuch/registry';
-import { b, code, h2, h3, kbd, note, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
+import { b, code, h2, h3, kbd, note, noteLink, ol, p, table, tip, ul } from '@/app/handbuch/blocks';
 
 const page: HandbuchPage = {
   key: 'bloecke-medien',
@@ -81,6 +81,9 @@ const page: HandbuchPage = {
       ),
       { type: 'whiteboard', attrs: { scene: { elements: [], files: {} }, svg: '' } },
       note('Die Vorschau eines Whiteboards passt sich dem hellen und dunklen Farbschema an.'),
+
+      h2('Präsentation'),
+      p('Mit ', b('/Präsentation'), ' bettest du eine komplette Folienpräsentation in den Text ein. Die Karte zeigt die aktuelle Folie; ', b('Bearbeiten'), ' öffnet den Folien-Editor im Vollbild, ', b('Präsentieren'), ' startet die Vorführung. Mit ', b('/Präsentation'), ' kannst du auch eine vorhandene Präsentationsnotiz auswählen; sie bleibt dann verknüpft, Änderungen erscheinen überall. Alles zum Gestalten steht unter ', noteLink('praesentationen', 'Präsentationen'), '.'),
 
       h2('SVG-Grafik'),
       p('SVG ist ein Format für Vektorgrafiken – Icons, Logos, Schaubilder –, die in jeder Größe scharf bleiben. So bekommst du eine SVG-Grafik in die Notiz:'),

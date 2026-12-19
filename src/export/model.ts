@@ -1,3 +1,4 @@
+import { deckFromJSON, type Deck, type PresentationJSON } from '@/blocks/presentation/model';
 import { resolveSrc } from '@/editor/image/files';
 import { hasVisualEdit, imageKey, type ImageEdit } from '@/editor/image/model';
 import { renderEdited } from '@/editor/image/pixels';
@@ -68,6 +69,12 @@ export const untitled = (title: string) => title.trim() || 'Ohne Titel';
 export function noteBlockAsParagraph(n: PMNode): PMNode {
   const a = n.attrs ?? {};
   return { type: 'paragraph', content: [{ type: 'text', text: untitled(String(a.title ?? '')), marks: [{ type: 'link', attrs: { href: `/n/${a.id}` } }] }] };
+}
+
+/** Verknüpfte Präsentationsnotiz für Exporte: ein Absatz mit dem Link auf die Notiz. */
+export function presentationLinkAsParagraph(n: PMNode): PMNode {
+  const a = n.attrs ?? {};
+  return { type: 'paragraph', content: [{ type: 'text', text: untitled(String(a.title ?? '')), marks: [{ type: 'link', attrs: { href: `/n/${a.noteId}` } }] }] };
 }
 
 /** Smart-Link-Block (Karte/Bild/Video/Audio) für Exporte: ein Absatz mit dem externen Link. */
@@ -236,6 +243,11 @@ export function collectionTables(data: CollectionData | undefined, all: Collecti
 }
 
 /** Tiptap-Tabelle als Zeilen von Zellen-Knoten. */
+/** Folien eines `presentation`-Knotens (Text steckt in den Attributen, nicht in `content`). */
+export function presentationDeck(n: PMNode): Deck {
+  return deckFromJSON(n as unknown as PresentationJSON);
+}
+
 /** Beschriftungen einer Whiteboard-Zeichnung, von oben nach unten gelesen. */
 export function whiteboardTexts(scene: { elements?: { type: string; text?: string; x: number; y: number; isDeleted?: boolean }[] } | undefined): string[] {
   return (scene?.elements ?? [])

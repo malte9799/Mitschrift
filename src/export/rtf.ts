@@ -1,9 +1,10 @@
 import { kindLabels, type DiagramItem, type DiagramKind } from '@/blocks/diagram/DiagramNode';
 import type { Flashcard } from '@/blocks/flashcard/FlashcardsNode';
 import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
+import { slideTexts } from '@/blocks/presentation/model';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { glossaryRows, plotSummary, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 
 /** A4 mit 2 cm Rand: nutzbare Breite in Twips (1/1440 Zoll). */
@@ -213,6 +214,8 @@ class RtfWriter {
         return this.para(esc(a.summary || 'Aufklappen'), { ...box, marker: box.marker ?? '▸' }, '\\b', 60) + this.blocks(n.content, { indent: box.indent + 360 });
       case 'noteBlock':
         return this.block(noteBlockAsParagraph(n), box);
+      case 'presentationLink':
+        return this.block(presentationLinkAsParagraph(n), box);
       case 'smartLink':
         return this.block(smartLinkAsParagraph(n), box);
       case 'mathBlock': {
@@ -284,6 +287,20 @@ class RtfWriter {
         if (!a.svg) return '';
         const label = String(a.caption || a.alt || '').trim();
         return this.para(esc(`[SVG-Grafik${label ? `: ${label}` : ''}]`), box, `\\i\\fs20\\cf${C.soft}`, 60);
+      }
+      case 'presentation': {
+        const deck = presentationDeck(n);
+        return deck.slides
+          .map((s, i) => {
+            const texts = slideTexts(s.data);
+            const notes = s.data.notes.trim();
+            return (
+              this.para(esc(`Folie ${i + 1}${texts[0] ? `: ${texts[0].split('\n')[0]}` : ''}`), box, `\\b\\fs20\\cf${C.soft}\\keepn`, 60) +
+              texts.slice(1).map((t) => this.para(esc(t), { indent: box.indent + 240 }, '', 40)).join('') +
+              (notes ? this.para(esc(`Notizen: ${notes}`), { indent: box.indent + 240 }, `\\i\\cf${C.soft}`, 40) : '')
+            );
+          })
+          .join('');
       }
       case 'whiteboard': {
         const texts = whiteboardTexts(a.scene);

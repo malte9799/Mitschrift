@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Note } from '@/storage';
 import { resolveSrc } from '@/editor/image/files';
+import { deckFromContent, isPresentationContent, normalizeSlide, slideTexts, themeOf, type SlideData } from '@/blocks/presentation/model';
+import { SlideView } from '@/blocks/presentation/render/SlideView';
 
 interface PMJson {
   type: string;
@@ -36,6 +38,14 @@ export function noteExcerpt(note: Note, max = 140): string {
       }
       return;
     }
+    if (n.type === 'presentationSlide') {
+      const t = slideTexts(normalizeSlide(n.attrs?.data as SlideData | undefined)).join(' ').trim();
+      if (t) {
+        parts.push(t);
+        len += t.length;
+      }
+      return;
+    }
     n.content?.forEach(walk);
   };
   walk(doc);
@@ -57,6 +67,7 @@ const blockLabels: Record<string, string> = {
   mermaid: 'Diagramm',
   diagram: 'Diagramm',
   whiteboard: 'Whiteboard',
+  presentation: 'Präsentation',
   svg: 'Grafik',
   mathBlock: 'Formel',
 };
@@ -165,11 +176,17 @@ const PAGE_W = 560;
 export function NotePreview({ note }: { note: Note }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.3);
+  const [width, setWidth] = useState(0);
+  // Präsentationsnotiz: statt einer Textseite die erste Folie zeigen.
+  const deck = useMemo(() => (isPresentationContent(note.content) ? deckFromContent(note.content) : null), [note.content]);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setScale(el.clientWidth / PAGE_W);
+    const measure = () => {
+      setScale(el.clientWidth / PAGE_W);
+      setWidth(el.clientWidth);
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -177,6 +194,13 @@ export function NotePreview({ note }: { note: Note }) {
   }, []);
 
   const doc = parse(note.content);
+  if (deck && deck.slides[0]) {
+    return (
+      <div className="np-sheet np-deck" ref={ref} aria-hidden="true">
+        {width > 0 && <SlideView data={deck.slides[0].data} theme={themeOf(deck.theme)} aspect={deck.aspect} width={width} mode="thumb" />}
+      </div>
+    );
+  }
   return (
     <div className="np-sheet" ref={ref} aria-hidden="true">
       <div className="np-page" style={{ width: PAGE_W, transform: `scale(${scale})` }}>

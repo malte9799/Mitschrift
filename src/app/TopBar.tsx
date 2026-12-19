@@ -9,7 +9,7 @@ import { NotePreview } from './NotePreview';
 import { createNote } from './actions';
 import { useActiveNote } from './activeNote';
 import { resetZoom, useDocZoom } from './docZoom';
-import { PanelMenu, SidebarMenu } from './ShellMenus';
+import { PanelMenu, PresentMenu, SidebarMenu } from './ShellMenus';
 import { formatShortcut } from '@/ui/shortcut';
 import { noteHref } from './noteLinks';
 import { requestShare } from './shareStore';
@@ -209,9 +209,18 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
             </button>
           )}
           <ShareButton noteId={note.note.id} />
-          <button type="button" className="icon-btn" onClick={() => note.present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
-            <Icon name="present" />
-          </button>
+          {note.presentDeck ? (
+            <span className="split-btn">
+              <button type="button" className="icon-btn" onClick={() => note.present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
+                <Icon name="present" />
+              </button>
+              <PresentMenu note={note} />
+            </span>
+          ) : (
+            <button type="button" className="icon-btn" onClick={() => note.present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
+              <Icon name="present" />
+            </button>
+          )}
           <button
             type="button"
             className={`icon-btn${split ? ' active' : ''}`}
@@ -227,12 +236,12 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
                 type="button"
                 className={`icon-btn${note.panelOpen ? ' active' : ''}`}
                 onClick={note.togglePanel}
-                aria-label={note.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden'}
-                title="Blöcke & Format"
+                aria-label={note.presentDeck ? 'Informationen ein-/ausblenden' : note.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden'}
+                title={note.presentDeck ? 'Informationen' : 'Blöcke & Format'}
               >
                 <Icon name="sidebar" />
               </button>
-              <PanelMenu note={note} />
+              {!note.presentDeck && <PanelMenu note={note} />}
             </span>
           )}
         </div>

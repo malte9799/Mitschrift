@@ -11,6 +11,8 @@ import { getConfig, setConfig } from './config';
 import { sharedIds, visibleNotes, withShared } from './scope';
 import { currentVaultKey } from './vaultKey';
 import { appendNodes, markdownNodes, noteMarkdown } from './notes';
+import { presentationTools } from './presentationTools';
+import { isPresentationContent } from '@/blocks/presentation/model';
 
 export interface McpInfo {
   url: string;
@@ -18,8 +20,8 @@ export interface McpInfo {
   command: string;
 }
 
-type Args = Record<string, unknown>;
-interface Tool {
+export type Args = Record<string, unknown>;
+export interface Tool {
   description: string;
   properties: Record<string, object>;
   required?: string[];
@@ -55,6 +57,35 @@ function summary(note: Note, tags: Tag[]) {
     tags: note.tags.map((id) => tags.find((t) => t.id === id)?.name).filter(Boolean),
     updated: new Date(note.updatedAt).toISOString(),
   };
+}
+
+/** Tag-Namen → IDs (fehlende Tags werden angelegt). */
+async function tagIds(args: Args) {
+  const all = await storage.listTags();
+  const ids: string[] = [];
+  for (const name of Array.isArray(args.tags) ? args.tags : []) {
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const hit = all.find((t) => t.name.toLowerCase() === name.trim().toLowerCase());
+    const tag = hit ?? (await createTag(name, tagColors[all.length % tagColors.length].value));
+    if (!hit) all.push(tag);
+    ids.push(tag.id);
+  }
+  return { ids, all };
+}
+
+async function parentOf(args: Args): Promise<string | null> {
+  return typeof args.parent_id === 'string' && args.parent_id.trim() ? (await findNote(args.parent_id.trim())).id : null;
+}
+
+async function createAndShare(init: { title: string; content: string; tags: string[]; parentId: string | null }): Promise<Note> {
+  const note = await createNote({ title: init.title, content: init.content, tags: init.tags, ...(init.parentId ? { parentId: init.parentId } : {}) });
+  // Bei ausgewählten Dokumenten: Was der Agent selbst anlegt, darf er auch wieder lesen.
+  const { mcpScope } = getConfig();
+  if (mcpScope.mode === 'selected' && !init.parentId) {
+    const vault = currentVaultKey();
+    setConfig({ mcpScope: withShared(mcpScope, vault, [...sharedIds(mcpScope, vault), note.id]) });
+  }
+  return note;
 }
 
 const TOOLS: Record<string, Tool> = {
@@ -114,39 +145,28 @@ const TOOLS: Record<string, Tool> = {
     required: ['title', 'markdown'],
     write: true,
     async run(args) {
-      const existing = await storage.listTags();
-      const ids: string[] = [];
-      for (const name of Array.isArray(args.tags) ? args.tags : []) {
-        if (typeof name !== 'string' || !name.trim()) continue;
-        const hit = existing.find((t) => t.name.toLowerCase() === name.trim().toLowerCase());
-        const tag = hit ?? (await createTag(name, tagColors[existing.length % tagColors.length].value));
-        if (!hit) existing.push(tag);
-        ids.push(tag.id);
-      }
-      const parentId = typeof args.parent_id === 'string' && args.parent_id.trim() ? (await findNote(args.parent_id.trim())).id : null;
+      const { ids, all } = await tagIds(args);
+      const parentId = await parentOf(args);
       const content = JSON.stringify({ type: 'doc', content: await markdownNodes(text(args, 'markdown')) });
-      const note = await createNote({ title: text(args, 'title'), content, tags: ids, ...(parentId ? { parentId } : {}) });
-      // Bei ausgewählten Dokumenten: Was der Agent selbst anlegt, darf er auch wieder lesen.
-      const { mcpScope } = getConfig();
-      if (mcpScope.mode === 'selected' && !parentId) {
-        const vault = currentVaultKey();
-        setConfig({ mcpScope: withShared(mcpScope, vault, [...sharedIds(mcpScope, vault), note.id]) });
-      }
-      return summary(note, existing);
+      const note = await createAndShare({ title: text(args, 'title'), content, tags: ids, parentId });
+      return summary(note, all);
     },
   },
   append_to_note: {
-    description: 'Hängt Markdown ans Ende einer Notiz.',
+    description: 'Hängt Markdown ans Ende einer Textnotiz (nicht an Präsentationen – dafür update_presentation).',
     properties: { id: str, markdown: str },
     required: ['id', 'markdown'],
     write: true,
     async run(args) {
       const note = await findNote(text(args, 'id'));
+      if (isPresentationContent(note.content)) throw new Error('Das ist eine Präsentation: Mit update_presentation Folien ändern (read_presentation zeigt den Aufbau).');
       await appendNodes(note, await markdownNodes(text(args, 'markdown')));
       return { ok: true };
     },
   },
 };
+
+Object.assign(TOOLS, presentationTools({ text, findNote, tagIds, parentOf, create: createAndShare, summary }));
 
 interface Rpc {
   id?: number | string | null;

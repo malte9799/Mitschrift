@@ -48,7 +48,7 @@ const page: HandbuchPage = {
       h2('Programme verbinden'),
       table(
         ['Konnektor', 'Was er bringt'],
-        [b('KI-Agenten'), 'Claude Desktop, Claude Code, Codex und Cursor suchen und lesen deine Notizen – alle, nur ausgewählte Dokumente (mit Unterseiten) oder nur die Tagesnotizen. Schreiben dürfen sie nur, wenn du es erlaubst.'],
+        [b('KI-Agenten'), 'Claude Desktop, Claude Code, Codex und Cursor suchen und lesen deine Notizen – alle, nur ausgewählte Dokumente (mit Unterseiten) oder nur die Tagesnotizen. Schreiben dürfen sie nur, wenn du es erlaubst – dann legen sie auch ganze Präsentationen mit Folien, Notizen und Übergängen an und ändern sie.'],
         [b('Kalender-Abos'), 'Termine aus iCal-Kalendern (Google, Apple, itslearning …), nur zum Lesen.'],
         [b('Anki'), 'Karten über das Menü „…“ im Assistenten an Anki übergeben (mit dem Add-on AnkiConnect).'],
         [b('GitHub'), 'Status verlinkter Issues und Pull Requests und deine offenen Aufgaben.'],

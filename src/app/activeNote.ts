@@ -6,6 +6,8 @@ import type { Note } from '@/storage';
 export interface ActiveNote {
   note: Note;
   editor: Editor | null;
+  /** Nur Präsentationsnotizen: der unsichtbare Editor hinter dem Folien-Editor (für Agenten-Schreibzugriffe, nicht für Menübefehle). */
+  deckEditor?: Editor | null;
   saved: boolean;
   learning: boolean;
   setLearning: (learning: boolean) => void;
@@ -19,6 +21,8 @@ export interface ActiveNote {
   openHistory: () => void;
   /** Präsentation starten – am Anfang oder auf der Folie mit der Schreibmarke. */
   present: (fromCursor?: boolean) => void;
+  /** Nur Präsentationsnotizen: Vorführen ab Anfang bzw. aktueller Folie, optional mit Referentenansicht. */
+  presentDeck?: (from: 'start' | 'slide', presenter?: boolean) => void;
   /** Auswahl für die zweite Notiz rechts öffnen (am Knopf `anchor`). */
   pickSplit: (anchor: HTMLElement) => void;
 }

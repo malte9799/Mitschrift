@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@/blocks/collection/Popover';
+import { isDeckNote } from './deckNote';
 import { builtinTemplates, userTemplates } from './templates';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -378,6 +379,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
           >
             <span className="side-note-title">
               {n.starred && <Icon name="star" className="side-star" />}
+              {isDeckNote(n) && <Icon name="present" className="side-deck" />}
               {n.title || 'Ohne Titel'}
             </span>
             <span className="side-note-sub">
