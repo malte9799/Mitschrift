@@ -11,7 +11,7 @@ import { ShareBody, useStatus, useTitle } from './SharePage';
 import type { LayoutContext } from './AppLayout';
 import '@/styles/share.css';
 
-const KIND_LABEL = { note: 'Notiz', folder: 'Ordner' } as const;
+const KIND_LABEL = { note: 'Notiz', folder: 'Notiz mit Unterseiten' } as const;
 const ROLE_LABEL = { viewer: 'Kann lesen', editor: 'Kann bearbeiten' } as const;
 
 function Bar({ title, sub }: { title: string; sub?: string }) {
@@ -76,7 +76,7 @@ export function SharedListPage() {
         ) : shared.items.length === 0 ? (
           <div className="trash-empty">
             <Icon name="group" />
-            <p>{shared.loading ? 'Wird geladen …' : 'Noch nichts geteilt. Wenn dich jemand zu einer Notiz oder einem Ordner einlädt, erscheint sie hier.'}</p>
+            <p>{shared.loading ? 'Wird geladen …' : 'Noch nichts geteilt. Wenn dich jemand zu einer Notiz einlädt, erscheint sie hier.'}</p>
           </div>
         ) : (
           <ul className="trash-list">

@@ -8,16 +8,36 @@ const page: HandbuchPage = {
   order: 50,
   section: 'order',
   art: 'organize',
-  blurb: 'Unterseiten, Tags, Eigenschaften und Papierkorb.',
+  blurb: 'Ordner, Unterseiten, Tags, Eigenschaften und Papierkorb.',
   doc: () => ({
     type: 'doc',
     content: [
-      p('Mit der Zeit kommen viele Notizen zusammen. Mitschrift gibt dir mehrere Werkzeuge, um den Überblick zu behalten – du musst nicht alle nutzen. Viele kommen mit Unterseiten und ein paar Tags (zum Beispiel für Schulfächer) schon bestens aus.'),
+      p('Mit der Zeit kommen viele Notizen zusammen. Mitschrift gibt dir mehrere Werkzeuge, um den Überblick zu behalten – du musst nicht alle nutzen. Viele kommen mit ein paar Ordnern (zum Beispiel für Schulfächer) schon bestens aus.'),
+
+      h2('Ordner'),
+      p('In Ordnern legst du Notizen ab, die zusammengehören. Du findest sie in der Seitenleiste; jeder Ordner hat einen eigenen Namen, ein Symbol und eine Farbe. Was noch keinen Ordner hat, liegt unter ', b('Unsortiert'), '.'),
+      h3('Ordner anlegen'),
+      ol(
+        ['Klicke in der Seitenleiste neben „Ordner“ auf das ', b('Plus'), ' (oder wähle ', b('Ablage → Neuer Ordner …'), ').'],
+        'Gib einen Titel ein. Beschreibung, Symbol und Farbe sind freiwillig; neben der Farbpalette kannst du auch eine eigene Farbe wählen.',
+        ['Über das Menü eines Ordners (Rechtsklick oder die drei Punkte) legst du mit ', b('Neuer Unterordner …'), ' Ordner in Ordnern an.'],
+      ),
+      h3('Notizen einsortieren'),
+      ul(
+        'Zieh eine Notiz in der Seitenleiste auf einen Ordner. Auch Ordner lassen sich so ineinander ziehen.',
+        ['Oder wähle ', b('In Ordner verschieben'), ' per Rechtsklick auf die Notiz oder im Menü ', b('Ablage'), '. Das geht auch auf dem Handy.'],
+        ['Das ', b('Plus'), ' an einem Ordner legt eine neue Notiz direkt darin an.'],
+      ),
+      p('Unterseiten liegen immer im Ordner ihrer obersten Notiz. Verschiebst du eine Unterseite selbst in einen Ordner, wird sie zur eigenständigen Notiz.'),
+      h3('Ordner ändern und löschen'),
+      p('Im Menü des Ordners änderst du mit ', b('Bearbeiten …'), ' Name und Aussehen. ', b('Ordner löschen …'), ' entfernt nur den Ordner: Die Notizen darin bleiben erhalten und rücken eine Ebene nach oben.'),
+      h3('Lieber ohne Ordner?'),
+      p('Der kleine Pfeil oben in der Seitenleiste öffnet ihre Optionen. Unter „Zeigen“ wechselst du zwischen ', b('Ordner'), ' und ', b('Dokumente'), ' – der Liste aller Notizen ohne Ordner. Deine Ordner bleiben dabei bestehen.'),
 
       figure('nesting', 'Unterseiten ordnen nach Ort, Tags quer dazu.'),
 
       h2('Unterseiten'),
-      p('Jede Notiz kann Unterseiten haben – und die wiederum eigene Unterseiten. So entsteht eine Gliederung wie in einem Ordner: etwa eine Notiz „Geschichte“ mit den Unterseiten „Antike“, „Mittelalter“ und „Neuzeit“.'),
+      p('Jede Notiz kann Unterseiten haben – und die wiederum eigene Unterseiten. Anders als ein Ordner ist die Elternnotiz selbst eine Seite mit Inhalt: etwa eine Notiz „Geschichte“ mit den Unterseiten „Antike“, „Mittelalter“ und „Neuzeit“.'),
       h3('Unterseite anlegen'),
       ul(
         ['In der Seitenleiste mit der Maus über eine Notiz fahren und auf das ', b('Plus'), ' klicken.'],
@@ -26,8 +46,8 @@ const page: HandbuchPage = {
       ),
       p('Eine neue Unterseite übernimmt automatisch die Tags ihrer Elternnotiz.'),
       h3('Notizen umsortieren'),
-      p('Zieh eine Notiz in der Seitenleiste auf eine andere, um sie zu deren Unterseite zu machen. Ziehst du sie auf eine freie Stelle der Liste, wandert sie zurück auf die oberste Ebene. Eine Notiz lässt sich nicht in ihre eigene Unterseite schieben – Mitschrift verhindert das.'),
-      p('Oben in jeder Unterseite zeigt eine Pfadzeile (', b('Breadcrumbs'), '), wo sie einsortiert ist; ein Klick auf einen Eintrag bringt dich eine Ebene höher. Unter jeder Notiz listet Mitschrift außerdem automatisch ihre Unterseiten auf.'),
+      p('Zieh eine Notiz in der Seitenleiste auf eine andere, um sie zu deren Unterseite zu machen. Ziehst du sie auf einen Ordner oder eine freie Stelle der Liste, wird sie wieder eigenständig. Eine Notiz lässt sich nicht in ihre eigene Unterseite schieben – Mitschrift verhindert das.'),
+      p('Oben in jeder Unterseite zeigt eine Pfadzeile (', b('Breadcrumbs'), '), wo sie einsortiert ist, samt Ordner; ein Klick auf einen Eintrag bringt dich eine Ebene höher. Unter jeder Notiz listet Mitschrift außerdem automatisch ihre Unterseiten auf.'),
 
       h2('Tags'),
       p('Tags sind farbige Etiketten. Eine Notiz kann beliebig viele davon haben – „Mathe“, „Klausur“, „Referat“ … Anders als Unterseiten ordnen Tags eine Notiz nicht an einer Stelle ein, sondern quer durch alle Bereiche.'),
@@ -40,8 +60,8 @@ const page: HandbuchPage = {
       p('Über den Stift neben einem Tag änderst du seinen Namen und seine Farbe; dort kannst du ihn auch ganz löschen (die Notizen selbst bleiben natürlich erhalten).'),
       h3('Nach Tags filtern'),
       ul(
-        [b('Seitenleiste:'), ' Rechts neben „Dokumente“ auf ', b('Tags'), ' klicken und einen Tag wählen. Die Liste zeigt dann nur noch passende Notizen; das × hebt den Filter auf. Solange ein Filter aktiv ist, bekommt jede neue Notiz diesen Tag automatisch.'],
-        [b('Alle Dokumente:'), ' Tags anklicken, um zu filtern, oder unter „Gruppieren“ nach Tags gruppieren.'],
+        [b('Seitenleiste:'), ' Rechts neben „Ordner“ bzw. „Dokumente“ auf ', b('Tags'), ' klicken und einen Tag wählen. Die Liste zeigt dann nur noch passende Notizen; das × hebt den Filter auf. Solange ein Filter aktiv ist, bekommt jede neue Notiz diesen Tag automatisch.'],
+        [b('Alle Dokumente:'), ' Tags anklicken, um zu filtern, oder unter „Gruppieren“ nach Tags oder Ordnern gruppieren.'],
         [b('Kalender und Glossar'), ' lassen sich ebenfalls nach Tags filtern.'],
       ),
 

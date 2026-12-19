@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react';
 export interface ShellView {
   /** Linke Leiste: Liste der Dokumente oder Gliederung des offenen Dokuments. */
   left: 'list' | 'outline';
+  /** Wie die linke Leiste Dokumente ordnet: in Ordnern oder als eine Liste mit allen Dokumenten. */
+  docs: 'folders' | 'all';
   /** Rechte Leiste: Blöcke & Format oder die Kommentare des Dokuments. */
   right: 'inspector' | 'comments';
   /** Ausgeblendete Menüzeilen (Pfade), über „Anpassen“. */
@@ -11,7 +13,7 @@ export interface ShellView {
 }
 
 const KEY = 'mitschrift.shell';
-const defaults: ShellView = { left: 'list', right: 'inspector', hidden: [] };
+const defaults: ShellView = { left: 'list', docs: 'folders', right: 'inspector', hidden: [] };
 
 let state: ShellView = defaults;
 try {

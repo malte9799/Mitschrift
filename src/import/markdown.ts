@@ -1,6 +1,7 @@
 import type { Note, PropertyDef, PropValue, StorageDump, Tag, TagColor } from '@/storage';
 import type { SelectOption } from '@/blocks/collection/model';
 import type { StoredFile } from '@/storage/types';
+import { cleanFolderName } from '@/app/folders';
 import { frontmatterTags, parseFrontmatter } from './frontmatter';
 
 /**
@@ -225,9 +226,9 @@ export async function buildImport(
     const md = prepare(d, dir, { findNote, findImage, useImage, inlineTags, unresolved: () => summary.unresolvedLinks++ });
 
     const tagNames = new Set([...frontmatterTags(d.fm), ...inlineTags]);
-    // Ordner ohne eigene Notiz („Fach/Mathe.md“ ohne „Fach.md“) werden zu einem Tag.
     const parent = dir ? index.byPath.get(lower(dir)) : undefined;
-    if (dir && !parent) tagNames.add(dir.split('/').pop()!);
+
+    const parentId = parent && parent.id !== d.id ? parent.id : null;
 
     const doc = htmlToDoc(markdownToHtml(md));
     const created = parseDate(d.fm.created ?? d.fm.date ?? d.fm['created-at'] ?? d.fm.created_at) ?? d.file.lastModified;
@@ -235,8 +236,9 @@ export async function buildImport(
       id: d.id,
       title: d.title,
       content: doc.content?.length ? JSON.stringify(doc) : '',
-      folder: null,
-      parentId: parent && parent.id !== d.id ? parent.id : null,
+      // Ordner mit gleichnamiger Notiz („Fach.md“ neben „Fach/“) → Unterseiten, alle anderen bleiben Ordner.
+      folder: dir && !parentId ? dir.split('/').map((d) => cleanFolderName(cleanName(d))).filter(Boolean).join('/') || null : null,
+      parentId,
       tags: [...tagNames].map(tagId),
       ...(propValues.get(d.id) ? { props: propValues.get(d.id) } : {}),
       starred: false,

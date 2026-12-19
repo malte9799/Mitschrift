@@ -5,6 +5,8 @@ import { norm, noteFeatures, searchText } from './text';
 export interface SearchContext {
   tags: Tag[];
   properties: PropertyDef[];
+  /** Ordner einer Notiz (bei Unterseiten der ihrer obersten Notiz); ohne Angabe `note.folder`. */
+  folderOf?: (note: Note) => string | null;
   /** Für „heute“, „woche“ … – nur in Tests anders. */
   now?: Date;
 }
@@ -130,6 +132,7 @@ const FEATURES: Record<string, (f: Set<string>) => boolean> = {
 /** Operator-Schlüssel (normalisiert) → Art. */
 const KEYS: Record<string, string> = {
   tag: 'tag', tags: 'tag',
+  ordner: 'folder', folder: 'folder',
   titel: 'title', title: 'title',
   text: 'body', inhalt: 'body', content: 'body',
   ist: 'is', is: 'is',
@@ -149,6 +152,13 @@ function conditionFor(t: Token, ctx: SearchContext, now: Date): ((n: Note) => bo
   switch (kind) {
     case 'tag':
       return (n) => tagNames(n).some((name) => (t.quoted ? name === value : name.includes(value)));
+    case 'folder': {
+      const folderOf = ctx.folderOf ?? ((n: Note) => n.folder);
+      const path = (n: Note) => norm(folderOf(n) ?? '');
+      if (!t.quoted && (value === 'ohne' || value === 'kein' || value === 'none')) return (n) => !folderOf(n);
+      // In Anführungszeichen: genau dieser Ordner samt Unterordnern.
+      return (n) => (t.quoted ? path(n) === value || path(n).startsWith(`${value}/`) : path(n).includes(value));
+    }
     case 'title':
       return (n) => searchText(n).title.includes(value);
     case 'body':

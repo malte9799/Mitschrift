@@ -10,6 +10,8 @@ export interface ExternalChange {
   properties?: boolean;
   /** Lernstände der Karteikarten (fehlt = unverändert). */
   reviews?: boolean;
+  /** Liste der angelegten Ordner (fehlt = unverändert). */
+  folders?: boolean;
   /** `sync`: Die Änderung kommt vom Sync selbst (anderes Gerät) – der Sync reicht sie nicht noch einmal weiter. */
   source?: 'sync';
 }

@@ -5,6 +5,8 @@ import { welcomeNote } from './welcome';
 import { DEBUG_TAG } from '@/debug/debugDocs';
 import { canMoveUnder } from './noteLinks';
 import { reloadTerms } from '@/glossary/store';
+import { keepFolder } from './folderActions';
+import { folderOf } from './folders';
 import { markDraft } from './draftNotes';
 
 export async function createNote(init?: NotePatch) {
@@ -25,6 +27,8 @@ export function trashMessage(title: string, hasChildren: boolean) {
 
 /** Verschiebt die Notiz in den Papierkorb. */
 export async function deleteNote(id: string) {
+  // Der Ordner bleibt stehen, auch wenn das seine letzte Notiz war.
+  await keepFolder((await storage.getNote(id))?.folder);
   await storage.deleteNote(id);
   notifyNotesChanged();
 }
@@ -51,7 +55,11 @@ export async function purgeOldTrash() {
 /** Hängt `id` unter `parentId` (`null` = oberste Ebene). Verhindert Zyklen. */
 export async function moveNote(id: string, parentId: string | null, notes: Note[]) {
   if (!canMoveUnder(id, parentId, notes)) return false;
-  await storage.updateNote(id, { parentId });
+  // Unterseiten liegen im Ordner ihrer obersten Notiz; löst sich eine, bleibt sie in diesem Ordner.
+  const note = notes.find((n) => n.id === id);
+  const from = note ? folderOf(note, notes) : null;
+  await keepFolder(from);
+  await storage.updateNote(id, { parentId, folder: parentId ? null : from });
   notifyNotesChanged();
   return true;
 }

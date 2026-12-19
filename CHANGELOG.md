@@ -4,6 +4,14 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
 ## Unveröffentlicht
 
+### Ordner
+- **Notizen in Ordnern:** Die Seitenleiste zeigt deine Notizen jetzt in Ordnern, auch Ordner in Ordnern sind möglich. Jeder bekommt Namen, Symbol, Farbe und auf Wunsch eine Beschreibung. Was keinen Ordner hat, liegt unter „Unsortiert“.
+- **Einsortieren:** Notizen und Ordner in der Seitenleiste ziehen oder „In Ordner verschieben“ im Kontextmenü und unter Ablage wählen. Unterseiten ziehen mit ihrer Hauptnotiz um. Löschst du einen Ordner, bleibt sein Inhalt erhalten.
+- **Ansicht wechseln:** In den Optionen der Seitenleiste stellst du unter „Zeigen“ zwischen „Ordner“ (Standard) und der bisherigen Liste „Dokumente“ um.
+- **Finden:** „Alle Dokumente“ lässt sich nach Ordnern gruppieren, die Suche versteht `ordner:mathe` und `ordner:ohne`. Über dem Titel einer Notiz steht, in welchem Ordner sie liegt.
+- **Import:** Ordner aus Obsidian oder Notion werden zu Ordnern statt zu Tags. Früher importierte Notizen behalten ihre Tags.
+- **Sync:** Ordner sehen auf allen Geräten gleich aus. Name, Symbol, Farbe und Beschreibung werden verschlüsselt abgeglichen, auch leere Ordner. Dafür muss auf allen Geräten die neue Version laufen.
+
 ### Behoben
 - **Einfügen aus Craft:** Aus Craft kopierte Notizen verloren beim Einfügen Bilder (nur „Image.png“ als Text), Überschriften und Tabellen, und a), b), c) wurden als eigene Nummern weitergezählt. Liefert eine App neben dem formatierten Text auch Markdown mit, nimmt Mitschrift jetzt das Markdown. Das gilt für ⌘V und für „Einsetzen“ im Menü; Text von Webseiten und aus Word kommt an wie bisher.
 - **Prozentzeichen in Formeln:** In eingefügten Formeln wie `$x = a*100%$` verschwand das Prozentzeichen. Jetzt bleibt es stehen.

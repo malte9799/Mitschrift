@@ -11,6 +11,7 @@ export type {
   MergeResult,
   NoteConflict,
   CardReview,
+  FolderDef,
   PropertyDef,
   PropValue,
   Note,
@@ -45,6 +46,8 @@ export interface SyncHooks {
   afterUpdate(note: Note, patch: NotePatch): void;
   afterDelete(id: string): void;
   afterRestore(note: Note): void;
+  /** Die Liste der Ordner (Name, Symbol, Farbe …) wurde in der App geändert. */
+  afterFolders?(): void;
 }
 let syncHooks: SyncHooks | null = null;
 export function setSyncHooks(hooks: SyncHooks | null) {
@@ -83,13 +86,23 @@ const wrapped: Partial<StorageAdapter> = {
     return note;
   },
   async deleteNote(id: string) {
+    const children = (await active.listNotes()).filter((n) => n.parentId === id);
     await active.deleteNote(id);
     notify((h) => h.afterDelete(id));
+    // Die Unterseiten sind eine Ebene nach oben gerückt (siehe `liftedPlace`) – auch das müssen die anderen Geräte erfahren.
+    for (const { id: childId } of children) {
+      const child = await active.getNote(childId);
+      if (child) notify((h) => h.afterUpdate(child, { parentId: child.parentId ?? null, folder: child.folder }));
+    }
   },
   async restoreNote(id: string) {
     const note = await active.restoreNote(id);
     if (note) notify((h) => h.afterRestore(note));
     return note;
+  },
+  async saveFolders(list) {
+    await active.saveFolders(list);
+    notify((h) => h.afterFolders?.());
   },
   async purgeNote(id: string) {
     await active.purgeNote(id);

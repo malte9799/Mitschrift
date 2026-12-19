@@ -9,10 +9,11 @@ import { createIdbAdapter } from '@/storage/idbAdapter';
 import { createAppVault, dbNameFor, resetAppVaultCache } from '@/storage/appVaults';
 import { openFolderAdapter, SYNC_LINK_PATH, type FolderAdapter } from '@/storage/vault/folderAdapter';
 import { memoryFs, newMemoryFolder } from '@/storage/vault/memoryFs';
-import type { Note, StorageAdapter } from '@/storage/types';
+import type { FolderDef, Note, StorageAdapter } from '@/storage/types';
 import { KeyRing, generateSecret } from './crypto';
 import { SyncDb } from './db';
 import { FIELD } from './engine';
+import { mergeFolder } from './folders';
 import { disableFor, enableFor, type SwitchDeps } from './switch';
 import { HttpStatusError, type ConnectionHandlers, type Transport } from './transport';
 import { readLink, writeLink } from './vaultLink';
@@ -575,5 +576,81 @@ describe('Randnotizen und Kommentare im Vault-Sync', () => {
     await a.vs.engine.replaceContent(id, withNotes([sideNote('s1', 'alt')], 'eins geändert'));
     expect(await a.vs.engine.readContent(id)).toContain('neu');
     expect(await a.vs.engine.readContent(id)).not.toContain('"alt"');
+  });
+});
+
+describe('Ordnerliste', () => {
+  /** Ordnerliste in der App ändern (wie `storage.saveFolders`). */
+  const save = async (d: Device, list: FolderDef[]) => {
+    await d.adapter.saveFolders(list);
+    d.vs.hooks.afterFolders!();
+  };
+  const looks = async (a: StorageAdapter) => JSON.stringify((await a.listFolders()).sort((x, y) => x.path.localeCompare(y.path)));
+  const idb = () => createIdbAdapter(dbNameFor(createAppVault('Ordner').id));
+  const shows = (a: StorageAdapter, list: FolderDef[]) => until(async () => (await looks(a)) === JSON.stringify(list));
+
+  it('Name, Symbol und Farbe kommen an; Ändern, Umbenennen und Löschen laufen in beide Richtungen', async () => {
+    const a = (await folderVault()).adapter;
+    await a.saveFolders([{ path: 'Leer' }, { path: 'Schule', icon: 'brain', color: 'violet' }]);
+    const A = await device(server, ring, a);
+    await until(() => synced(A));
+    const B = await device(server, ring, idb());
+    await shows(B.adapter, [{ path: 'Leer' }, { path: 'Schule', icon: 'brain', color: 'violet' }]);
+
+    await save(B, [{ path: 'Leer' }, { path: 'Uni', icon: 'brain', color: '#123456' }]);
+    await shows(a, [{ path: 'Leer' }, { path: 'Uni', icon: 'brain', color: '#123456' }]);
+    await save(A, []);
+    await shows(B.adapter, []);
+  });
+
+  it('Beitreten: gleicher Ordner auf beiden Geräten behält das Aussehen, eigene Ordner kommen dazu', async () => {
+    const a = idb();
+    await a.saveFolders([{ path: 'Schule', icon: 'brain', color: 'violet' }]);
+    const A = await device(server, ring, a);
+    await until(() => synced(A));
+    const b = idb();
+    await b.saveFolders([{ path: 'Privat', color: 'red' }, { path: 'Schule' }]);
+    await device(server, ring, b);
+    const all = [{ path: 'Privat', color: 'red' }, { path: 'Schule', icon: 'brain', color: 'violet' }];
+    await shows(b, all);
+    await shows(a, all);
+  });
+
+  it('Bei ausgeschaltetem Sync geändert: nach dem Neustart geht die Änderung hoch, fremde Änderungen bleiben', async () => {
+    const a = idb();
+    await a.saveFolders([{ path: 'A' }, { path: 'B' }]);
+    const A = await device(server, ring, a, undefined, { dbName: 'folders-restart' });
+    const B = await device(server, ring, idb());
+    await shows(B.adapter, [{ path: 'A' }, { path: 'B' }]);
+    await until(() => synced(A));
+    await A.vs.engine.flushPersist();
+    A.vs.stop();
+    await a.saveFolders([{ path: 'A', color: 'red' }, { path: 'B' }]);
+    await save(B, [{ path: 'A' }, { path: 'B', icon: 'star' }]);
+    await until(() => synced(B));
+    await device(server, ring, a, undefined, { dbName: 'folders-restart' });
+    const all = [{ path: 'A', color: 'red' }, { path: 'B', icon: 'star' }];
+    await shows(a, all);
+    await shows(B.adapter, all);
+  });
+
+  it('Verlorene Ordnerliste löscht nichts auf den anderen Geräten, sondern kommt zurück', async () => {
+    const a = idb();
+    const list = [{ path: 'Schule', color: 'red' }];
+    await a.saveFolders(list);
+    const A = await device(server, ring, a, undefined, { dbName: 'folders-lost' });
+    await until(() => synced(A));
+    await A.vs.engine.flushPersist();
+    A.vs.stop();
+    await a.saveFolders([]);
+    await device(server, ring, a, undefined, { dbName: 'folders-lost' });
+    await shows(a, list);
+  });
+
+  it('Änderung wiegt mehr als Löschen; bei doppelter Änderung gilt der Bereich', () => {
+    expect(mergeFolder(undefined, { color: 'red' }, {})).toEqual({ color: 'red' });
+    expect(mergeFolder({ color: 'red' }, undefined, {})).toEqual({ color: 'red' });
+    expect(mergeFolder({ color: 'red' }, { color: 'blue' }, {})).toEqual({ color: 'blue' });
+    expect(mergeFolder({}, undefined, {})).toBeUndefined();
   });
 });

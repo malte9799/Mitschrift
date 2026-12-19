@@ -142,6 +142,7 @@
 }
 
 /* Kontextmenü im Web (ui/contextMenu.tsx): dieselbe Optik wie die Menüs der Leiste, frei positioniert. */
+.ctx-menu .mb-menu.is-sub{max-height:60vh;overflow-y:auto}
 .mb-menu.ctx-menu{position:fixed;z-index:2100}
 .mb-item.is-danger:not(.is-on){color:var(--danger,#d33)}
 .mb-item.is-danger.is-on{background:var(--danger,#d33);color:#fff}

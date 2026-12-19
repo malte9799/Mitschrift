@@ -114,11 +114,11 @@ function ShareTab({ note, onClose }: { note: Note; onClose: () => void }) {
     return (
       <div className="sp-card">
         <h3 className="sp-h">
-          <Icon name="folder" /> Über einen Ordner geteilt
+          <Icon name="group" /> Über eine andere Notiz geteilt
         </h3>
-        <p className="sp-sub">Diese Notiz ist Teil des geteilten Ordners „{via.title || 'Ohne Titel'}“. Personen und Zugriff verwaltest du dort.</p>
+        <p className="sp-sub">„{via.title || 'Ohne Titel'}“ ist mit allen Unterseiten geteilt, diese Notiz gehört dazu. Personen und Zugriff verwaltest du dort.</p>
         <button type="button" className="b-btn" onClick={() => (onClose(), navigate(`/n/${via.entry.noteId}`))}>
-          Ordner öffnen
+          Geteilte Notiz öffnen
         </button>
       </div>
     );
@@ -237,7 +237,7 @@ function Manage({ shareId, kind, onClose }: { shareId: string; kind: 'note' | 'f
         <h3 className="sp-h">
           <Icon name="group" /> Lade jemanden ein
         </h3>
-        <p className="sp-sub">{kind === 'folder' ? 'Der ganze Ordner mit allen Unterseiten, auch späteren.' : 'Die eingeladene Person braucht nur ein kostenloses Konto.'}</p>
+        <p className="sp-sub">{kind === 'folder' ? 'Die Notiz mit allen Unterseiten, auch späteren.' : 'Die eingeladene Person braucht nur ein kostenloses Konto.'}</p>
         <div className="sp-invite">
           <input
             className="sp-input"

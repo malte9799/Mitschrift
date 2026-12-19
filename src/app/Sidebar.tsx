@@ -33,8 +33,13 @@ import { SettingsSideNav } from './SettingsSideNav';
 import { SIDE_OVERLAY_QUERY, isSettingsPath, settingsPath, settingsReturn } from './settingsNav';
 import { useMedia } from '@/hooks/useMedia';
 import { noteMenu } from './noteMenu';
+import { useFolderDefs, useFolders } from '@/hooks/useFolders';
+import { folderHref, folderLabel, folderLevels, folderName, folderOf, isInFolder, parentFolder } from './folders';
+import { deleteFolder, moveFolder, moveNoteToFolder } from './folderActions';
+import { openFolderDialog } from './folderDialogStore';
+import { FolderIcon } from './FolderIcon';
 import { ReportButton } from './ReportDialog';
-import { showContextMenu } from '@/ui/contextMenu';
+import { CTX_SEP, showContextMenu, type CtxEntry } from '@/ui/contextMenu';
 import { useKeyState, useSession } from '@/account';
 import { useSharedWithMe } from '@/sync/sharing';
 
@@ -48,6 +53,10 @@ interface SidebarProps {
 const TAG_FILTER_KEY = 'mitschrift-tag-filter';
 const TREE_OPEN_KEY = 'mitschrift-tree-open';
 const SHOWN_STEP = 300;
+/** Schlüssel eines Ordners in `openIds` und als Ablageziel; ohne Pfad: „Unsortiert“. */
+const folderKey = (path: string | null) => `ordner:${path ?? ''}`;
+/** „Unsortiert“ ist von Haus aus offen, gemerkt wird das Zuklappen – sonst wirkte die Leiste beim ersten Mal leer. */
+const UNSORTED_CLOSED = 'unsortiert:zu';
 
 function loadOpen(): Set<string> {
   try {
@@ -83,7 +92,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const activeTag = activeFilter ? tagById.get(activeFilter) : undefined;
   const [tagMenu, setTagMenu] = useState<HTMLElement | null>(null);
   const [manageTags, setManageTags] = useState(false);
-  const { left, hidden: hiddenItems } = useShellView();
+  const { left, docs, hidden: hiddenItems } = useShellView();
   const openEditor = useActiveNote()?.editor;
 
   function setFilter(next: string | null) {
@@ -107,7 +116,9 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   }, [inSettings]);
   const [openIds, setOpenIds] = useState(loadOpen);
   const [dragId, setDragId] = useState<string | null>(null);
-  /** Ablageziel beim Ziehen: Notiz-ID oder `root` für die oberste Ebene. */
+  /** Pfad des Ordners, der gerade gezogen wird. */
+  const [dragFolder, setDragFolder] = useState<string | null>(null);
+  /** Ablageziel beim Ziehen: Notiz-ID, `folderKey` oder `root` für die oberste Ebene. */
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
   function setOpen(id: string, open: boolean) {
@@ -131,6 +142,17 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     if (!notes || !activeId) return;
     for (const a of ancestorsOf(activeId, notes)) setOpen(a.id, true);
   }, [activeId, notes]);
+
+  const folders = useFolders();
+  const folderDefs = useFolderDefs();
+  // Ebenso den Ordner – aber nur beim Öffnen oder Umziehen der Notiz, damit er sich beim Schreiben zuklappen lässt.
+  const activeNote = activeId ? notes?.find((n) => n.id === activeId) : undefined;
+  const activeFolder = activeNote && notes ? folderOf(activeNote, notes) : undefined;
+  useEffect(() => {
+    if (!activeId || activeFolder === undefined) return;
+    if (activeFolder === null) setOpen(UNSORTED_CLOSED, false);
+    else for (const f of folderLevels(activeFolder)) setOpen(folderKey(f), true);
+  }, [activeId, activeFolder]);
 
   const children = useMemo(() => childrenMap(notes ?? []), [notes]);
 
@@ -174,12 +196,42 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   const rest = filtered.filter((n) => !n.starred);
   // Ohne Filter als Baum (Unterseiten eingerückt), sonst als flache Liste.
   const asTree = !activeFilter;
+  const asFolders = asTree && docs === 'folders';
   const roots = children.get(null) ?? [];
   // Bei Zehntausenden Notizen (großer Vault) nur einen Ausschnitt zeichnen – sonst friert die Leiste ein. Suche und Filter sehen weiter alle.
   const [shown, setShown] = useState(SHOWN_STEP);
   useEffect(() => setShown(SHOWN_STEP), [activeFilter]);
   const list = asTree ? roots : rest;
-  const hidden = Math.max(0, list.length - shown);
+  const hidden = asFolders ? 0 : Math.max(0, list.length - shown);
+  const moreButton = (count: number) =>
+    count > 0 && (
+      <button type="button" className="side-more" onClick={() => setShown((n) => n + SHOWN_STEP)}>
+        {Math.min(count, SHOWN_STEP).toLocaleString('de-DE')} weitere anzeigen ({count.toLocaleString('de-DE')} ausgeblendet – oder oben suchen)
+      </button>
+    );
+
+  /** Notizen der obersten Ebene je Ordner (`null` = Unsortiert) und Unterordner je Ordner. */
+  const byFolder = useMemo(() => {
+    const m = new Map<string | null, Note[]>();
+    for (const n of roots) {
+      const f = n.folder || null;
+      const have = m.get(f);
+      if (have) have.push(n);
+      else m.set(f, [n]);
+    }
+    return m;
+  }, [roots]);
+  const subfolders = useMemo(() => {
+    const m = new Map<string | null, string[]>();
+    for (const f of folders) m.set(parentFolder(f), [...(m.get(parentFolder(f)) ?? []), f]);
+    return m;
+  }, [folders]);
+  /** Dokumente im Ordner samt Unterordnern (ohne Unterseiten). */
+  const folderCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const [f, l] of byFolder) if (f) for (const level of folderLevels(f)) m.set(level, (m.get(level) ?? 0) + l.length);
+    return m;
+  }, [byFolder]);
 
   async function onCreate(init: NotePatch = {}) {
     // Neue Notiz bekommt direkt das gefilterte Tag (eine Vorlage mit eigenen Tags behält ihre).
@@ -200,6 +252,36 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     if (!(await confirmDialog(trashMessage(n.title, hasChildren), { confirmLabel: 'In den Papierkorb' }))) return;
     await deleteNote(n.id);
     if (location.pathname === `/n/${n.id}`) navigate('/');
+  }
+
+  /** Darf das Gezogene in diesen Ordner (`null` = Unsortiert bzw. für Ordner die oberste Ebene)? */
+  function canDropInFolder(target: string | null): boolean {
+    if (dragFolder !== null) return (target === null || !isInFolder(target, dragFolder)) && parentFolder(dragFolder) !== target;
+    const n = dragId ? notes?.find((x) => x.id === dragId) : undefined;
+    return !!n && (!!n.parentId || (n.folder || null) !== target);
+  }
+
+  function dragOverFolder(e: React.DragEvent, target: string | null, key = folderKey(target)) {
+    if (!dragId && dragFolder === null) return;
+    e.stopPropagation();
+    if (!canDropInFolder(target)) return setDropTarget(null);
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDropTarget(key);
+  }
+
+  function dropInFolder(e: React.DragEvent, target: string | null) {
+    e.preventDefault();
+    e.stopPropagation();
+    const ok = canDropInFolder(target);
+    const [id, folder] = [dragId, dragFolder];
+    setDragId(null);
+    setDragFolder(null);
+    setDropTarget(null);
+    if (!ok) return;
+    if (folder !== null) void moveFolder(folder, target);
+    else if (id) void moveNoteToFolder(id, target);
+    if (target !== null) setOpen(folderKey(target), true);
   }
 
   const canDrop = (target: string | null) => !!dragId && !!notes && dragId !== target && canMoveUnder(dragId, target, notes);
@@ -245,7 +327,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
       >
         <div
           className={`side-row${dropTarget === n.id ? ' is-drop' : ''}${dragId === n.id ? ' is-dragging' : ''}`}
-          onContextMenu={(e) => showContextMenu(e, noteMenu(n, { navigate, notes, addChild: () => void onCreateChild(n), remove: () => void onDelete(n) }))}
+          onContextMenu={(e) => showContextMenu(e, noteMenu(n, { navigate, notes, folders, addChild: () => void onCreateChild(n), remove: () => void onDelete(n) }))}
           onDragOver={(e) => dragOver(e, n.id)}
           onDragLeave={() => setDropTarget((t) => (t === n.id ? null : t))}
           onDrop={(e) => drop(e, n.id)}
@@ -326,6 +408,94 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
           </ul>
         )}
       </motion.li>
+    );
+  };
+
+  const folderEntries = (path: string): CtxEntry[] => [
+    { label: 'Neues Dokument', action: () => void onCreateIn(path) },
+    { label: 'Neuer Unterordner …', action: () => openFolderDialog({ parent: path }) },
+    { label: 'In der Übersicht zeigen', action: () => go(folderHref(path)) },
+    CTX_SEP,
+    { label: 'Bearbeiten …', action: () => openFolderDialog({ path }) },
+    {
+      label: 'Verschieben nach',
+      submenu: [
+        { label: 'Oberste Ebene', checked: parentFolder(path) === null, action: () => void moveFolder(path, null) },
+        ...folders.filter((f) => !isInFolder(f, path)).map((f) => ({ label: folderLabel(f), checked: parentFolder(path) === f, action: () => void moveFolder(path, f) })),
+      ],
+    },
+    CTX_SEP,
+    { label: 'Ordner löschen …', danger: true, action: () => void deleteFolder(path) },
+  ];
+
+  async function onCreateIn(folder: string | null) {
+    if (folder) setOpen(folderKey(folder), true);
+    await onCreate({ folder });
+  }
+
+  /** Ein Ordner mit Unterordnern und Dokumenten; `null` ist der feste Ordner „Unsortiert“. */
+  const renderFolder = (path: string | null, depth: number): JSX.Element => {
+    const key = folderKey(path);
+    const def = path ? folderDefs.get(path) : undefined;
+    const isOpen = path ? openIds.has(key) : !openIds.has(UNSORTED_CLOSED);
+    const toggle = () => (path ? setOpen(key, !isOpen) : setOpen(UNSORTED_CLOSED, isOpen));
+    const name = path ? folderName(path) : 'Unsortiert';
+    const subs = path ? (subfolders.get(path) ?? []) : [];
+    const docsHere = byFolder.get(path) ?? [];
+    const count = path ? (folderCounts.get(path) ?? 0) : docsHere.length;
+    return (
+      <li key={key} className="side-tree-item" style={{ '--depth': depth } as React.CSSProperties}>
+        <div
+          className={`side-row side-folder-row${dropTarget === key ? ' is-drop' : ''}${path && dragFolder === path ? ' is-dragging' : ''}`}
+          onContextMenu={(e) => showContextMenu(e, path ? folderEntries(path) : [{ label: 'Neues Dokument', action: () => void onCreateIn(null) }])}
+          // Einen Ordner auf „Unsortiert“ zu ziehen, ergibt nichts.
+          onDragOver={(e) => (path || dragId ? dragOverFolder(e, path) : e.stopPropagation())}
+          onDragLeave={() => setDropTarget((t) => (t === key ? null : t))}
+          onDrop={(e) => dropInFolder(e, path)}
+        >
+          <button
+            type="button"
+            className="side-folder"
+            aria-expanded={isOpen}
+            title={def?.description || undefined}
+            draggable={!!path}
+            onDragStart={(e) => {
+              if (!path) return;
+              e.dataTransfer.setData('text/plain', name);
+              e.dataTransfer.effectAllowed = 'move';
+              setDragFolder(path);
+            }}
+            onDragEnd={() => {
+              setDragFolder(null);
+              setDropTarget(null);
+            }}
+            onClick={toggle}
+          >
+            <Icon name="chevron" className={`side-folder-caret${isOpen ? ' is-open' : ''}`} />
+            <FolderIcon def={path ? def : { icon: 'Inbox' }} />
+            <span className="side-folder-name">{name}</span>
+            {count > 0 && <span className="side-folder-count">{count}</span>}
+          </button>
+          <span className="side-note-actions">
+            <button type="button" aria-label={`Neues Dokument in „${name}“`} title="Neues Dokument" onClick={() => void onCreateIn(path)}>
+              <Icon name="plus" />
+            </button>
+            {path && (
+              <button type="button" aria-label={`Optionen für „${name}“`} title="Optionen" aria-haspopup="menu" onClick={(e) => showContextMenu(e, folderEntries(path))}>
+                <Icon name="more" />
+              </button>
+            )}
+          </span>
+        </div>
+        {isOpen && (
+          <ul>
+            {subs.map((f) => renderFolder(f, depth + 1))}
+            <AnimatePresence initial={false}>{docsHere.slice(0, shown).map((n) => renderItem(n, depth + 1))}</AnimatePresence>
+            {docsHere.length > shown && <li>{moreButton(docsHere.length - shown)}</li>}
+            {subs.length + docsHere.length === 0 && <li className="side-folder-empty">Noch keine Dokumente</li>}
+          </ul>
+        )}
+      </li>
     );
   };
 
@@ -507,11 +677,12 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         ) : (
         <nav
           className={`side-list${dropTarget === 'root' ? ' is-drop-root' : ''}`}
-          onDragOver={(e) => asTree && dragOver(e, null)}
+          // Freie Fläche: in der Ordner-Ansicht „Unsortiert“ bzw. oberste Ebene, sonst oberste Ebene.
+          onDragOver={(e) => (asFolders ? dragOverFolder(e, null, 'root') : asTree && dragOver(e, null))}
           onDragLeave={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget(null);
           }}
-          onDrop={(e) => drop(e, null)}
+          onDrop={(e) => (asFolders ? dropInFolder(e, null) : drop(e, null))}
         >
           {saved.length > 0 && (
             <>
@@ -540,7 +711,12 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
             </>
           )}
           <div className="side-list-head">
-            <h3>Dokumente</h3>
+            <h3>{asFolders ? 'Ordner' : 'Dokumente'}</h3>
+            {asFolders && (
+              <button type="button" className="side-folder-new" aria-label="Neuer Ordner" title="Neuer Ordner" onClick={() => openFolderDialog({ parent: null })}>
+                <Icon name="plus" />
+              </button>
+            )}
             {tags && tags.length > 0 && (
               <span className={`side-tag-filter${activeTag ? ' is-set' : ''}`} data-color={activeTag?.color}>
                 <button
@@ -564,14 +740,17 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
             )}
           </div>
           <ul className={asTree ? 'side-tree' : undefined}>
-            <AnimatePresence initial={false}>{list.slice(0, shown).map((n) => (asTree ? renderItem(n, 0) : renderItem(n)))}</AnimatePresence>
+            {asFolders ? (
+              <>
+                {(subfolders.get(null) ?? []).map((f) => renderFolder(f, 0))}
+                {renderFolder(null, 0)}
+              </>
+            ) : (
+              <AnimatePresence initial={false}>{list.slice(0, shown).map((n) => (asTree ? renderItem(n, 0) : renderItem(n)))}</AnimatePresence>
+            )}
           </ul>
-          {hidden > 0 && (
-            <button type="button" className="side-more" onClick={() => setShown((n) => n + SHOWN_STEP)}>
-              {Math.min(hidden, SHOWN_STEP).toLocaleString('de-DE')} weitere anzeigen ({hidden.toLocaleString('de-DE')} ausgeblendet – oder oben suchen)
-            </button>
-          )}
-          {notes && filtered.length === 0 && <p className="side-empty">{activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
+          {moreButton(hidden)}
+          {notes && !asFolders && filtered.length === 0 && <p className="side-empty">{activeFilter ? 'Keine Notizen in diesem Tag.' : 'Noch keine Notizen.'}</p>}
         </nav>
         )}
 

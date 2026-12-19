@@ -26,7 +26,7 @@ function Caret({ label, entries }: { label: string; entries: () => CtxEntry[] })
 
 /** Pfeil neben dem Knopf der linken Seitenleiste. */
 export function SidebarMenu() {
-  const { left, hidden } = useShellView();
+  const { left, docs, hidden } = useShellView();
   const focus = useFocus();
   return (
     <Caret
@@ -35,7 +35,8 @@ export function SidebarMenu() {
         { label: focus.on ? 'Fokusmodus beenden' : 'Fokusmodus aktivieren', action: toggleFocus },
         CTX_SEP,
         { label: 'Zeigen', disabled: true },
-        { label: 'Dokumente', checked: left === 'list', action: () => setShellView({ left: 'list' }) },
+        { label: 'Ordner', checked: left === 'list' && docs === 'folders', action: () => setShellView({ left: 'list', docs: 'folders' }) },
+        { label: 'Dokumente', checked: left === 'list' && docs === 'all', action: () => setShellView({ left: 'list', docs: 'all' }) },
         { label: 'Gliederung', checked: left === 'outline', action: () => setShellView({ left: 'outline' }) },
         CTX_SEP,
         {

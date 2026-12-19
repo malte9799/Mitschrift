@@ -4,6 +4,7 @@ import { Icon } from '@/ui/Icon';
 import { useNotes } from '@/hooks/useNotes';
 import type { Note } from '@/storage';
 import { ancestorsOf, backlinksOf, childrenMap, noteHref } from './noteLinks';
+import { folderHref, folderLabel, folderLevels, folderName } from './folders';
 import { createNote } from './actions';
 import type { Editor } from '@tiptap/core';
 import { FootnoteList, useFootnotes } from '@/editor/InlineAtomEditor';
@@ -12,9 +13,19 @@ import { FootnoteList, useFootnotes } from '@/editor/InlineAtomEditor';
 export function NoteBreadcrumbs({ id }: { id: string }) {
   const notes = useNotes();
   const path = useMemo(() => (notes ? ancestorsOf(id, notes) : []), [notes, id]);
-  if (path.length === 0) return null;
+  const root = path[0] ?? notes?.find((n) => n.id === id);
+  const levels = root?.folder ? folderLevels(root.folder) : [];
+  if (path.length + levels.length === 0) return null;
   return (
-    <nav className="note-crumbs" aria-label="Übergeordnete Notizen">
+    <nav className="note-crumbs" aria-label="Ordner und übergeordnete Notizen">
+      {levels.map((f) => (
+        <span key={`ordner:${f}`} className="note-crumb">
+          <Link to={folderHref(f)} title={`Ordner „${folderLabel(f)}“ in der Übersicht zeigen`}>
+            {folderName(f)}
+          </Link>
+          <Icon name="chevron" />
+        </span>
+      ))}
       {path.map((n) => (
         <span key={n.id} className="note-crumb">
           <Link to={noteHref(n.id)}>{n.title || 'Ohne Titel'}</Link>
