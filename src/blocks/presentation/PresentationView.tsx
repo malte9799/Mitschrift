@@ -8,6 +8,7 @@ import { PresentationWorkspace } from './editor/PresentationWorkspace';
 import { DeckPresentation } from './present/DeckPresentation';
 import { DeckCard } from './DeckCard';
 import { readDeck, useDeck, type DeckRef } from './ops';
+import { useBlockWindow } from '@/blocks/workspace/useBlockWindow';
 import { takeOpenOnMount } from './PresentationNode';
 
 /** Eingebettete Präsentation im Text: Karte mit der aktuellen Folie; Bearbeiten und Präsentieren im Vollbild. */
@@ -25,23 +26,7 @@ export function PresentationView({ editor, getPos }: NodeViewProps) {
     if (editable && takeOpenOnMount()) setEditing(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Einfügen
   }, []);
-  // Der Notiz-Editor darf den Fokus nicht behalten – sonst landen Tasten (Backspace!) dort und löschen den Block.
-  useEffect(() => {
-    if (editing || play) (editor.view.dom as HTMLElement).blur();
-  }, [editing, play, editor]);
-
-  // Esc schließt das Editor-Fenster (das Vorführen behandelt Esc selbst).
-  useEffect(() => {
-    if (!editing || play) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      setEditing(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editing, play]);
+  useBlockWindow(editor, editing, () => setEditing(false), !!play);
 
   if (!deck) return <NodeViewWrapper className="b-block b-presentation" data-interactive="" />;
   const i = Math.min(index, deck.slides.length - 1);
@@ -79,7 +64,7 @@ export function PresentationView({ editor, getPos }: NodeViewProps) {
 
       {editing &&
         createPortal(
-          <div className="b-presentation-window" data-own-keys="">
+          <div className="ws-window" data-own-keys="">
             <PresentationWorkspace
               deck={ref}
               title="Präsentation"

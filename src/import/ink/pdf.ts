@@ -43,14 +43,16 @@ type Pt = { x: number; y: number };
 type ToViewport = (x: number, y: number) => number[];
 
 /** Ink-Anmerkung → Striche (Punkte in Seiten-pt, Druck 0,5). */
-export function inkAnnotationStrokes(a: { color?: ArrayLike<number> | null; borderStyle?: { width?: number } | null; inkLists?: Pt[][] }, toViewport: ToViewport): InkStroke[] {
+export function inkAnnotationStrokes(a: { color?: ArrayLike<number> | null; borderStyle?: { width?: number } | null; inkLists?: (ArrayLike<number> | Pt[])[] }, toViewport: ToViewport): InkStroke[] {
   const color = pdfColor(a.color);
   const width = pdfWidth(a);
   const out: InkStroke[] = [];
   for (const list of a.inkLists ?? []) {
     const pts: number[] = [];
-    for (const p of list) {
-      const [x, y] = toViewport(p.x, p.y);
+    // pdf.js liefert je Strich flache Zahlen [x, y, x, y, …], ältere Fassungen Punkte {x, y}.
+    const flat = typeof list[0] === 'number' ? (list as ArrayLike<number>) : (list as Pt[]).flatMap((p) => [p.x, p.y]);
+    for (let i = 0; i + 1 < flat.length; i += 2) {
+      const [x, y] = toViewport(flat[i], flat[i + 1]);
       if (Number.isFinite(x) && Number.isFinite(y)) pts.push(x, y, 0.5);
     }
     if (pts.length >= 3) out.push({ id: newId(), tool: 'ball', color, width, pts });
@@ -123,8 +125,10 @@ export async function importPdf(file: File, opts: PdfImportOptions = {}): Promis
       try {
         for (const a of await page.getAnnotations()) {
           if (isInkAnnotation(a)) {
-            hasInk = true;
-            strokes.push(...inkAnnotationStrokes(a, (x, y) => base.convertToViewportPoint(x, y)));
+            const ink = inkAnnotationStrokes(a, (x, y) => base.convertToViewportPoint(x, y));
+            // Nur dann die Anmerkungen aus dem Bild lassen, wenn die Tinte wirklich als Striche ankommt.
+            if (ink.length) hasInk = true;
+            strokes.push(...ink);
           } else if (a.subtype !== 'Link' && a.subtype !== 'Popup') otherAnnotations++;
         }
       } catch {

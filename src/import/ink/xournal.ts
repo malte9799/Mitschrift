@@ -23,6 +23,8 @@ export function xColor(c: string | undefined, fallback: string): string {
   return fallback;
 }
 
+const PAPER: Record<string, string> = { white: '#ffffff', yellow: '#ffff80', pink: '#ffc0d4', orange: '#ffc080', blue: '#a0e8ff', green: '#80ffc0' };
+
 const STYLE_TEMPLATE: Record<string, PageTemplate> = { lined: 'ruled', ruled: 'ruled', graph: 'grid', dotted: 'dotted', plain: 'blank' };
 
 const nums = (s: string) => s.trim().split(/\s+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
@@ -49,7 +51,9 @@ export function parseXournal(bytes: Uint8Array, fileName = ''): InkImport {
       if (bg.attrs.type === 'pdf' || bg.attrs.type === 'pixmap') skipped.backgrounds++;
       else {
         template = STYLE_TEMPLATE[bg.attrs.style ?? 'plain'] ?? 'blank';
-        color = xColor(bg.attrs.color, '#ffffff');
+        // Papierfarben heißen wie die Stiftfarben, sind aber blass.
+        const name = (bg.attrs.color ?? '').trim().toLowerCase();
+        color = PAPER[name] ?? xColor(bg.attrs.color, '#ffffff');
       }
     }
     const strokes: InkStroke[] = [];

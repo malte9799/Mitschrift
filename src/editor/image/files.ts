@@ -9,6 +9,8 @@ export function resolveSrc(src: string): Promise<string> {
   if (!url) {
     url = storage.getFile(src.slice(5)).then((blob) => (blob ? URL.createObjectURL(blob) : ''));
     urlCache.set(src, url);
+    // Nicht gefunden: nicht merken – die Datei kann noch kommen (z. B. durch einen Import).
+    void url.then((u) => void (u || urlCache.delete(src)), () => void urlCache.delete(src));
   }
   return url;
 }

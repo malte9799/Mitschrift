@@ -50,7 +50,7 @@ export function ColorButton({ value, onChange, theme, label, allowNone = false, 
                 <input type="color" aria-label="Eigene Farbe" value={toHex(resolveColor(value, theme))} onChange={(e) => onChange(e.target.value.toUpperCase())} />
               </label>
               {allowNone && (
-                <button type="button" className="pe-linkbtn" onClick={() => { onChange('none'); setAnchor(null); }}>
+                <button type="button" className="ws-linkbtn" onClick={() => { onChange('none'); setAnchor(null); }}>
                   Keine
                 </button>
               )}

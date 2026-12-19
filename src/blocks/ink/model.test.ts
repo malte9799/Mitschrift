@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodePoints, encodePoints, eraseFromStroke, inkFromContent, inkNoteContent, inkToJSON, inkFromJSON, isInkContent, newPage, strokeInLasso, type InkStroke } from './model';
+import { decodePoints, encodePoints, eraseFromStroke, inkFromContent, inkNoteContent, inkToJSON, inkFromJSON, isInkContent, newPage, strokeHit, strokeInLasso, type InkStroke } from './model';
 import { pageToSvg } from './render';
 
 const stroke = (pts: number[], extra: Partial<InkStroke> = {}): InkStroke => ({ id: 's1', tool: 'ball', color: '#000000', width: 2, pts, ...extra });
@@ -49,6 +49,11 @@ describe('Geometrie', () => {
     expect(parts[0].id).toBe('s1');
     expect(parts[1].id).not.toBe('s1');
     expect(eraseFromStroke(stroke(pts), 50, 100, 5)).toBeNull();
+  });
+  it('trifft dicke Striche am sichtbaren Rand, nicht nur in der Mitte', () => {
+    const line = [0, 0, 0.5, 100, 0, 0.5];
+    expect(strokeHit(stroke(line, { tool: 'highlighter', width: 22 }), 50, 11, 1)).toBe(true);
+    expect(strokeHit(stroke(line, { width: 1 }), 50, 11, 1)).toBe(false);
   });
   it('Lasso fängt Striche darin', () => {
     const poly = [0, 0, 50, 0, 50, 50, 0, 50];

@@ -117,7 +117,14 @@ export function resizeGeo(orig: Geo, handle: Handle, dx: number, dy: number, opt
 export function scaleInto(els: Geo[], from: Box, to: Box): Geo[] {
   const sx = from.w ? to.w / from.w : 1;
   const sy = from.h ? to.h / from.h : 1;
-  return els.map((e) => ({ ...e, x: to.x + (e.x - from.x) * sx, y: to.y + (e.y - from.y) * sy, w: e.w * sx, h: e.h * sy }));
+  return els.map((e) => {
+    // Quer stehende Elemente (um 90° gedreht): Ihre Breite läuft senkrecht, also die Faktoren tauschen.
+    const a = (((e.rotation ?? 0) % 180) + 180) % 180;
+    const across = a > 45 && a < 135;
+    const w = e.w * (across ? sy : sx);
+    const h = e.h * (across ? sx : sy);
+    return { ...e, x: to.x + (e.x + e.w / 2 - from.x) * sx - w / 2, y: to.y + (e.y + e.h / 2 - from.y) * sy - h / 2, w, h };
+  });
 }
 
 /** Rahmen des Auswahlrechtecks aus zwei Punkten. */

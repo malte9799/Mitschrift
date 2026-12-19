@@ -5,9 +5,14 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useIsMobile } from '@/hooks/useMedia';
-import { pageDims, type InkStroke } from '../model';
-import { addPageAfter, addStrokes, deleteStrokes, replaceStrokes, useInk, type InkRef } from '../ops';
+import { useEditable } from '@/editor/useEditable';
+import { activateCanvasZoom, createCanvasZoom, useCanvasZoom, type CanvasZoom } from '@/app/docZoom';
+import { InspectorSlot } from '@/blocks/workspace/InspectorSlot';
+import { useCanvasHistory } from '@/blocks/workspace/history';
 import { Icon } from '@/ui/Icon';
+import { pageDims, type InkStroke, type PageTemplate } from '../model';
+import { addPageAfter, addStrokes, deleteStrokes, replaceStrokes, useInk, type InkRef } from '../ops';
+import { Inspector, type InkTab } from './Inspector';
 import { cloneStrokes, clipboard } from './lasso';
 import { unionBounds, type Registry } from './pageCtl';
 import { PageRail } from './PageRail';
@@ -19,13 +24,23 @@ import { useInkInput, type Sel } from './useInkInput';
 export interface InkWorkspaceProps {
   ink: InkRef;
   readOnly?: boolean;
-  /** Notiztitel, für Dateinamen beim Export. */
+  /** Nur Vollfenster: Titel in der Leiste und für Dateinamen beim Export. */
   title?: string;
-  /** Gesetzt = Vollbild-Fenster im Text: „Fertig“-Knopf in der Leiste, Arbeitsfläche füllt das Fenster. */
+  /**
+   * Notizseite: Die Informationen erscheinen in der rechten App-Leiste (Element dort; `null`, solange sie zu ist),
+   * Zoom, Präsentieren und Export übernimmt die App. Nicht gesetzt (Vollfenster): alles in der eigenen Leiste.
+   */
+  inspectorHost?: HTMLElement | null;
+  /** Zoom der Notizseite (⌘+/⌘−/⌘0, Anzeige in der App-Leiste); ohne ihn führt die Arbeitsfläche einen eigenen. */
+  canvasZoom?: CanvasZoom;
+  /** Meldet die aktuelle Seite (Index) – für „Präsentieren ab dieser Seite“ und den Export. */
+  onActivePage?: (index: number) => void;
+  /** Nur Vollfenster: Vorführen ab Seite `from`. */
+  onPresent?: (from: number) => void;
+  /** Gesetzt = Vollfenster aus einer Textnotiz: „Fertig“ in der Leiste. */
   onClose?: () => void;
 }
 
-const RAIL_KEY = 'mitschrift.ink.rail';
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -33,51 +48,40 @@ const KEY_TOOLS: Record<string, ToolId> = { p: 'pen', h: 'highlighter', e: 'eras
 
 export function InkWorkspace(props: InkWorkspaceProps) {
   const doc = useInk(props.ink);
-  if (!doc || !doc.pages.length) return <div className="ik-root ik-empty">Diese Handschrift ist leer oder nicht mehr vorhanden.</div>;
+  if (!doc || !doc.pages.length) return <div className="ws-root ws-empty">Diese Handschrift ist leer oder nicht mehr vorhanden.</div>;
   return <Workspace {...props} />;
 }
 
-function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
+function Workspace({ ink, readOnly, title = '', inspectorHost, canvasZoom, onActivePage, onPresent, onClose }: InkWorkspaceProps) {
+  const noteMode = inspectorHost !== undefined;
   const doc = useInk(ink)!;
   const mobile = useIsMobile();
-  const editable = !readOnly && ink.editor.isEditable;
+  const editable = useEditable(ink.editor) && !readOnly;
+  const history = useCanvasHistory(ink.editor, !noteMode);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [tab, setTab] = useState<InkTab>('tool');
   const [prefs, update, prefsRef] = usePrefs();
   const [fingerDraws, setFingerDraws, fingerRef] = useFingerDraws();
   const docRef = useRef(doc);
   docRef.current = doc;
 
-  const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
   const registry = useRef<Registry>(new Map()).current;
   const pageEls = useRef(new Map<string, HTMLElement>()).current;
   const closeMenuRef = useRef<(() => void) | null>(null);
 
-  const [railOpen, setRailOpen] = useState(() => {
-    try {
-      const v = localStorage.getItem(RAIL_KEY);
-      if (v !== null) return v === '1';
-    } catch {
-      /* ignorieren */
-    }
-    return typeof window !== 'undefined' && window.innerWidth > 1000;
-  });
-  const toggleRail = () =>
-    setRailOpen((o) => {
-      try {
-        localStorage.setItem(RAIL_KEY, o ? '0' : '1');
-      } catch {
-        /* ignorieren */
-      }
-      return !o;
-    });
-
   /* ------------------------------------------------ Zoom (Skala als CSS-Variable, kein Render je Pinch-Schritt) */
 
+  const [ownZoom] = useState(createCanvasZoom);
+  const zoomStore = canvasZoom ?? ownZoom;
+  // Vollfenster: ⌘+/⌘−/⌘0 wirken hier und nicht auf die Textnotiz dahinter.
+  useEffect(() => (canvasZoom ? undefined : activateCanvasZoom(ownZoom)), [canvasZoom, ownZoom]);
+  const zoomShown = useCanvasZoom(zoomStore); // verzögert: für Anzeige und scharfes Neuzeichnen
   const [fit, setFit] = useState(1);
   const fitRef = useRef(1);
-  const zoomRef = useRef(1);
-  const [zoomShown, setZoomShown] = useState(1); // verzögert: für Anzeige und scharfes Neuzeichnen
+  const zoomRef = useRef(zoomStore.get());
   const rasterTimer = useRef(0);
   const maxW = useMemo(() => Math.max(...doc.pages.map((p) => pageDims(p).w)), [doc.pages]);
   const pad = mobile ? 8 : 28;
@@ -111,8 +115,8 @@ function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
     el.scrollLeft += r1.left + fx * r1.width - bx;
     el.scrollTop += r1.top + fy * r1.height - by;
     window.clearTimeout(rasterTimer.current);
-    rasterTimer.current = window.setTimeout(() => setZoomShown(zoomRef.current), 200);
-  }, []);
+    rasterTimer.current = window.setTimeout(() => zoomStore.set(zoomRef.current), 200);
+  }, [zoomStore]);
   useEffect(() => () => window.clearTimeout(rasterTimer.current), []);
   const zoomTo = useCallback(
     (z: number) => {
@@ -121,17 +125,36 @@ function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
     },
     [zoomBy],
   );
+  // Zoom von außen (Tastenkürzel, Menü, Anzeige).
+  useEffect(() => {
+    if (Math.abs(zoomShown - zoomRef.current) > 0.001) zoomTo(zoomShown);
+  }, [zoomShown, zoomTo]);
 
   /* ------------------------------------------------ Aktive Seite */
 
   const [activeId, setActiveId] = useState(doc.pages[0].id);
-  const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === activeId));
+  const lastIdx = useRef(0);
+  let activeIdx = doc.pages.findIndex((p) => p.id === activeId);
+  // Aktive Seite gelöscht (hier, per Rückgängig oder auf einem anderen Gerät): an derselben Stelle bleiben, nicht auf Seite 1.
+  if (activeIdx < 0) activeIdx = clamp(lastIdx.current, 0, doc.pages.length - 1);
+  const activePageId = doc.pages[activeIdx].id;
+  const activeIdRef = useRef(activePageId);
+  activeIdRef.current = activePageId;
+  useEffect(() => {
+    lastIdx.current = activeIdx;
+    if (activeId !== activePageId) setActiveId(activePageId);
+    onActivePage?.(activeIdx);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `onActivePage` meldet nur
+  }, [activeIdx, activePageId, activeId]);
+  /** Springt gerade zu einer Seite: Das Vorbeirollen an anderen ändert die aktive Seite nicht. */
+  const jumping = useRef(0);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     let raf = 0;
     const find = () => {
       raf = 0;
+      if (performance.now() < jumping.current) return;
       const r = el.getBoundingClientRect();
       const mid = r.top + r.height * 0.4;
       let best: string | null = null;
@@ -169,24 +192,26 @@ function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
       const sc = scrollRef.current;
       const el = p && pageEls.get(p.id);
       if (!sc || !el) return;
-      sc.scrollTo({ top: sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 12, behavior: 'smooth' });
+      jumping.current = performance.now() + 700;
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      sc.scrollTo({ top: sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 12, behavior: calm ? 'auto' : 'smooth' });
       setActiveId(p.id);
-      if (mobile) setRailOpen(false);
     },
-    [pageEls, mobile],
+    [pageEls],
   );
 
-  // Nach „Neue Seite“ dorthin springen.
-  const pageCount = useRef(doc.pages.length);
-  const wantJump = useRef(false);
+  // Nach dem Einfügen, Duplizieren oder Verschieben zur Seite springen, sobald sie gezeichnet ist.
+  const [jumpTo, setJumpTo] = useState<string | null>(null);
   useEffect(() => {
-    if (wantJump.current && doc.pages.length > pageCount.current) goto(doc.pages.length - 1);
-    wantJump.current = false;
-    pageCount.current = doc.pages.length;
-  }, [doc.pages.length, goto]);
-  const addPage = () => {
-    wantJump.current = true;
-    if (!addPageAfter(ink, doc.pages.length - 1)) wantJump.current = false;
+    if (!jumpTo) return;
+    const i = doc.pages.findIndex((p) => p.id === jumpTo);
+    if (i < 0) return;
+    goto(i);
+    setJumpTo(null);
+  }, [jumpTo, doc.pages, goto]);
+  const addPage = (after: number, template?: PageTemplate) => {
+    const id = addPageAfter(ink, after, template ? { template } : {});
+    if (id) setJumpTo(id);
   };
 
   /* ------------------------------------------------ Lasso-Auswahl */
@@ -252,8 +277,6 @@ function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
     const copies = cloneStrokes(clip, dx, dy);
     if (addStrokes(ink, pi, copies)) setSel({ pageId: page.id, ids: copies.map((s) => s.id) });
   }, [ink, setSel]);
-  const activeIdRef = useRef(activeId);
-  activeIdRef.current = activeId;
 
   /* ------------------------------------------------ Eingabe + Tastatur */
 
@@ -277,7 +300,9 @@ function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
-    if (t.closest('input,textarea,select,[contenteditable="true"]')) return;
+    // Seitenleiste und Informationen haben eigene Tasten (Entf löscht dort Seiten, nicht die Lasso-Auswahl).
+    if (t.closest('input,textarea,select,[contenteditable="true"],.ws-inspector,.b-pop')) return;
+    if (t.closest('.ws-rail') && !(e.metaKey || e.ctrlKey)) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
     const done = () => {
@@ -286,26 +311,17 @@ function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
     };
     if (mod && !e.altKey && k === 'z' && editable) {
       done();
-      if (e.shiftKey) ink.editor.commands.redo();
-      else ink.editor.commands.undo();
+      if (e.shiftKey) history.redo();
+      else history.undo();
     } else if (mod && k === 'y' && editable) {
       done();
-      ink.editor.commands.redo();
+      history.redo();
     } else if (mod && k === 'c' && selRef.current) {
       done();
       actions.copy();
     } else if (mod && k === 'v' && editable && clipboard.get().length) {
       done();
       pasteHere();
-    } else if (mod && (k === '+' || k === '=')) {
-      done();
-      zoomTo(zoomRef.current * 1.25);
-    } else if (mod && k === '-') {
-      done();
-      zoomTo(zoomRef.current / 1.25);
-    } else if (mod && k === '0') {
-      done();
-      zoomTo(1);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selRef.current && editable) {
       done();
       actions.remove();
@@ -319,54 +335,67 @@ function Workspace({ ink, readOnly, title = '', onClose }: InkWorkspaceProps) {
     }
   };
 
-  const title0 = title || 'Handschrift';
+  const inspector = (
+    <Inspector tab={tab} setTab={setTab} ink={ink} doc={doc} index={activeIdx} prefs={prefs} update={update} fingerDraws={fingerDraws} setFingerDraws={setFingerDraws} jump={setJumpTo} exportTitle={noteMode ? undefined : title} />
+  );
   return (
-    <div ref={rootRef} className={`ik-root${railOpen ? ' has-rail' : ''}${onClose ? ' is-window' : ''}`} tabIndex={-1} onKeyDown={onKeyDown} data-tool={prefs.tool}>
+    <div className={`ws-root ik-root${noteMode ? ' is-embedded' : ''}${mobile ? ' is-mobile' : ''}${editable ? '' : ' is-readonly'}`} tabIndex={-1} onKeyDown={onKeyDown} data-tool={prefs.tool} data-own-keys="">
       <Toolbar
-        ink={ink}
-        doc={doc}
+        page={doc.pages[activeIdx]}
         prefs={prefs}
         update={update}
         editable={editable}
+        mobile={mobile}
+        history={history}
         fingerDraws={fingerDraws}
         setFingerDraws={setFingerDraws}
-        railOpen={railOpen}
-        toggleRail={toggleRail}
-        pageIndex={activeIdx}
-        title={title0}
-        zoom={zoomShown}
-        zoomTo={zoomTo}
+        addPage={(template) => addPage(activeIdx, template)}
         pasteHere={pasteHere}
         closeMenuRef={closeMenuRef}
-        onClose={onClose}
+        window={
+          noteMode
+            ? undefined
+            : {
+                title: title || 'Handschrift',
+                zoom: zoomStore,
+                inspectorOpen: mobile ? sheetOpen : inspectorOpen,
+                toggleInspector: editable ? () => (mobile ? setSheetOpen((v) => !v) : setInspectorOpen((v) => !v)) : undefined,
+                onPresent: () => onPresent?.(activeIdx),
+                onClose,
+              }
+        }
       />
-      <div className="ik-body">
-        {railOpen && <PageRail doc={doc} ink={ink} activeIndex={activeIdx} editable={editable} onGoto={goto} onClose={toggleRail} />}
-        {railOpen && mobile && <button type="button" className="ik-scrim" aria-label="Seitenübersicht schließen" onClick={toggleRail} />}
-        <div ref={scrollRef} className={`ik-scroll${editable ? '' : ' is-readonly'}`} data-tool={prefs.tool}>
-          <div ref={pagesRef} className="ik-pages" style={{ ['--ik-pad' as string]: `${pad}px` }}>
-            {doc.pages.map((p, i) => (
-              <PageView
-                key={p.id}
-                page={p}
-                index={i}
-                total={doc.pages.length}
-                rasterScale={fit * zoomShown}
-                registry={registry}
-                scrollRoot={scrollRef}
-                selected={editable && sel?.pageId === p.id ? sel.ids : null}
-                actions={editable && sel?.pageId === p.id && prefs.tool === 'lasso' ? actions : null}
-                onPageRef={onPageRef}
-              />
-            ))}
-            {editable && (
-              <button type="button" className="ik-addpage" onClick={addPage}>
-                <Icon name="plus" />
-                <span>Seite</span>
-              </button>
-            )}
+      <div className="ws-main">
+        <PageRail doc={doc} ink={ink} index={activeIdx} editable={editable} mobile={mobile} onGoto={goto} onJump={setJumpTo} onAdd={(after) => addPage(after)} />
+        <div className="ws-center">
+          <div ref={scrollRef} className={`ik-scroll${editable ? '' : ' is-readonly'}`} data-tool={prefs.tool}>
+            <div ref={pagesRef} className="ik-pages" style={{ ['--ik-pad' as string]: `${pad}px` }}>
+              {doc.pages.map((p, i) => (
+                <PageView
+                  key={p.id}
+                  page={p}
+                  index={i}
+                  total={doc.pages.length}
+                  rasterScale={fit * zoomShown}
+                  registry={registry}
+                  scrollRoot={scrollRef}
+                  selected={editable && sel?.pageId === p.id ? sel.ids : null}
+                  actions={editable && sel?.pageId === p.id && prefs.tool === 'lasso' ? actions : null}
+                  onPageRef={onPageRef}
+                />
+              ))}
+              {editable && (
+                <button type="button" className="ik-addpage" onClick={() => addPage(doc.pages.length - 1)}>
+                  <Icon name="plus" />
+                  <span>Seite</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
+        <InspectorSlot host={inspectorHost} mobile={mobile} open={editable && (mobile ? sheetOpen : inspectorOpen)} onClose={() => setSheetOpen(false)}>
+          {editable ? inspector : <p className="ws-hint">Nur Lesen – diese Handschrift lässt sich hier nicht bearbeiten.</p>}
+        </InspectorSlot>
       </div>
     </div>
   );

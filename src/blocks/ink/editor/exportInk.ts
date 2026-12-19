@@ -1,6 +1,7 @@
 /** Export einer Handschrift: PNG je Seite, SVG je Seite, PDF mit allen Seiten. */
 import { pageDims, type InkDoc, type InkPage } from '../model';
-import { drawPaper, drawStroke, paintOrder, pageToSvg } from '../render';
+import { drawPaper, isDark, drawStroke, paintOrder, pageToSvg } from '../render';
+import { inkBgDataUri } from './previewSrc';
 import { loadInkBg } from './useInkBg';
 import { buildPdf, type PdfPage } from './pdf';
 
@@ -13,7 +14,7 @@ async function renderPage(page: InkPage, scale: number): Promise<HTMLCanvasEleme
   const ctx = c.getContext('2d')!;
   ctx.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
   drawPaper(ctx, page, bg);
-  for (const s of paintOrder(page.strokes)) drawStroke(ctx, s);
+  for (const s of paintOrder(page.strokes)) drawStroke(ctx, s, false, isDark(page.color) && !page.bg);
   return c;
 }
 
@@ -25,9 +26,10 @@ export async function exportPagePng(page: InkPage, scale: number): Promise<Blob>
   return toBlob(await renderPage(page, scale), 'image/png');
 }
 
-/** Eine Seite als SVG (Vektor). */
-export function exportPageSvg(page: InkPage): Blob {
-  return new Blob([pageToSvg(page)], { type: 'image/svg+xml;charset=utf-8' });
+/** Eine Seite als SVG (Vektor); ein Hintergrundbild (PDF-Seite) wird eingebettet. */
+export async function exportPageSvg(page: InkPage): Promise<Blob> {
+  const bgHref = page.bg ? await inkBgDataUri(page.bg, 2400) : '';
+  return new Blob([pageToSvg(page, { bgHref: bgHref || undefined })], { type: 'image/svg+xml;charset=utf-8' });
 }
 
 /** Alle Seiten als PDF (je Seite ein JPEG in doppelter Auflösung, in Seitengröße eingebettet). */

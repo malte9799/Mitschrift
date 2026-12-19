@@ -4,9 +4,10 @@ import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { Icon } from '@/ui/Icon';
 import { useNotes } from '@/hooks/useNotes';
 import { navigateTo, noteHref } from '@/app/noteLinks';
-import { isDeckNote } from '@/app/deckNote';
+import { isDeckNote } from '@/app/noteKind';
 import { useEditable } from '@/editor/useEditable';
 import { BarButton, BarSep, useBlockBar } from '@/editor/BlockBar';
+import { useBlockWindow } from '@/blocks/workspace/useBlockWindow';
 import { DeckCard } from './DeckCard';
 import { DeckPresentation } from './present/DeckPresentation';
 import { deckFromContent } from './model';
@@ -35,9 +36,7 @@ export function PresentationLinkView({ node, editor, getPos }: NodeViewProps) {
   }, [note?.title, editable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Der Notiz-Editor darf beim Vorführen den Fokus nicht behalten.
-  useEffect(() => {
-    if (play) (editor.view.dom as HTMLElement).blur();
-  }, [play, editor]);
+  useBlockWindow(editor, false, () => undefined, !!play);
 
   if (loading) return <NodeViewWrapper className="b-block b-presentation" data-interactive="" />;
 

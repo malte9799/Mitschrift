@@ -49,13 +49,14 @@ export function parseInkml(bytes: Uint8Array, fileName = ''): InkImport {
 
   const raw: { pts: number[][]; brush?: Brush }[] = [];
   walk(root, (n) => {
-    if (n.name !== 'trace') return;
+    // „penUp“ ist die Bewegung zwischen den Strichen, keine Tinte.
+    if (n.name !== 'trace' || n.attrs.type === 'penUp') return;
     const rows = readTrace(n.text);
     if (!rows || !rows.length) {
       skipped.traces++;
       return;
     }
-    raw.push({ pts: rows, brush: n.attrs.brushRef ? brushes.get(n.attrs.brushRef.replace(/^#/, '')) : undefined });
+    raw.push({ pts: rows.filter((r) => Number.isFinite(r[xi]) && Number.isFinite(r[yi])), brush: n.attrs.brushRef ? brushes.get(n.attrs.brushRef.replace(/^#/, '')) : undefined });
   });
   if (!raw.length) throw new Error('Die Datei enthält keine lesbaren Striche.');
 

@@ -1,26 +1,9 @@
-/* Eingebettete Handschrift im Text (InkView) */
-.b-ink .ib-side{display:inline-flex;align-items:center;gap:6px}
-.ib-count{font-size:12px;color:var(--ink-soft);margin-right:4px}
+/* Eingebettete Handschrift im Text (InkView); Kopf und Blättern: workspace.css (wc-) */
 .ib-stage{display:flex;justify-content:center;padding:4px 0}
 .ib-page{display:block;width:100%;max-width:560px;padding:0;margin:0;border:0;border-radius:4px;overflow:hidden;background:none;cursor:pointer;box-shadow:0 0 0 1px var(--line),0 4px 18px rgba(0,0,0,.1)}
 .ib-page:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* Das Papier behält seine eigene Farbe, auch im dunklen Design */
 .ib-img{display:block;width:100%;height:auto;max-height:520px;object-fit:contain;background:#fff;user-select:none;-webkit-user-drag:none}
-.ib-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--ink-soft)}
-.ib-arrow{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer}
-.ib-arrow:hover:not(:disabled){background:var(--hover);color:var(--ink)}
-.ib-arrow:disabled{opacity:.35;cursor:default}
-.ib-arrow svg{width:16px;height:16px}
-.ib-prev{transform:rotate(90deg)}
-.ib-next{transform:rotate(-90deg)}
-.ib-pos{min-width:96px;text-align:center;font-variant-numeric:tabular-nums}
-
-/* Vollbild-Fenster: Arbeitsfläche füllt den Bildschirm */
-.b-ink-window{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--paper);animation:wb-in .18s var(--ease) both}
-.ik-root.is-window{height:auto;min-height:0;border:0;border-radius:0}
-.ik-close{margin-left:4px;color:var(--accent)}
-
 @media (max-width:760px){
-  .ik-root.is-window{height:auto}
   .ib-img{max-height:420px}
 }

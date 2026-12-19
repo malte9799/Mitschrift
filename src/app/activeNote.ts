@@ -1,13 +1,17 @@
 import { useSyncExternalStore } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { Note } from '@/storage';
+import type { NoteKind } from './noteKind';
 
 /** Was die geöffnete Notiz der Menüleiste zur Verfügung stellt. */
 export interface ActiveNote {
   note: Note;
   editor: Editor | null;
-  /** Nur Präsentationsnotizen: der unsichtbare Editor hinter dem Folien-Editor (für Agenten-Schreibzugriffe, nicht für Menübefehle). */
-  deckEditor?: Editor | null;
+  kind: NoteKind;
+  /** Präsentation, Handschrift: der unsichtbare Editor dahinter (Export, Agenten-Schreibzugriffe – nicht für Menübefehle). */
+  canvasEditor?: Editor | null;
+  /** Präsentation, Handschrift: Index der aktuellen Folie bzw. Seite. */
+  canvasIndex?: () => number;
   saved: boolean;
   learning: boolean;
   setLearning: (learning: boolean) => void;

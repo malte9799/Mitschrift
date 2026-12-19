@@ -145,6 +145,12 @@ describe('read_presentation und update_presentation', () => {
     expect(r.slides[0].fields.title).toBe('Quartal Q3');
   });
 
+  it('verliert beim Wechsel auf ein Layout ohne Textfelder keinen Text', async () => {
+    const id = await makeDeck();
+    await call('update_presentation', { id, operations: [{ op: 'update_slide', index: 1, layout: 'blank' }] });
+    expect(db.notes.find((n) => n.id === id)!.content).toContain('Umsatz');
+  });
+
   it('speichert bei einem Fehler nichts und behält mindestens eine Folie', async () => {
     const id = await makeDeck();
     const before = db.notes.find((n) => n.id === id)!.content;

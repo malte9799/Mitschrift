@@ -25,7 +25,7 @@ const hasText = (e: SlideElement): e is TextElement | ShapeElement => e.type ===
 export function FormatTab() {
   const pe = usePE();
   const { selected, theme, editable } = pe;
-  if (!selected.length) return <p className="pe-hint">Wähle ein Element auf der Folie aus, um es zu formatieren.</p>;
+  if (!selected.length) return <p className="ws-hint">Wähle ein Element auf der Folie aus, um es zu formatieren.</p>;
   const ids = selected.map((e) => e.id);
   const first = selected[0];
   const allText = selected.every((e) => e.type === 'text');
@@ -36,7 +36,7 @@ export function FormatTab() {
     pe.patch(textual.map((e) => e.id), (e) => ({ style: { ...((e as TextElement).style ?? defaultTextStyle('body', { align: 'center', valign: 'middle' })), ...p } }) as Partial<SlideElement>);
 
   return (
-    <div className="pe-tab" aria-disabled={!editable}>
+    <div className="ws-tab" aria-disabled={!editable}>
       {textual.length > 0 && <TextSection els={textual} setStyle={setStyle} />}
       {allText && (
         <Section>
@@ -71,14 +71,14 @@ function TextSection({ els, setStyle }: { els: (TextElement | ShapeElement)[]; s
     <>
       {editingHere && ed && (
         <Section title="Markierter Text">
-          <div className="pe-btnrow">
+          <div className="ws-btnrow">
             <IconBtn icon="bold" label="Fett" active={ed.isActive('bold')} onClick={() => run((c) => c.toggleBold())} />
             <IconBtn icon="italic" label="Kursiv" active={ed.isActive('italic')} onClick={() => run((c) => c.toggleItalic())} />
             <IconBtn icon="underline" label="Unterstrichen" active={ed.isActive('underline')} onClick={() => run((c) => c.toggleUnderline())} />
             <IconBtn icon="strike" label="Durchgestrichen" active={ed.isActive('strike')} onClick={() => run((c) => c.toggleStrike())} />
             <ColorButton theme={theme} resolved label="Textfarbe der Markierung" value={markColor ?? st.color} onChange={(c) => run((ch) => ch.setColor(c))} />
           </div>
-          <div className="pe-btnrow">
+          <div className="ws-btnrow">
             <IconBtn icon="list" label="Aufzählung" active={ed.isActive('bulletList')} onClick={() => run((c) => c.toggleBulletList())} />
             <IconBtn icon="listOrdered" label="Nummerierte Liste" active={ed.isActive('orderedList')} onClick={() => run((c) => c.toggleOrderedList())} />
             <IconBtn icon="alignLeft" label="Linksbündig" active={ed.isActive({ textAlign: 'left' })} onClick={() => run((c) => c.setTextAlign('left'))} />
@@ -99,7 +99,7 @@ function TextSection({ els, setStyle }: { els: (TextElement | ShapeElement)[]; s
         <Row label="Schrift">
           <Select label="Schriftart" value={st.font} options={FONTS} onChange={(v) => setStyle({ font: v })} />
         </Row>
-        <div className="pe-grid2">
+        <div className="ws-grid2">
           <NumField label="Größe" value={st.size} min={8} max={400} unit="pt" onChange={(v) => setStyle({ size: Math.round(v) })} />
           <Select label="Stärke" value={st.weight} options={WEIGHTS} onChange={(v) => setStyle({ weight: v })} />
         </div>
@@ -112,9 +112,9 @@ function TextSection({ els, setStyle }: { els: (TextElement | ShapeElement)[]; s
         <Row label="Vertikal">
           <Seg label="Senkrechte Ausrichtung" value={st.valign} onChange={(v) => setStyle({ valign: v })} options={[{ id: 'top', icon: 'alignTop', title: 'Oben' }, { id: 'middle', icon: 'alignMiddleV', title: 'Mitte' }, { id: 'bottom', icon: 'alignBottom', title: 'Unten' }]} />
         </Row>
-        <div className="pe-grid2">
+        <div className="ws-grid2">
           <NumField label="Zeilenhöhe" value={st.lineHeight} step={0.05} min={0.8} max={3} decimals={2} onChange={(v) => setStyle({ lineHeight: v })} />
-          <label className="pe-check">
+          <label className="ws-check">
             <input type="checkbox" checked={st.autoFit} onChange={(e) => setStyle({ autoFit: e.target.checked })} />
             <span>Passend verkleinern</span>
           </label>
@@ -142,7 +142,7 @@ function ShapeSection({ els }: { els: ShapeElement[] }) {
         <Row label="Kontur">
           <ColorButton theme={theme} label="Konturfarbe" allowNone value={s.stroke.color} onChange={(c) => setStroke({ color: c, width: c !== 'none' && !s.stroke.width ? 4 : s.stroke.width })} />
         </Row>
-        <div className="pe-grid2">
+        <div className="ws-grid2">
           <NumField label="Stärke" value={s.stroke.width} min={0} max={80} onChange={(v) => setStroke({ width: v })} />
           <Select label="Linienart" value={s.stroke.dash} options={[{ id: 'solid', label: 'Durchgezogen' }, { id: 'dashed', label: 'Gestrichelt' }, { id: 'dotted', label: 'Gepunktet' }]} onChange={(v) => setStroke({ dash: v })} />
         </div>
@@ -150,7 +150,7 @@ function ShapeSection({ els }: { els: ShapeElement[] }) {
       </Section>
       {!line && els.length === 1 && !s.doc && pe.editable && (
         <Section>
-          <button type="button" className="pe-linkbtn" onClick={() => pe.startEdit(s.id)}>
+          <button type="button" className="ws-linkbtn" onClick={() => pe.startEdit(s.id)}>
             Text in der Form hinzufügen
           </button>
         </Section>
@@ -172,10 +172,10 @@ function ImageSection({ els }: { els: ImageElement[] }) {
       <NumField label="Eckenradius" value={im.radius} min={0} max={600} onChange={(v) => pe.patch(ids, () => ({ radius: v }) as Partial<SlideElement>)} />
       {els.length === 1 && (
         <>
-          <label className="pe-field">
-            <span className="pe-row-label">Alternativtext</span>
+          <label className="ws-field">
+            <span className="ws-row-label">Alternativtext</span>
             <input
-              className="pe-input"
+              className="ws-input"
               value={alt ?? im.alt}
               placeholder="Bild beschreiben"
               onChange={(e) => setAlt(e.target.value)}
@@ -186,7 +186,7 @@ function ImageSection({ els }: { els: ImageElement[] }) {
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             />
           </label>
-          <button type="button" className="pe-linkbtn" onClick={() => pickImage((src) => pe.patch(ids, () => ({ src }) as Partial<SlideElement>))}>
+          <button type="button" className="ws-linkbtn" onClick={() => pickImage((src) => pe.patch(ids, () => ({ src }) as Partial<SlideElement>))}>
             {im.src ? 'Bild ersetzen …' : 'Bild wählen …'}
           </button>
         </>

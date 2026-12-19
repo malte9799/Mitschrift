@@ -330,8 +330,13 @@ export function strokeBounds(s: InkStroke): Box {
     if (y > y1) y1 = y;
   }
   if (x0 === Infinity) return { x: 0, y: 0, w: 0, h: 0 };
-  const r = s.width / 2 + 1;
+  const r = strokeReach(s) + 1;
   return { x: x0 - r, y: y0 - r, w: x1 - x0 + 2 * r, h: y1 - y0 + 2 * r };
+}
+
+/** Halbe sichtbare Breite: Pinsel und Füller werden bei vollem Druck breiter gezeichnet als ihre Grundbreite. */
+export function strokeReach(s: InkStroke): number {
+  return (s.width / 2) * (s.shape ? 1 : s.tool === 'brush' ? 2 : s.tool === 'fountain' ? 1.4 : 1);
 }
 
 /** Strich verschieben und skalieren (Lasso). */
@@ -363,7 +368,7 @@ export function distToSegment(px: number, py: number, ax: number, ay: number, bx
 
 /** Berührt der Kreis (x, y, r) den Strich? */
 export function strokeHit(s: InkStroke, x: number, y: number, r: number): boolean {
-  const reach = r + s.width / 2;
+  const reach = r + strokeReach(s);
   const n = s.pts.length;
   if (n < 3) return false;
   if (n === 3) return Math.hypot(s.pts[0] - x, s.pts[1] - y) <= reach;
@@ -400,7 +405,7 @@ export function strokeInLasso(s: InkStroke, poly: number[]): boolean {
  * Gibt die verbleibenden Teilstücke zurück (leer = ganz weg, `null` = nicht berührt).
  */
 export function eraseFromStroke(s: InkStroke, x: number, y: number, r: number): InkStroke[] | null {
-  const reach = r + s.width / 2;
+  const reach = r + strokeReach(s);
   const parts: number[][] = [];
   let cur: number[] = [];
   let touched = false;

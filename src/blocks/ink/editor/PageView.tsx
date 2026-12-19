@@ -38,7 +38,7 @@ export const PageView = memo(function PageView({ page, index, total, rasterScale
   const visible = useInView(elRef, scrollRoot, '120% 0px', index < 2);
   const { w, h } = pageDims(page);
   const [colorOpen, setColorOpen] = useState(false);
-  const bgImg = useInkBg(page.bg);
+  const bgImg = useInkBg(visible ? page.bg : '');
 
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const k = Math.max(0.2, Math.min(rasterScale * dpr, MAX_SIDE / Math.max(w, h)));
@@ -179,16 +179,16 @@ export const PageView = memo(function PageView({ page, index, total, rasterScale
               </div>
             ) : (
               <>
-                <button type="button" className="ik-btn" onClick={() => setColorOpen(true)} aria-label="Farbe ändern" title="Farbe ändern">
+                <button type="button" className="ws-btn" onClick={() => setColorOpen(true)} aria-label="Farbe ändern" title="Farbe ändern">
                   <Icon name="palette" />
                 </button>
-                <button type="button" className="ik-btn" onClick={actions.duplicate} aria-label="Duplizieren" title="Duplizieren">
+                <button type="button" className="ws-btn" onClick={actions.duplicate} aria-label="Duplizieren" title="Duplizieren">
                   <Icon name="copy" />
                 </button>
-                <button type="button" className="ik-btn ik-btn-text" onClick={actions.copy} aria-label="Kopieren" title="Kopieren (zum Einfügen auf einer anderen Seite)">
+                <button type="button" className="ws-btn has-text" onClick={actions.copy} aria-label="Kopieren" title="Kopieren (zum Einfügen auf einer anderen Seite)">
                   Kopieren
                 </button>
-                <button type="button" className="ik-btn ik-danger" onClick={actions.remove} aria-label="Löschen" title="Löschen">
+                <button type="button" className="ws-btn ik-danger" onClick={actions.remove} aria-label="Löschen" title="Löschen">
                   <Icon name="trash" />
                 </button>
               </>

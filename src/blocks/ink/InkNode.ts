@@ -1,3 +1,4 @@
+import { editorBlocked } from '@/blocks/workspace/useBlockWindow';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { ReactNodeViewRenderer } from '@tiptap/react';
@@ -133,17 +134,16 @@ export const InkNode = Node.create({
   },
 
   addProseMirrorPlugins() {
-    // Der Editor läuft versteckt: Tasten, Text, Einfügen und Ablegen dürfen die Handschrift nicht verändern
+    // In der Handschrift-Notiz läuft der Editor versteckt, beim eingebetteten Block liegt er unter dem Vollfenster: Tasten, Text, Einfügen und Ablegen dürfen die Handschrift nicht verändern
     // (z. B. würde Rücktaste sonst den ganzen Knoten löschen).
-    const hidden = (view: { dom: HTMLElement }) => !!view.dom.closest('[hidden]');
     return [
       new Plugin({
         key: new PluginKey('inkHiddenGuard'),
         props: {
-          handleKeyDown: (view) => hidden(view),
-          handleTextInput: (view) => hidden(view),
-          handlePaste: (view) => hidden(view),
-          handleDrop: (view) => hidden(view),
+          handleKeyDown: (view) => editorBlocked(view),
+          handleTextInput: (view) => editorBlocked(view),
+          handlePaste: (view) => editorBlocked(view),
+          handleDrop: (view) => editorBlocked(view),
         },
       }),
     ];

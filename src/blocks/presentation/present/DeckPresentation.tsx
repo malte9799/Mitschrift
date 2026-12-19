@@ -90,7 +90,9 @@ function prepareWindow(win: Window): HTMLElement {
   return host;
 }
 
-export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideChange }: DeckPresentationProps) {
+export function DeckPresentation({ deck: live, startAt, onClose, presenter, onSlideChange }: DeckPresentationProps) {
+  // Stand beim Start: Werden währenddessen Folien gelöscht (Sync, geteilte Ansicht), liefe die Vorführung sonst ins Leere.
+  const [deck] = useState(live);
   const slides = deck.slides;
   const theme = useMemo(() => themeOf(deck.theme), [deck.theme]);
   const W = slideWidth(deck.aspect);
@@ -121,7 +123,8 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
 
   const [nav, setNavState] = useState<Nav>(() => {
     const i = Math.max(0, Math.min(slides.length - 1, startAt));
-    const n = makeNav(enter(slides, i, false), null, null);
+    // „Ab Anfang“ beginnt mit der ersten Folie, die nicht übersprungen wird.
+    const n = makeNav(i === 0 && slides[0].data.skip ? firstState(slides) : enter(slides, i, false), null, null);
     return { ...n, hold: false };
   });
   const navRef = useRef(nav);
@@ -180,6 +183,11 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
     setAnnounce(`Folie ${nav.index + 1} von ${slides.length}`);
   }, [nav.index, slides.length]);
 
+  useEffect(() => {
+    const a = document.activeElement as HTMLElement | null;
+    if (a && !a.closest('.pp-root')) a.blur();
+  }, []);
+
   // Vollbild und gesperrtes Scrollen, solange die Präsentation läuft.
   useEffect(() => {
     if (document.fullscreenEnabled && !document.fullscreenElement) void document.documentElement.requestFullscreen().catch(() => undefined);
@@ -192,11 +200,11 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
   }, []);
 
   /* ------------------------------------------------------ Referentenansicht */
+  const popupRef = useRef<Window | null>(null);
   const closePopup = useCallback(() => {
-    setPopup((w) => {
-      if (w && !w.closed) w.close();
-      return null;
-    });
+    if (popupRef.current && !popupRef.current.closed) popupRef.current.close();
+    popupRef.current = null;
+    setPopup(null);
     setPopupHost(null);
   }, []);
 
@@ -205,6 +213,7 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
     const win = window.open('', 'mitschrift-presenter', 'popup,width=1100,height=700');
     if (!win) return setPmode('inline');
     setPopupHost(prepareWindow(win));
+    popupRef.current = win;
     setPopup(win);
     setPmode('popup');
     win.focus();
@@ -220,11 +229,12 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
 
   useEffect(() => {
     if (presenter) openPresenter();
+    // Direkt über die Ref schließen: Zustands-Updater laufen nach dem Aushängen nicht mehr.
+    const close = () => void (popupRef.current && !popupRef.current.closed && popupRef.current.close());
+    window.addEventListener('pagehide', close);
     return () => {
-      setPopup((w) => {
-        if (w && !w.closed) w.close();
-        return null;
-      });
+      window.removeEventListener('pagehide', close);
+      close();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -244,7 +254,8 @@ export function DeckPresentation({ deck, startAt, onClose, presenter, onSlideCha
   /* -------------------------------------------------------------- Tasten */
   const keyHandler = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    if (t?.closest?.('input, textarea, select, [contenteditable="true"]') && e.key !== 'Escape') return;
+    // Nur Felder in der Vorführung selbst (Referentenansicht) – ein Titel- oder Textfeld dahinter darf die Tasten nicht schlucken.
+    if (t?.closest?.('.pp-root, .pp-popup') && t.closest('input, textarea, select, [contenteditable="true"]') && e.key !== 'Escape') return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const cur = navRef.current;
     if (/^[0-9]$/.test(e.key)) {

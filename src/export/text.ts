@@ -341,7 +341,7 @@ function block(n: PMNode, ctx: Ctx): string {
         .map((s, i) => {
           const texts = slideTexts(s.data);
           const notes = s.data.notes.trim();
-          return [`Folie ${i + 1}${texts[0] ? `: ${texts[0].split('\n')[0]}` : ''}`, ...texts.slice(1), ...(notes ? [`Notizen: ${notes}`] : [])].join('\n');
+          return [`Folie ${i + 1}${texts[0] ? `: ${texts[0].split('\n')[0]}` : ''}`, ...[texts[0]?.split('\n').slice(1).join('\n') ?? '', ...texts.slice(1)].filter((t) => t.trim()), ...(notes ? [`Notizen: ${notes}`] : [])].join('\n');
         })
         .join('\n\n');
     }

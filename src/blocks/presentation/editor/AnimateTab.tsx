@@ -50,10 +50,10 @@ export function AnimateTab() {
   };
 
   return (
-    <div className="pe-tab" aria-disabled={!editable}>
+    <div className="ws-tab" aria-disabled={!editable}>
       <Section title="Aufbau des Elements">
         {!single ? (
-          <p className="pe-hint-s">Wähle ein einzelnes Element, um einen Aufbau festzulegen.</p>
+          <p className="ws-hint-s">Wähle ein einzelnes Element, um einen Aufbau festzulegen.</p>
         ) : (
           <>
             <Row label="Effekt">
@@ -81,7 +81,7 @@ export function AnimateTab() {
         )}
         {builds.length > 0 && (
           <>
-            <h4 className="pe-sub">Reihenfolge</h4>
+            <h4 className="ws-sub">Reihenfolge</h4>
             <ol className="pe-buildlist">
               {builds.map((el, i) => (
                 <li key={el.id} className={selected.some((s) => s.id === el.id) ? 'is-sel' : ''}>
@@ -103,7 +103,7 @@ export function AnimateTab() {
         )}
       </Section>
       <Section title="Folienübergang">
-        <p className="pe-hint-s">Gilt beim Wechsel zu dieser Folie.</p>
+        <p className="ws-hint-s">Gilt beim Wechsel zu dieser Folie.</p>
         <Row label="Art">
           <Select label="Übergang" value={t.type} disabled={!editable} options={TRANSITIONS.map((x) => ({ id: x.id as string, label: x.label }))} onChange={(v) => pe.updateSlide((d) => ({ ...d, transition: { ...d.transition, type: v as TransitionType } }))} />
         </Row>
@@ -125,11 +125,11 @@ export function AnimateTab() {
             <Row label="Text">
               <Select label="Text beim Morphen" value={morph.text} disabled={!editable} options={[{ id: 'object', label: 'Ganze Objekte' }, { id: 'word', label: 'Wörter' }, { id: 'char', label: 'Zeichen' }]} onChange={(v) => setMorph({ text: v as MorphOptions['text'] })} />
             </Row>
-            <p className="pe-hint-s">Ähnliche Objekte der beiden Folien (Formen, Bilder, Texte) werden einander zugeordnet und gehen weich ineinander über. „Nur gleiche Objekte“ verbindet nur Kopien desselben Objekts (z. B. nach „Duplizieren“).</p>
+            <p className="ws-hint-s">Ähnliche Objekte der beiden Folien (Formen, Bilder, Texte) werden einander zugeordnet und gehen weich ineinander über. „Nur gleiche Objekte“ verbindet nur Kopien desselben Objekts (z. B. nach „Duplizieren“).</p>
           </>
         )}
         {editable && (
-          <button type="button" className="pe-linkbtn" onClick={() => updateAllSlides(pe.ref, (d) => ({ ...d, transition: { ...t } }))}>
+          <button type="button" className="ws-linkbtn" onClick={() => updateAllSlides(pe.ref, (d) => ({ ...d, transition: { ...t } }))}>
             Auf alle Folien anwenden
           </button>
         )}

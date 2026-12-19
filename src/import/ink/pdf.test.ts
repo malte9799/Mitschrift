@@ -25,6 +25,8 @@ describe('PDF-Import (reine Teile)', () => {
     const s = inkAnnotationStrokes({ color: [255, 0, 0], borderStyle: { width: 2 }, inkLists: [[{ x: 10, y: 100 }, { x: 20, y: 110 }], [{ x: 1, y: 1 }]] }, flip);
     expect(s).toHaveLength(2);
     expect(s[0]).toMatchObject({ tool: 'ball', color: '#ff0000', width: 2, pts: [10, 700, 0.5, 20, 690, 0.5] });
+    // So liefert es pdf.js 6: flache Float32Arrays.
+    expect(inkAnnotationStrokes({ inkLists: [new Float32Array([10, 100, 20, 110])] }, flip)[0].pts).toEqual([10, 700, 0.5, 20, 690, 0.5]);
     expect(inkAnnotationStrokes({ inkLists: [[{ x: NaN, y: 1 }]] }, flip)).toHaveLength(0);
   });
   it('baut Seitenattribute', () => {

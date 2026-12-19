@@ -48,7 +48,7 @@ export function TextEditor({ el, theme, initialChar, onEditor, onCommit }: { el:
     onBlur: ({ editor: ed, event }) => {
       const to = (event as FocusEvent).relatedTarget as Element | null;
       // Fokus wandert in Leiste/Informationen/Menü: Bearbeitung bleibt offen.
-      if (to?.closest?.('.pe-inspector, .pe-toolbar, .b-pop')) return;
+      if (to?.closest?.('.ws-inspector, .ws-toolbar, .b-pop')) return;
       finish(ed);
     },
   });

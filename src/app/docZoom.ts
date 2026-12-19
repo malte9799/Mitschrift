@@ -59,15 +59,72 @@ export function getZoom() {
   return zoom;
 }
 
+/**
+ * Zoom einer Arbeitsfläche (Präsentation, Handschrift). Er gehört der geöffneten Notiz und lässt die Schriftgröße der
+ * Textnotizen in Ruhe; 1 = eingepasst. ⌘+/⌘−/⌘0, die Menüs und die Zoom-Anzeige wirken auf ihn, solange die Notiz aktiv ist.
+ */
+export interface CanvasZoom {
+  get: () => number;
+  set: (z: number) => void;
+  subscribe: (l: () => void) => () => void;
+}
+export const CANVAS_ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+
+export function createCanvasZoom(): CanvasZoom {
+  let z = 1;
+  const ls = new Set<() => void>();
+  return {
+    get: () => z,
+    set: (next) => {
+      const n = Math.min(4, Math.max(0.5, next));
+      if (n === z) return;
+      z = n;
+      ls.forEach((l) => l());
+      listeners.forEach((l) => l());
+    },
+    subscribe: (l) => {
+      ls.add(l);
+      return () => ls.delete(l);
+    },
+  };
+}
+
+export function useCanvasZoom(c: CanvasZoom): number {
+  return useSyncExternalStore(c.subscribe, c.get);
+}
+
+/** Stapel: Ein Vollfenster über der Notiz hat Vorrang, danach gilt wieder die Notiz. */
+const active: CanvasZoom[] = [];
+let canvas: CanvasZoom | null = null;
+/** Meldet eine Arbeitsfläche an; zurück kommt das Abmelden. */
+export function activateCanvasZoom(c: CanvasZoom) {
+  const update = () => {
+    canvas = active[active.length - 1] ?? null;
+    listeners.forEach((l) => l());
+  };
+  active.push(c);
+  update();
+  return () => {
+    const i = active.lastIndexOf(c);
+    if (i >= 0) active.splice(i, 1);
+    update();
+  };
+}
+
 /** Nächste Stufe nach oben bzw. unten (wie beim Browser-Zoom). */
 export function zoomIn() {
+  const c = canvas;
+  if (c) return c.set(CANVAS_ZOOM_STEPS.find((s) => s > c.get() + 0.001) ?? 4);
   setZoom(ZOOM_STEPS.find((s) => s > zoom + 0.001) ?? MAX);
 }
 export function zoomOut() {
+  const c = canvas;
+  if (c) return c.set([...CANVAS_ZOOM_STEPS].reverse().find((s) => s < c.get() - 0.001) ?? 0.5);
   setZoom([...ZOOM_STEPS].reverse().find((s) => s < zoom - 0.001) ?? MIN);
 }
 export function resetZoom() {
-  setZoom(1);
+  if (canvas) canvas.set(1);
+  else setZoom(1);
 }
 
 export function useDocZoom() {
@@ -77,6 +134,17 @@ export function useDocZoom() {
       return () => listeners.delete(l);
     },
     () => zoom,
+  );
+}
+
+/** Was ⌘+/⌘− gerade ändern: der Zoom der aktiven Arbeitsfläche, sonst der Dokument-Zoom. */
+export function useActiveZoom() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => (canvas ? canvas.get() : zoom),
   );
 }
 

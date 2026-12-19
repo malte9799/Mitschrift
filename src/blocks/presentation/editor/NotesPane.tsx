@@ -1,25 +1,39 @@
 /** Referentennotizen unter der Arbeitsfläche. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/ui/Icon';
-import { updateSlide } from '../ops';
+import { readDeck, updateSlide } from '../ops';
 import { usePE } from './ui';
 
 export function NotesPane({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const pe = usePE();
-  const { slide, index, editable, ref } = pe;
+  const { slide, editable, ref } = pe;
   const [text, setText] = useState(slide.data.notes);
   const [focused, setFocused] = useState(false);
   const timer = useRef<number>();
-  const pending = useRef<{ index: number; text: string } | null>(null);
+  const pending = useRef<{ slideId: string; text: string } | null>(null);
 
   const flush = () => {
     window.clearTimeout(timer.current);
     const p = pending.current;
     pending.current = null;
-    if (p) updateSlide(ref, p.index, (d) => ({ ...d, notes: p.text }));
+    // Über die ID: Bis hierhin kann die Folie verschoben sein (Sync, Seitenleiste).
+    const i = p ? (readDeck(ref)?.slides.findIndex((s) => s.id === p.slideId) ?? -1) : -1;
+    if (p && i >= 0) updateSlide(ref, i, (d) => ({ ...d, notes: p.text }));
   };
-  // Folienwechsel: offene Eingabe sichern, Text der neuen Folie laden.
+  // Fenster schließen oder wechseln: offene Eingabe sichern, bevor die Notiz gespeichert wird (daher `capture`).
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
   useEffect(() => {
+    const now = () => flushRef.current();
+    window.addEventListener('pagehide', now, true);
+    document.addEventListener('visibilitychange', now, true);
+    return () => {
+      window.removeEventListener('pagehide', now, true);
+      document.removeEventListener('visibilitychange', now, true);
+    };
+  }, []);
+  // Folienwechsel: offene Eingabe sichern, Text der neuen Folie laden. Layout-Effekt, damit es auch beim Schließen der Notiz vor deren Speichern läuft.
+  useLayoutEffect(() => {
     setText(slide.data.notes);
     return flush;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -50,7 +64,7 @@ export function NotesPane({ open, onToggle }: { open: boolean; onToggle: () => v
           }}
           onChange={(e) => {
             setText(e.target.value);
-            pending.current = { index, text: e.target.value };
+            pending.current = { slideId: slide.id, text: e.target.value };
             window.clearTimeout(timer.current);
             timer.current = window.setTimeout(flush, 800);
           }}

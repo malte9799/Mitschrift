@@ -2,6 +2,7 @@
  * PowerPoint (.pptx, .ppsx, .potx) → Mitschrift-Präsentation.
  * Deckt auch Google Folien ab (Datei › Herunterladen › Microsoft PowerPoint).
  */
+import { lineGeo } from './lines';
 import { strFromU8, unzipSync } from 'fflate';
 import {
   type Aspect,
@@ -366,6 +367,14 @@ class Importer {
     };
   }
 
+  /** Linie mit Richtung: `flipH`/`flipV` sagen, welche Diagonale des Rahmens gemeint ist. */
+  private lineRect(xfrm: XEl | undefined, r: { x: number; y: number; w: number; h: number; rotation: number }) {
+    const flipped = (v: string | undefined) => v === '1' || v === 'true';
+    const fh = flipped(xfrm?.attrs.flipH);
+    const fv = flipped(xfrm?.attrs.flipV);
+    return lineGeo(fh ? r.x + r.w : r.x, fv ? r.y + r.h : r.y, fh ? r.x : r.x + r.w, fv ? r.y : r.y + r.h, r.rotation);
+  }
+
   private base(r: { x: number; y: number; w: number; h: number; rotation: number }) {
     return { id: newId(), ...r, opacity: 1 };
   }
@@ -375,7 +384,7 @@ class Importer {
     for (const n of parent.children) {
       if (n.name === 'p:sp') out.push(...this.shape(n, m, inherit));
       else if (n.name === 'p:cxnSp') out.push(...this.connector(n, m));
-      else if (n.name === 'p:pic') out.push(...(await this.picture(n, m, part)));
+      else if (n.name === 'p:pic') out.push(...(await this.picture(n, m, inherit, part)));
       else if (n.name === 'p:grpSp') {
         const xf = path(n, 'p:grpSpPr/a:xfrm');
         const off = kid(xf, 'a:off');
@@ -433,7 +442,7 @@ class Importer {
     const adj = parseInt(path(spPr, 'a:prstGeom/a:avLst/a:gd')?.attrs.fmla?.replace('val ', '') ?? '16667', 10);
     return [
       {
-        ...this.base(r),
+        ...this.base(kind === 'line' ? this.lineRect(kid(spPr, 'a:xfrm'), r) : r),
         type: 'shape',
         shape: kind,
         fill: fill ?? 'none',
@@ -451,7 +460,7 @@ class Importer {
     const st = this.stroke(spPr, kid(n, 'p:style'));
     return [
       {
-        ...this.base(r),
+        ...this.base(this.lineRect(kid(spPr, 'a:xfrm'), r)),
         type: 'shape',
         shape: 'line',
         fill: 'none',
@@ -461,8 +470,12 @@ class Importer {
     ];
   }
 
-  private async picture(n: XEl, m: Affine, part: string): Promise<SlideElement[]> {
-    const r = this.rect(path(n, 'p:spPr/a:xfrm'), m);
+  private async picture(n: XEl, m: Affine, inherit: { layout?: XEl; master?: XEl }, part: string): Promise<SlideElement[]> {
+    // Bild im Platzhalter des Layouts: Es hat oft keine eigene Position, dann gilt die des Layouts (bzw. Masters).
+    const ph = path(n, 'p:nvPicPr/p:nvPr/p:ph');
+    const inherited = (src: XEl | undefined) => (ph ? this.rect(path(this.findPh(src, ph), 'p:spPr/a:xfrm'), m) : null);
+    const r = this.rect(path(n, 'p:spPr/a:xfrm'), m) ?? inherited(inherit.layout) ?? inherited(inherit.master);
+    if (!r) this.warnings.add('Ein Bild ohne Position wurde ausgelassen.');
     const embed = path(n, 'p:blipFill/a:blip')?.attrs['r:embed'];
     if (!r || !embed) return [];
     const src = await this.media(this.rels(part)[embed]?.target);

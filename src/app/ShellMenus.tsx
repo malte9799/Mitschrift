@@ -52,15 +52,15 @@ export function SidebarMenu() {
   );
 }
 
-/** Pfeil neben dem Präsentieren-Knopf einer Präsentationsnotiz. */
+/** Pfeil neben dem Präsentieren-Knopf einer Präsentation oder Handschrift. */
 export function PresentMenu({ note }: { note: ActiveNote }) {
   return (
     <Caret
       label="Weitere Präsentationsoptionen"
       entries={() => [
-        { label: 'Ab Anfang', action: () => note.presentDeck?.('start') },
-        { label: 'Ab dieser Folie', action: () => note.presentDeck?.('slide') },
-        { label: 'Mit Referentenansicht', action: () => note.presentDeck?.('slide', true) },
+        { label: 'Ab Anfang', action: () => note.present() },
+        { label: note.kind === 'ink' ? 'Ab dieser Seite' : 'Ab dieser Folie', action: () => note.present(true) },
+        ...(note.presentDeck ? [{ label: 'Mit Referentenansicht', action: () => note.presentDeck?.('slide', true) }] : []),
       ]}
     />
   );

@@ -1,0 +1,197 @@
+/*
+ * Arbeitsfläche: gemeinsame Hülle von Folien- und Handschrift-Editor (blocks/workspace). Präfix ws-.
+ * Nur Präsentation: presentation-editor.css (pe-), nur Handschrift: ink-editor.css (ik-).
+ * Mobil nur in @media (max-width:760px).
+ */
+
+/* Notizseite mit Arbeitsfläche: ganze Breite und Höhe, Titel und Tags in einer flachen Zeile darüber. */
+.note-screen:has(> .note-page.is-canvas){position:relative;display:flex;flex-direction:column;overflow:hidden}
+.note-screen > .note-page.is-canvas{flex:1 1 0;min-height:0;width:100%;max-width:none;box-sizing:border-box;display:flex;flex-direction:column;padding:10px 20px 12px;zoom:1}
+.note-page.is-canvas > *{flex:none}
+.note-page.is-canvas > .c-editor{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.note-page.is-canvas .note-title{margin:0;font-size:22px;letter-spacing:-.015em;line-height:1.3}
+.note-page.is-canvas .note-tags{margin:0}
+.note-page.is-canvas .note-crumbs{margin:0 0 2px;font-size:12.5px}
+@media (min-width:761px){
+  .note-screen > .note-page.is-canvas{display:grid;grid-template:"crumbs crumbs" auto "title tags" auto "banner banner" auto "body body" minmax(0,1fr) / minmax(0,1fr) minmax(0,auto);column-gap:16px}
+  .note-page.is-canvas > .note-crumbs{grid-area:crumbs}
+  .note-page.is-canvas > .note-title{grid-area:title}
+  .note-page.is-canvas > .note-tags{grid-area:tags;align-self:center;justify-content:flex-end}
+  .note-page.is-canvas > .learn-banner{grid-area:banner}
+  .note-page.is-canvas > .c-editor{grid-area:body}
+}
+@media (min-width:861px){
+  /* Die Kopfleiste trägt hier nur noch den Speicher-Punkt: sie nimmt keine eigene Zeile weg. */
+  .note-screen:not(.is-secondary):has(> .note-page.is-canvas) > .note-bar{position:absolute;top:0;left:0;height:auto;padding:8px;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
+}
+
+/* Vollfenster aus einer Textnotiz. Menüs hängen am body und müssen darüber liegen. */
+.ws-window{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--paper);animation:wb-in .18s var(--ease) both}
+.ws-window .ws-root{border:0;border-radius:0}
+body:has(.ws-window) .b-pop{z-index:1010}
+
+.ws-root{--ws-rail-w:200px;--ws-insp-w:288px;flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);overflow:hidden;color:var(--ink);font-size:13.5px;outline:none}
+.ws-empty{align-items:center;justify-content:center;color:var(--ink-soft);padding:40px}
+.ws-root button,.ws-panel-host button{font:inherit}
+.ws-root svg:not(.ps-shape):not(.ik-sample),.ws-panel-host svg:not(.ps-shape):not(.ik-sample){width:16px;height:16px;flex:none}
+.ws-toolbar{flex:none;display:flex;overflow-x:auto;scrollbar-width:none;align-items:center;gap:6px;min-height:46px;padding:5px 10px;background:var(--card);border-bottom:1px solid var(--line)}
+.ws-tb-title{font-size:14px;font-weight:600;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6px}
+.ws-tb-group{flex:none;display:flex;align-items:center;gap:2px}
+.ws-tb-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
+.ws-tb-spacer{flex:1}
+.ws-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 8px;border:0;border-radius:var(--radius-xs);background:none;color:var(--ink);cursor:pointer;white-space:nowrap}
+.ws-btn.has-text{padding:0 10px}
+.ws-btn.ws-btn-narrow{min-width:22px;padding:0 3px}
+.ws-btn.ws-btn-narrow svg{width:12px;height:12px}
+.ws-btn:hover:not(:disabled){background:var(--hover)}
+.ws-btn:disabled{opacity:.35;cursor:default}
+.ws-btn.is-active{background:var(--accent-bg);color:var(--accent)}
+.ws-zoom{min-width:58px}
+.ws-present{margin-left:4px;gap:1px}
+.ws-btn.ws-primary{background:var(--accent);color:var(--on-accent)}
+.ws-btn.ws-primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
+.ws-present .ws-btn:first-child{border-radius:var(--radius-xs) 0 0 var(--radius-xs)}
+.ws-present .ws-btn:last-child{border-radius:0 var(--radius-xs) var(--radius-xs) 0}
+.ws-done{border:1px solid var(--line);margin-left:4px}
+.ws-tb-group .ws-btn:first-child:nth-last-child(2).has-text{border-radius:var(--radius-xs) 0 0 var(--radius-xs)}
+.ws-main{flex:1 1 0;min-height:0;display:flex}
+.ws-center{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+.ws-rail{flex:none;width:var(--ws-rail-w);display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--card);overflow-y:auto;overscroll-behavior:contain}
+.ws-rail-list{list-style:none;margin:0;padding:10px 8px 6px;display:flex;flex-direction:column;gap:6px}
+.ws-rail-item{position:relative;border-radius:8px}
+.ws-rail-btn{display:flex;align-items:flex-start;gap:6px;width:100%;padding:5px 4px;border:0;border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer;text-align:left}
+.ws-rail-item.is-sel .ws-rail-btn{background:var(--accent-bg)}
+.ws-rail-num{width:18px;flex:none;text-align:right;font-size:11.5px;font-variant-numeric:tabular-nums;padding-top:2px}
+.ws-rail-thumb{position:relative;display:block;border:1px solid var(--line);border-radius:4px;overflow:hidden;line-height:0;background:var(--paper)}
+.ws-rail-item.is-active .ws-rail-thumb{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.ws-rail-item.is-active .ws-rail-num{color:var(--accent);font-weight:600}
+.ws-rail-item.is-skip .ws-rail-thumb > .ps-slide{opacity:.45}
+.ws-rail-skip{position:absolute;right:4px;top:4px;width:15px!important;height:15px!important;padding:2px;border-radius:50%;background:var(--card);color:var(--ink-soft)}
+.ws-drop{position:absolute;left:22px;right:0;top:-4px;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
+.ws-drop.is-end{top:auto;bottom:-5px}
+.ws-rail-more{position:absolute;right:8px;top:9px;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-sm),0 0 0 1px var(--line);cursor:pointer;opacity:0;transition:opacity .12s}
+.ws-rail-item:hover .ws-rail-more,.ws-rail-more:focus-visible{opacity:1}
+@media (hover:none){.ws-rail-item.is-active .ws-rail-more{opacity:1}}
+.ws-rail-add{flex:none;margin:2px 8px 12px 30px;height:30px;border:1px dashed var(--line);border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ws-rail-add:hover{background:var(--hover);color:var(--ink)}
+.ws-inspector{flex:none;width:var(--ws-insp-w);display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card);min-height:0}
+.ws-tabs{flex:none;display:flex;gap:0;padding:6px 6px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.ws-tabs button{flex:1 0 auto;height:32px;padding:0 5px;border:0;border-bottom:2px solid transparent;background:none;color:var(--ink-soft);font-size:12.5px;cursor:pointer;white-space:nowrap}
+.ws-tabs button:hover{color:var(--ink)}
+.ws-tabs button.is-active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.ws-tabpanel{flex:1 1 0;min-height:0;overflow-y:auto;padding:4px 14px 20px}
+.ws-tab[aria-disabled="true"]{opacity:.8}
+.ws-hint{margin:18px 2px;color:var(--ink-soft);line-height:1.5}
+.ws-hint-s{margin:4px 0 8px;font-size:12px;color:var(--ink-soft);line-height:1.45}
+.ws-sec{padding:12px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
+.ws-sec:last-child{border-bottom:0}
+.ws-sec-title{margin:0;font-size:11.5px;font-weight:600;letter-spacing:.02em;color:var(--ink-faint);text-transform:none}
+.ws-sub{margin:6px 0 0;font-size:12px;font-weight:600;color:var(--ink-soft)}
+.ws-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px}
+.ws-row.is-wide{flex-direction:column;align-items:stretch;gap:2px}
+.ws-row-label{color:var(--ink-soft);font-size:12.5px;flex:none}
+.ws-row-body{display:flex;align-items:center;gap:6px;min-width:0}
+.ws-row.is-wide .ws-row-body{display:block}
+.ws-field{display:flex;flex-direction:column;gap:4px}
+.ws-input,.ws-select{height:30px;box-sizing:border-box;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--paper);color:var(--ink);font:inherit;font-size:13px;min-width:0;max-width:100%}
+.ws-input:focus,.ws-select:focus,.ws-num input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.ws-row .ws-select{width:168px}
+.ws-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ws-grid2 .ws-select{width:100%}
+.ws-num{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--paper);min-width:0}
+.ws-num:focus-within{outline:2px solid var(--accent);outline-offset:-1px}
+.ws-num-label{flex:none;font-size:11.5px;color:var(--ink-faint);max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-num input{flex:1;min-width:0;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:right;padding:0;outline:none;font-variant-numeric:tabular-nums}
+.ws-num-unit{font-size:11.5px;color:var(--ink-faint)}
+.ws-seg{display:flex;padding:2px;gap:2px;border-radius:var(--radius-xs);background:var(--paper-2);min-width:0}
+.ws-seg button{flex:1;height:26px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--ink-soft);font-size:12.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.ws-seg button:hover:not(:disabled){color:var(--ink)}
+.ws-seg button.is-active{background:var(--card);color:var(--ink);box-shadow:var(--shadow-sm)}
+.ws-seg button:disabled{opacity:.4}
+.ws-btnrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.ws-btnrow .ws-btn{height:30px}
+.ws-check{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink);cursor:pointer}
+.ws-check input{accent-color:var(--accent);margin:0}
+.ws-linkbtn{align-self:flex-start;padding:4px 0;border:0;background:none;color:var(--accent);font-size:13px;cursor:pointer;border-radius:4px}
+.ws-linkbtn:hover:not(:disabled){text-decoration:underline}
+.ws-linkbtn:disabled{opacity:.4;cursor:default}
+.ws-slider{display:flex;align-items:center;gap:8px}
+.ws-slider input{flex:1;min-width:0;accent-color:var(--accent)}
+.ws-slider-val{width:52px;text-align:right;font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+@media (min-width:761px){
+  .ws-root.is-embedded{border:0;border-radius:0;background:transparent}
+  .ws-root.is-embedded .ws-toolbar{min-height:44px;padding:4px 0;background:transparent}
+  .ws-root.is-embedded .ws-btn{min-width:32px}
+  .ws-root.is-embedded .ws-rail{background:transparent}
+  .ws-root.is-embedded .pe-notes{background:transparent}
+  .ws-root.is-embedded .pe-stage{border-radius:var(--radius-sm)}
+  .ws-panel-host{flex:1;height:100%;min-height:0;display:flex;flex-direction:column;padding:14px 12px 0;box-sizing:border-box;font-size:13.5px;color:var(--ink)}
+  .ws-panel-host .ws-inspector{flex:1;width:auto;border:0;background:none}
+  .ws-panel-host .ws-tabs{gap:1px;padding:0 0 6px}
+  .ws-panel-host .ws-tabs button{flex:none;height:28px;padding:0 2px;border:0;font-size:12px;font-weight:500;border-radius:var(--radius-xs)}
+  .ws-panel-host .ws-tabs button.is-active{color:var(--ink);font-weight:600;border-bottom-color:transparent}
+  .ws-panel-host .ws-tabpanel{padding:4px 0 20px}
+}
+@media (max-width:760px){
+  .ws-root.is-embedded{border:0;border-radius:0;background:transparent}
+  .ws-root.is-embedded .ws-toolbar,.ws-root.is-embedded .ws-rail,.ws-root.is-embedded .pe-notes{background:transparent}
+  .ws-panel-host{flex:1;min-height:0;display:flex;flex-direction:column;box-sizing:border-box;padding:8px 14px 0;font-size:14px;color:var(--ink)}
+  .ws-panel-host .ws-inspector{flex:1;width:auto;border:0;background:none}
+  .ws-panel-host .ws-tabpanel{padding:4px 0 20px}
+  .note-screen > .note-page.is-canvas{padding:4px 8px 0}
+  .note-page.is-canvas .note-title{font-size:20px}
+  .ws-window{padding-bottom:env(safe-area-inset-bottom,0px)}
+  /* „Fertig“ bleibt stehen, auch wenn die Leiste gescrollt werden muss. */
+  .ws-toolbar .ws-done{position:sticky;right:-4px;z-index:1;background:var(--card);box-shadow:-8px 0 8px var(--card);color:var(--accent);font-weight:600}
+  .ws-root{border-radius:10px;font-size:14px}
+  .ws-toolbar{min-height:48px;padding:4px 6px;gap:2px;overflow-x:auto;scrollbar-width:none}
+  .ws-btn{height:40px;min-width:36px;padding:0 6px}
+  .ws-btn.has-text{padding:0 6px}
+  .ws-btn-narrow{min-width:22px;padding:0 2px}
+  .ws-toolbar{padding:4px 4px}
+  .ws-tb-sep{margin:0 2px}
+  .ws-main{flex-direction:column}
+  .ws-rail{order:2;width:auto;flex-direction:row;align-items:center;border-right:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
+  .ws-center{order:1}
+  .ws-rail-list{flex-direction:row;padding:8px 8px;gap:6px}
+  .ws-rail-btn{flex-direction:column;align-items:center;gap:2px;padding:4px}
+  .ws-rail-num{width:auto;text-align:center;padding:0}
+  .ws-rail-add{margin:0 10px 0 2px;width:44px;height:44px;flex:none}
+  .ws-drop{display:none}
+  .ws-rail-more{right:7px;top:auto;bottom:7px;width:28px;height:28px;display:none}
+  .ws-rail-item.is-active .ws-rail-more{display:grid;opacity:1}
+  .ws-sheet-backdrop{position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.4)}
+  .ws-sheet{position:fixed;left:0;right:0;bottom:0;z-index:80;height:min(72dvh,620px);display:flex;flex-direction:column;border-radius:18px 18px 0 0;overflow:hidden;background:var(--card);box-shadow:0 -8px 32px rgba(0,0,0,.35);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .ws-sheet-head{position:relative;flex:none;display:flex;align-items:center;justify-content:center;height:40px}
+  .ws-sheet-grab{width:40px;height:5px;border-radius:3px;background:var(--line)}
+  .ws-sheet-done{position:absolute;right:6px;top:2px;height:36px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--accent);font-size:15px;font-weight:600;cursor:pointer}
+  .ws-sheet .ws-inspector{width:auto;flex:1;border-left:0}
+  .ws-input,.ws-select,.ws-num{height:38px}
+  .ws-row .ws-select{width:150px}
+  .ws-seg button{height:32px}
+  .ws-tabs button{height:40px}
+}
+@media (min-width:761px){
+  .ws-sheet,.ws-sheet-backdrop{display:none}
+}
+
+/* Fokus */
+.ws-btn:focus-visible,.ws-rail-btn:focus-visible,.ws-rail-more:focus-visible,.ws-tabs button:focus-visible,.ws-seg button:focus-visible,.ws-linkbtn:focus-visible,.ws-rail-add:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ws-toolbar .ws-btn:focus-visible{outline-offset:-2px}
+
+/* Karte im Text (PagerCard) */
+.wc-side{display:inline-flex;align-items:center;gap:6px}
+.wc-count{font-size:12px;color:var(--ink-soft);margin-right:4px}
+.wc-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--ink-soft)}
+.wc-arrow{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer}
+.wc-arrow:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+.wc-arrow:disabled{opacity:.35;cursor:default}
+.wc-arrow svg{width:16px;height:16px}
+.wc-prev{transform:rotate(90deg)}
+.wc-next{transform:rotate(-90deg)}
+.wc-pos{min-width:96px;text-align:center;font-variant-numeric:tabular-nums}
+@media (max-width:760px){.wc-arrow{width:40px;height:40px}}
+
+/* Art der Notiz in der Seitenleiste; leerer Anfang auf der Startseite */
+.side-kind{width:12px;height:12px;margin-right:4px;color:var(--ink-soft);flex:none;vertical-align:-1px}
+.home-empty-new{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}

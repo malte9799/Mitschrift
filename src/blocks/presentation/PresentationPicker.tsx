@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Editor } from '@tiptap/core';
 import { storage, type Note } from '@/storage';
-import { isDeckNote } from '@/app/deckNote';
+import { isDeckNote } from '@/app/noteKind';
 import { currentNoteId } from '@/blocks/collection/registry';
 import { Popover } from '@/blocks/collection/Popover';
 import { Icon } from '@/ui/Icon';

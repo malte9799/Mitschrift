@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Popover } from '@/blocks/collection/Popover';
 import { Icon } from '@/ui/Icon';
 import { useNotes } from '@/hooks/useNotes';
+import { noteIcon } from './noteKind';
 import { setSplit } from './tabs';
 
 /** Auswahl der Notiz für die geteilte Ansicht (rechts neben der aktuellen). */
@@ -30,7 +31,7 @@ export function SplitPicker({ anchor, currentId, onClose }: { anchor: HTMLElemen
               onClose();
             }}
           >
-            <Icon name="note" className="b-pop-icon" />
+            <Icon name={noteIcon(n)} className="b-pop-icon" />
             {n.title || 'Ohne Titel'}
           </button>
         ))}

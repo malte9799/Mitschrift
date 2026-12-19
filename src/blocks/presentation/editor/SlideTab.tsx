@@ -23,7 +23,7 @@ export function SlideTab() {
     else pickImage((src) => setBg({ kind: 'image', src, dim: 0.3 }));
   };
   return (
-    <div className="pe-tab" aria-disabled={!editable}>
+    <div className="ws-tab" aria-disabled={!editable}>
       <Section title="Layout">
         <LayoutGrid theme={theme} aspect={deck.aspect} current={slide.data.layout} width={104} onPick={(l) => editable && pe.updateSlide((d) => applyLayout(d, l, deck.aspect))} />
       </Section>
@@ -45,7 +45,7 @@ export function SlideTab() {
         )}
         {bg.kind === 'image' && (
           <>
-            <button type="button" className="pe-linkbtn" onClick={() => pickImage((src) => setBg({ ...bg, src }))}>
+            <button type="button" className="ws-linkbtn" onClick={() => pickImage((src) => setBg({ ...bg, src }))}>
               Bild ersetzen …
             </button>
             <Row label="Abdunkeln" wide>
@@ -55,12 +55,12 @@ export function SlideTab() {
         )}
       </Section>
       <Section title="Folie">
-        <label className="pe-check">
+        <label className="ws-check">
           <input type="checkbox" checked={slide.data.skip} disabled={!editable} onChange={(e) => pe.updateSlide((d) => ({ ...d, skip: e.target.checked }))} />
           <span>Beim Präsentieren überspringen</span>
         </label>
         {editable && (
-          <div className="pe-btnrow">
+          <div className="ws-btnrow">
             <IconBtn icon="arrowLeft" label="Folie nach vorn schieben" disabled={index === 0} onClick={() => { moveSlides(pe.ref, [index], index - 1); pe.setActive(slide.id); }} keep={false} />
             <IconBtn icon="arrowRight" label="Folie nach hinten schieben" disabled={index >= deck.slides.length - 1} onClick={() => { moveSlides(pe.ref, [index], index + 2); pe.setActive(slide.id); }} keep={false} />
           </div>
@@ -85,7 +85,7 @@ export function ThemeTab() {
   const pe = usePE();
   const { deck, editable } = pe;
   return (
-    <div className="pe-tab" aria-disabled={!editable}>
+    <div className="ws-tab" aria-disabled={!editable}>
       <Section title="Thema">
         <div className="pe-themes">
           {THEMES.map((t) => (

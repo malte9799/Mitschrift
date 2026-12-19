@@ -28,6 +28,7 @@ export function inkBgDataUri(bg: string, maxSide: number): Promise<string> {
       }
     });
     cache.set(key, p);
+    void p.then((uri) => void (uri || cache.delete(key)));
   }
   return p;
 }

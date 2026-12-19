@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@/blocks/collection/Popover';
-import { isDeckNote } from './deckNote';
-import { isInkNote } from './noteKind';
+import { NEW_KINDS, noteIcon, noteKind, noteSnippet } from './noteKind';
 import { builtinTemplates, userTemplates } from './templates';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -15,7 +14,6 @@ import { ancestorsOf, canMoveUnder, childrenMap, noteHref } from './noteLinks';
 import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
 import { cleanupDrafts } from './draftNotes';
-import { noteText } from './noteText';
 import { ensureDailyNote } from './dailyNote';
 import { planFor } from '@/learn/plan';
 import { useEvents } from './eventStore';
@@ -380,8 +378,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
           >
             <span className="side-note-title">
               {n.starred && <Icon name="star" className="side-star" />}
-              {isDeckNote(n) && <Icon name="present" className="side-deck" />}
-              {isInkNote(n) && <Icon name="pencil" className="side-deck" />}
+              {noteKind(n) !== 'text' && <Icon name={noteIcon(n)} className="side-kind" />}
               {n.title || 'Ohne Titel'}
             </span>
             <span className="side-note-sub">
@@ -394,7 +391,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
                 </span>
               )}
               <span>{relativeDate(n.updatedAt)}</span>
-              <span className="side-note-preview">{noteText(n).slice(0, 160)}</span>
+              <span className="side-note-preview">{noteSnippet(n, 160)}</span>
             </span>
           </NavLink>
           <span className="side-note-actions">
@@ -415,8 +412,10 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     );
   };
 
+  const newEntries = (path: string | null): CtxEntry[] => NEW_KINDS.map((k) => ({ label: k.label, action: () => void onCreateIn(path, k.content()) }));
+
   const folderEntries = (path: string): CtxEntry[] => [
-    { label: 'Neues Dokument', action: () => void onCreateIn(path) },
+    ...newEntries(path),
     { label: 'Neuer Unterordner …', action: () => openFolderDialog({ parent: path }) },
     { label: 'In der Übersicht zeigen', action: () => go(folderHref(path)) },
     CTX_SEP,
@@ -432,9 +431,9 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     { label: 'Ordner löschen …', danger: true, action: () => void deleteFolder(path) },
   ];
 
-  async function onCreateIn(folder: string | null) {
+  async function onCreateIn(folder: string | null, content = '') {
     if (folder) setOpen(folderKey(folder), true);
-    await onCreate({ folder });
+    await onCreate({ folder, ...(content ? { content } : {}) });
   }
 
   /** Ein Ordner mit Unterordnern und Dokumenten; `null` ist der feste Ordner „Unsortiert“. */
@@ -451,7 +450,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
       <li key={key} className="side-tree-item" style={{ '--depth': depth } as React.CSSProperties}>
         <div
           className={`side-row side-folder-row${dropTarget === key ? ' is-drop' : ''}${path && dragFolder === path ? ' is-dragging' : ''}`}
-          onContextMenu={(e) => showContextMenu(e, path ? folderEntries(path) : [{ label: 'Neues Dokument', action: () => void onCreateIn(null) }])}
+          onContextMenu={(e) => showContextMenu(e, path ? folderEntries(path) : newEntries(null))}
           // Einen Ordner auf „Unsortiert“ zu ziehen, ergibt nichts.
           onDragOver={(e) => (path || dragId ? dragOverFolder(e, path) : e.stopPropagation())}
           onDragLeave={() => setDropTarget((t) => (t === key ? null : t))}
@@ -572,7 +571,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         <div className="side-panel side-panel-main" {...inert(inSettings)}>
         <div className="side-menu" role="navigation" aria-label="Bereiche">
           {item('Neues Dokument', 'plus', false, () => void onCreate(), {
-            label: 'Neues Dokument aus Vorlage',
+            label: 'Präsentation, Handschrift oder Vorlage',
             icon: 'chevron',
             expanded: !!templateMenu,
             onClick: (el) => setTemplateMenu(templateMenu ? null : el),
@@ -596,7 +595,25 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         {templateMenu && (
           <Popover anchor={templateMenu} onClose={() => setTemplateMenu(null)} className="side-tpl-pop">
             <div className="b-pop-list">
-              <p className="b-pop-label">Neue Notiz aus Vorlage</p>
+              {NEW_KINDS.map((k) => (
+                <button
+                  key={k.kind}
+                  type="button"
+                  className="b-pop-item"
+                  onClick={() => {
+                    setTemplateMenu(null);
+                    void onCreate(k.content() ? { content: k.content() } : {});
+                  }}
+                >
+                  <Icon name={k.icon} className="b-pop-icon" />
+                  <span className="side-tpl-text">
+                    {k.label}
+                    <small>{k.hint}</small>
+                  </span>
+                </button>
+              ))}
+              <hr className="b-pop-sep" />
+              <p className="b-pop-label">Aus Vorlage</p>
               {[...builtinTemplates, ...userTemplates(notes ?? [])].map((t, i) => (
                 <Fragment key={t.id}>
                   {i === builtinTemplates.length && <hr className="b-pop-sep" />}

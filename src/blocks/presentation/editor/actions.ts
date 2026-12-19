@@ -1,25 +1,31 @@
 /** Aktionen auf Elementen der aktiven Folie – gemeinsam für Tastatur, Kontextmenü und Informationen. */
-import { createTextElement, duplicateElement, newId, richFromText, slideWidth, SLIDE_H, type SlideElement } from '../model';
+import { createTextElement, duplicateElement, newId, richFromText, richText, slideWidth, SLIDE_H, type SlideElement } from '../model';
 import { addElements, deleteElements, reorderElements, updateElements } from '../ops';
 import { alignGeos, distributeGeos, rotatedBounds, type AlignKind } from './geometry';
 import type { PE } from './ui';
 
-const MARKER = 'mitschrift-slide-elements:';
-let clip: { els: SlideElement[]; slideId: string; pastes: number } | null = null;
+/** Eigenes Format der Zwischenablage; als Text steht nur der Inhalt darin (sonst landete Code in anderen Programmen). */
+export const SLIDE_MIME = 'application/x-mitschrift-slide-elements';
+let clip: { els: SlideElement[]; text: string; slideId: string; pastes: number } | null = null;
 export const hasClipboard = () => !!clip;
 
-function parseClip(text: string | undefined): SlideElement[] | null {
-  if (!text?.startsWith(MARKER)) return null;
+function parseClip(json: string | undefined): SlideElement[] | null {
+  if (!json) return null;
   try {
-    const els = JSON.parse(text.slice(MARKER.length)) as SlideElement[];
+    const els = JSON.parse(json) as SlideElement[];
     return Array.isArray(els) && els.every((e) => e && typeof e.id === 'string' && typeof e.type === 'string') ? els : null;
   } catch {
     return null;
   }
 }
+const clipText = (els: SlideElement[]) =>
+  els
+    .flatMap((e) => ((e.type === 'text' || e.type === 'shape') && e.doc ? [richText(e.doc).trim()] : []))
+    .filter(Boolean)
+    .join('\n\n') || 'Folienelement';
 
 export function makeActions(pe: PE) {
-  const { ref, index, slide, selected, selection, deck } = pe;
+  const { ref, index, slide, selected, deck } = pe;
   const W = slideWidth(deck.aspect);
   const ids = selected.map((e) => e.id);
   const unlocked = selected.filter((e) => !e.locked);
@@ -35,16 +41,18 @@ export function makeActions(pe: PE) {
     selectAll: () => pe.setSelection(slide.data.elements.map((e) => e.id)),
     duplicate: () => append(selected.map((e) => duplicateElement(e))),
     remove: () => {
-      if (!selection.length) return;
-      deleteElements(ref, index, ids);
-      pe.setSelection([]);
+      // Gesperrte Elemente bleiben stehen (und ausgewählt, damit klar ist, warum).
+      if (!unlocked.length) return;
+      deleteElements(ref, index, unlocked.map((e) => e.id));
+      pe.setSelection(selected.filter((e) => e.locked).map((e) => e.id));
     },
     copy: (e?: ClipboardEvent | React.ClipboardEvent) => {
       if (!selected.length) return false;
-      clip = { els: structuredClone(selected), slideId: slide.id, pastes: 0 };
-      const text = MARKER + JSON.stringify(clip.els);
+      const text = clipText(selected);
+      clip = { els: structuredClone(selected), text, slideId: slide.id, pastes: 0 };
       if (e?.clipboardData) {
         e.clipboardData.setData('text/plain', text);
+        e.clipboardData.setData(SLIDE_MIME, JSON.stringify(clip.els));
         e.preventDefault();
       } else void navigator.clipboard?.writeText(text).catch(() => undefined);
       return true;
@@ -53,9 +61,9 @@ export function makeActions(pe: PE) {
       if (a.copy(e)) a.remove();
     },
     /** Einsetzen: Elemente aus der Zwischenablage (oder dem Arbeitsspeicher), sonst Text als neues Textfeld. */
-    paste: (text?: string) => {
-      const fromText = parseClip(text);
-      if (!fromText && text?.trim()) {
+    paste: (text?: string, json?: string) => {
+      const fromClip = parseClip(json) ?? (clip && text?.trim() === clip.text ? clip.els : null);
+      if (!fromClip && text?.trim()) {
         const t = text.trim().slice(0, 5000);
         const el = createTextElement(deck.aspect);
         el.doc = richFromText(t);
@@ -64,7 +72,7 @@ export function makeActions(pe: PE) {
         append([el]);
         return true;
       }
-      const els = fromText ?? clip?.els;
+      const els = fromClip ?? clip?.els;
       if (!els?.length) return false;
       const n = clip && clip.slideId === slide.id ? ++clip.pastes : 0;
       append(els.map((e) => ({ ...structuredClone(e), id: newId(), x: e.x + 40 * n, y: e.y + 40 * n })));
@@ -83,7 +91,7 @@ export function makeActions(pe: PE) {
       updateElements(ref, index, unlocked.map((e) => e.id), (e) => ({ x: e.x + dx, y: e.y + dy }));
     },
     align: (kind: AlignKind, toSlide: boolean) => {
-      const items = selected.map((e) => ({ id: e.id, geo: e }));
+      const items = unlocked.map((e) => ({ id: e.id, geo: e }));
       if (!items.length) return;
       let target = { x: 0, y: 0, w: W, h: SLIDE_H };
       if (!toSlide && items.length > 1) {
@@ -96,7 +104,7 @@ export function makeActions(pe: PE) {
       updateElements(ref, index, [...pos.keys()], (e) => ({ x: Math.round(pos.get(e.id)!.x), y: Math.round(pos.get(e.id)!.y) }));
     },
     distribute: (axis: 'h' | 'v') => {
-      const pos = distributeGeos(selected.map((e) => ({ id: e.id, geo: e })), axis);
+      const pos = distributeGeos(unlocked.map((e) => ({ id: e.id, geo: e })), axis);
       if (pos.size) updateElements(ref, index, [...pos.keys()], (e) => ({ x: Math.round(pos.get(e.id)!.x), y: Math.round(pos.get(e.id)!.y) }));
     },
   };

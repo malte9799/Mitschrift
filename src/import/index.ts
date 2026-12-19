@@ -1,3 +1,4 @@
+import { createNote } from '@/app/actions';
 import { storage } from '@/storage';
 import { notifyNotesChanged } from '@/hooks/useNotes';
 import { notifyTagsChanged } from '@/hooks/useTags';
@@ -103,7 +104,7 @@ export async function runInkImport(): Promise<string | undefined> {
             setVaultImportProgress(null);
           }
         } else r = await parseInkFile(f);
-        const note = await storage.createNote({ title: r.title, content: JSON.stringify({ type: 'doc', content: [inkToJSON(r.doc)] }) });
+        const note = await createNote({ title: r.title, content: JSON.stringify({ type: 'doc', content: [inkToJSON(r.doc)] }) });
         firstId ??= note.id;
         created++;
         sk.images += r.skipped.images;
@@ -118,7 +119,6 @@ export async function runInkImport(): Promise<string | undefined> {
         errors.push(`${f.name}: ${err instanceof Error && err.message ? err.message : 'nicht lesbar'}`);
       }
     }
-    if (created) notifyNotesChanged();
     const skipped = [
       sk.images ? plural(sk.images, 'Bild', 'Bilder') : '',
       sk.texts ? plural(sk.texts, 'Textfeld', 'Textfelder') : '',
@@ -129,7 +129,7 @@ export async function runInkImport(): Promise<string | undefined> {
     const msg = [
       created ? `${plural(created, 'Notiz', 'Notizen')} importiert.` : cancelled ? 'Import abgebrochen.' : 'Es wurde nichts importiert.',
       skipped.length ? `Übersprungen: ${skipped.join(', ')}.` : '',
-      pdfNotes ? 'PDF-Seiten liegen als Bild nur auf diesem Gerät, bis Dateien abgeglichen werden.' : '',
+      pdfNotes ? 'PDF-Seiten liegen als Bild nur auf diesem Gerät.' : '',
       errors.length ? `Nicht gelesen: ${errors.join('; ')}` : '',
     ].filter(Boolean);
     await alertDialog(msg.join(' '));

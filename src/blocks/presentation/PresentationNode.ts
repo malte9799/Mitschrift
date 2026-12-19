@@ -1,3 +1,4 @@
+import { editorBlocked } from '@/blocks/workspace/useBlockWindow';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { Plugin } from '@tiptap/pm/state';
@@ -98,14 +99,13 @@ export const PresentationNode = Node.create({
     // Sicherheitsnetz: Solange der Folien-Editor offen ist (Vollfenster aus einer Textnotiz) oder der Text-Editor
     // unsichtbar läuft (Präsentationsnotiz), gehören Tasten, Eingaben, Einfügen und Ablegen nicht dem Text-Editor –
     // sonst könnte z. B. Rücktaste die ganze Präsentation löschen. Die Folien-Änderungen laufen direkt als Transaktion.
-    const blocked = (view: { dom: Element }) => !!view.dom.closest('[hidden]') || !!document.querySelector('.b-presentation-window');
     return [
       new Plugin({
         props: {
-          handleKeyDown: (view) => blocked(view),
-          handleTextInput: (view) => blocked(view),
-          handlePaste: (view) => blocked(view),
-          handleDrop: (view) => blocked(view),
+          handleKeyDown: (view) => editorBlocked(view),
+          handleTextInput: (view) => editorBlocked(view),
+          handlePaste: (view) => editorBlocked(view),
+          handleDrop: (view) => editorBlocked(view),
         },
       }),
     ];

@@ -26,7 +26,7 @@ interface Preview {
 
 const HPOS: Record<Handle, [number, number]> = { nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50] };
 
-export function Stage({ zoom, onZoom }: { zoom: number; onZoom?: (z: number) => void }) {
+export function Stage({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => void }) {
   const pe = usePE();
   const { deck, slide, theme, selected, selection, editingId, editable } = pe;
   const W = slideWidth(deck.aspect);
@@ -60,12 +60,11 @@ export function Stage({ zoom, onZoom }: { zoom: number; onZoom?: (z: number) => 
   // Strg+Mausrad / Pinch zoomt.
   useEffect(() => {
     const host = hostRef.current;
-    // Ohne onZoom (Notizseite) zoomt die App das Dokument selbst (docZoom).
-    if (!host || !onZoom) return;
+    if (!host) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      onZoom(clamp(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), 0.5, 2));
+      onZoom(clamp(zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.01)), 0.5, 4));
     };
     host.addEventListener('wheel', onWheel, { passive: false });
     return () => host.removeEventListener('wheel', onWheel);

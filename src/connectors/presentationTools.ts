@@ -2,6 +2,7 @@
  * MCP-Werkzeuge für Präsentationen: Agenten legen Folien an, lesen sie strukturiert und ändern sie gezielt.
  * Die Folien entstehen aus den Layouts des Folien-Editors (Platzhalter nach Rolle gefüllt).
  */
+import { applyLayout } from '@/blocks/presentation/editor/layoutApply';
 import { storage, type Note, type Tag } from '@/storage';
 import { notifyNotesChanged } from '@/hooks/useNotes';
 import { getActiveNote } from '@/app/activeNote';
@@ -269,23 +270,9 @@ function buildSlide(spec: unknown, aspect: Aspect, first: boolean, n: number): S
   }
 }
 
-/** Layout wechseln: Texte bleiben, soweit das neue Layout passende Felder hat; Zusatzelemente bleiben erhalten. */
+/** Layout wechseln wie im Editor: Texte ohne Platz im neuen Layout bleiben auf der Folie stehen, nichts geht verloren. */
 function changeLayout(slide: Slide, layout: LayoutId, aspect: Aspect) {
-  if (slide.data.layout === layout) return;
-  const old = fieldDocs(slide);
-  const fresh = createSlide(layout, aspect);
-  const extras = slide.data.elements.filter((e) => !(e.type === 'text' && e.role !== 'free') && !(e.type === 'image' && !e.src && layoutOf(slide.data.layout).image));
-  const keptImage = slide.data.elements.find((e) => e.type === 'image' && e.src);
-  slide.data.layout = layout;
-  slide.data.elements = [...fresh.data.elements, ...extras.filter((e) => e !== keptImage), ...(keptImage ? [keptImage] : [])];
-  for (const [field, doc] of Object.entries(old)) {
-    const idx = SLOTS[layout].indexOf(field);
-    if (idx < 0 || !richText(doc).trim()) continue;
-    const role = layoutOf(layout).placeholders[idx].role;
-    const nth = layoutOf(layout).placeholders.slice(0, idx).filter((p) => p.role === role).length;
-    const el = slide.data.elements.filter((e): e is TextElement => e.type === 'text' && e.role === role)[nth];
-    if (el) el.doc = doc;
-  }
+  if (slide.data.layout !== layout) slide.data = applyLayout(slide.data, layout, aspect);
 }
 
 /** Rich-Text je Feldname der Folie. */
@@ -305,7 +292,7 @@ function fieldDocs(slide: Slide): Record<string, RichDoc> {
 /** Offener Editor dieser Notiz (bei Präsentationsnotizen der unsichtbare hinter dem Folien-Editor). */
 function openEditor(note: Note) {
   const active = getActiveNote();
-  const ed = active?.note.id === note.id ? (active.editor ?? active.deckEditor ?? null) : null;
+  const ed = active?.note.id === note.id ? (active.editor ?? active.canvasEditor ?? null) : null;
   return ed && !ed.isDestroyed ? ed : null;
 }
 

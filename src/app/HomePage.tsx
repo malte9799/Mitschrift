@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { noteText } from './noteText';
+import { NEW_KINDS, noteSnippet } from './noteKind';
 import { useSearch } from '@/search/useSearch';
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -298,8 +298,8 @@ export function HomePage() {
 
   if (!notes || !tags || !seeded) return null;
 
-  async function onCreate() {
-    const n = await createNote(activeTag ? { tags: [activeTag] } : undefined);
+  async function onCreate(content = '') {
+    const n = await createNote(activeTag || content ? { ...(activeTag ? { tags: [activeTag] } : {}), ...(content ? { content } : {}) } : undefined);
     navigate(noteHref(n.id));
   }
 
@@ -319,9 +319,13 @@ export function HomePage() {
           </span>
           <h1>Leeres Blatt</h1>
           <p>Leg deine erste Notiz an.</p>
-          <button type="button" className="b-btn b-btn-primary" onClick={onCreate}>
-            <Icon name="plus" /> Neue Notiz
-          </button>
+          <div className="home-empty-new">
+            {NEW_KINDS.map((k) => (
+              <button key={k.kind} type="button" className={`b-btn${k.kind === 'text' ? ' b-btn-primary' : ''}`} onClick={() => void onCreate(k.content())}>
+                <Icon name={k.icon} /> {k.label}
+              </button>
+            ))}
+          </div>
         </motion.div>
       </div>
     );
@@ -384,7 +388,7 @@ export function HomePage() {
                 {parent && <span className="lib-parent">in {title(parent)}</span>}
                 {inFolder}
               </span>
-              <span className="lib-snippet">{noteText(n).slice(0, 220) || 'Noch kein Inhalt'}</span>
+              <span className="lib-snippet">{noteSnippet(n, 220) || 'Noch kein Inhalt'}</span>
               {noteTags.length > 0 && (
                 <span className="lib-row-tags">
                   {noteTags.map((t) => (
@@ -466,7 +470,7 @@ export function HomePage() {
         <div className="lib-bar2">
           {/* Breit sitzt der Umschalter in der Tab-Leiste; schmal fehlt die, dann hier. */}
           {menuButton && <span className="lib-menu">{menuButton}</span>}
-          <button type="button" className="lib-new" onClick={onCreate} aria-label="Neue Notiz" title={`Neue Notiz (${formatShortcut('⌥⌘N')})`}>
+          <button type="button" className="lib-new" onClick={() => void onCreate()} onContextMenu={(e) => showContextMenu(e, NEW_KINDS.map((k) => ({ label: k.label, action: () => void onCreate(k.content()) })))} aria-label="Neue Notiz" title={`Neue Notiz (${formatShortcut('⌥⌘N')})`}>
             <Icon name="plus" />
           </button>
           <h1 className="lib-title">

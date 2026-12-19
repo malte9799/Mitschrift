@@ -1,13 +1,15 @@
-import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useIsMobile } from '@/hooks/useMedia';
-import { useDocZoom } from '@/app/docZoom';
+import { activateCanvasZoom, createCanvasZoom, useCanvasZoom, type CanvasZoom } from '@/app/docZoom';
+import { useEditable } from '@/editor/useEditable';
+import { InspectorSlot } from '@/blocks/workspace/InspectorSlot';
+import { useCanvasHistory } from '@/blocks/workspace/history';
 import { resolveSrc } from '@/editor/image/files';
 import { imageFiles, storeImageFile } from '@/editor/image/files';
 import { defaultTextStyle, createImageElement, isRichEmpty, themeOf, type RichDoc, type SlideElement } from '../model';
 import { addElements, deleteElements, updateElements, updateSlide, useDeck, type DeckRef } from '../ops';
-import { makeActions } from './actions';
+import { makeActions, SLIDE_MIME } from './actions';
 import { Inspector, type InspectorTab } from './Inspector';
 import { NotesPane } from './NotesPane';
 import { SlideRail, newSlide } from './SlideRail';
@@ -33,24 +35,31 @@ export interface PresentationWorkspaceProps {
    * Zoom und Präsentieren übernimmt die App. Nicht gesetzt (Vollfenster): eigene Informationsspalte, Zoom, Präsentieren.
    */
   inspectorHost?: HTMLElement | null;
+  /** Zoom der Notizseite (⌘+/⌘−/⌘0, Anzeige in der App-Leiste); ohne ihn führt die Arbeitsfläche einen eigenen. */
+  canvasZoom?: CanvasZoom;
 }
 
 /** Folien-Editor: Folienleiste, Arbeitsfläche, Informationen, Referentennotizen. */
 export function PresentationWorkspace(props: PresentationWorkspaceProps) {
   const deck = useDeck(props.deck);
-  if (!deck || !deck.slides.length) return <div className="pe-root pe-empty">Diese Präsentation ist leer oder nicht mehr vorhanden.</div>;
+  if (!deck || !deck.slides.length) return <div className="ws-root ws-empty">Diese Präsentation ist leer oder nicht mehr vorhanden.</div>;
   return <Workspace {...props} />;
 }
 
 const TYPING = 'input,textarea,select,[contenteditable="true"],.pe-editing';
 const clampN = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSlide, inspectorHost }: PresentationWorkspaceProps) {
+function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSlide, inspectorHost, canvasZoom }: PresentationWorkspaceProps) {
   const noteMode = inspectorHost !== undefined;
-  const docZoom = useDocZoom();
+  const [ownZoom] = useState(createCanvasZoom);
+  const zoomStore = canvasZoom ?? ownZoom;
+  const zoom = useCanvasZoom(zoomStore);
+  // Vollfenster: ⌘+/⌘−/⌘0 wirken hier und nicht auf die Textnotiz dahinter.
+  useEffect(() => (canvasZoom ? undefined : activateCanvasZoom(ownZoom)), [canvasZoom, ownZoom]);
   const deck = useDeck(ref)!;
   const mobile = useIsMobile();
-  const editable = !readOnly && ref.editor.isEditable;
+  const editable = useEditable(ref.editor) && !readOnly;
+  const history = useCanvasHistory(ref.editor, !noteMode);
   const slides = deck.slides;
   const theme = themeOf(deck.theme);
 
@@ -61,16 +70,16 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
   const slide = slides[index];
 
   const [sel, setSel] = useState<{ slideId: string; ids: string[] }>({ slideId: slide.id, ids: [] });
-  const [railSel, setRailSel] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [textEditor, setTextEditorState] = useState<Editor | null>(null);
-  const [zoom, setZoom] = useState(1);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<InspectorTab>('format');
   const [notesOpen, setNotesOpen] = useState(true);
 
   const editingRef = useRef<string | null>(null);
+  /** Folie des bearbeiteten Textes: Duplizierte Folien teilen sich Element-IDs (für „Magisch bewegen“). */
+  const editingSlide = useRef<string | null>(null);
   const editorRef = useRef<Editor | null>(null);
   const charRef = useRef<string | undefined>();
   const latest = useRef({ deck, index, slide });
@@ -91,7 +100,7 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
       editingRef.current = null;
       setEditingId(null);
       const { deck: d } = latest.current;
-      const si = d.slides.findIndex((s) => s.data.elements.some((e) => e.id === id));
+      const si = d.slides.findIndex((s) => s.id === editingSlide.current);
       const el = si >= 0 ? d.slides[si].data.elements.find((e) => e.id === id) : undefined;
       if (!el || (el.type !== 'text' && el.type !== 'shape')) return;
       if (el.type === 'text' && el.role === 'free' && isRichEmpty(doc)) {
@@ -115,6 +124,31 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
     }
   }, [finishEdit]);
 
+  /** Laufende Texteingabe sichern, ohne sie zu beenden – der Text steht sonst erst nach dem Verlassen des Feldes in der Notiz. */
+  const saveDraft = useCallback(() => {
+    const id = editingRef.current;
+    const ed = editorRef.current;
+    if (!id || !ed || ref.editor.isDestroyed) return;
+    const si = latest.current.deck.slides.findIndex((s) => s.id === editingSlide.current);
+    const el = si >= 0 ? latest.current.deck.slides[si].data.elements.find((e) => e.id === id) : undefined;
+    const doc = ed.getJSON() as RichDoc;
+    if (!el || (el.type !== 'text' && el.type !== 'shape') || JSON.stringify(doc) === JSON.stringify(el.doc) || isRichEmpty(doc)) return;
+    updateElements(ref, si, [id], (e) => ({ doc, style: (e as { style?: unknown }).style ?? defaultTextStyle('body', { align: 'center', valign: 'middle', color: 'theme:bg' }) }) as Partial<SlideElement>);
+  }, [ref]);
+  const draftRef = useRef(saveDraft);
+  draftRef.current = saveDraft;
+  // `capture` und Layout-Effekt: beides läuft vor dem Speichern der Notiz selbst.
+  useEffect(() => {
+    const now = () => draftRef.current();
+    window.addEventListener('pagehide', now, true);
+    document.addEventListener('visibilitychange', now, true);
+    return () => {
+      window.removeEventListener('pagehide', now, true);
+      document.removeEventListener('visibilitychange', now, true);
+    };
+  }, []);
+  useLayoutEffect(() => () => draftRef.current(), []);
+
   const setActive = useCallback(
     (i: number | string) => {
       commitEdit();
@@ -129,6 +163,7 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
       if (!editable) return;
       if (editingRef.current && editingRef.current !== id) commitEdit();
       editingRef.current = id;
+      editingSlide.current = latest.current.slide.id;
       charRef.current = char;
       setEditingId(id);
     },
@@ -145,6 +180,8 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
 
   const insertImage = useCallback(
     async (src: string) => {
+      // Das Bild gehört auf die Folie, auf der es gewählt wurde – auch wenn inzwischen eine andere aktiv ist.
+      const slideId = latest.current.slide.id;
       const url = await resolveSrc(src);
       const natural = await new Promise<{ w: number; h: number }>((res) => {
         const im = new Image();
@@ -152,7 +189,10 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
         im.onerror = () => res({ w: 800, h: 600 });
         im.src = url;
       });
-      const { deck: d, index: idx, slide: sl } = latest.current;
+      const { deck: d } = latest.current;
+      const idx = d.slides.findIndex((s) => s.id === slideId);
+      if (idx < 0) return;
+      const sl = d.slides[idx];
       const empty = sl.data.elements.find((e) => e.type === 'image' && !e.src && (selection.length === 0 || selection.includes(e.id)));
       if (empty) {
         updateElements(ref, idx, [empty.id], () => ({ src }) as Partial<SlideElement>);
@@ -203,24 +243,24 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
       e.preventDefault();
       e.stopPropagation();
     };
-    const editor = ref.editor;
     if (mod && !e.altKey && k === 'z') {
       if (!editable) return;
       done();
-      e.shiftKey ? editor.commands.redo() : editor.commands.undo();
+      if (e.shiftKey) history.redo();
+      else history.undo();
       return;
     }
     if (mod && k === 'y' && editable) {
       done();
-      editor.commands.redo();
+      history.redo();
       return;
     }
     // Werkzeugleiste: Nach „Form“, „Text“ usw. bleibt der Fokus auf dem Knopf. Tasten wie Entf oder Pfeile sollen
     // dann trotzdem auf die Auswahl wirken (wie in Keynote) – nur Enter/Leertaste gehören dem Knopf.
-    const inToolbar = !!t.closest('.pe-toolbar') && !t.closest('.b-pop');
+    const inToolbar = !!t.closest('.ws-toolbar') && !t.closest('.b-pop');
     if (inToolbar && (e.key === 'Enter' || e.key === ' ')) return;
-    if (!inToolbar && t.closest('.pe-inspector,.pe-notes,.b-pop,.pe-rail')) {
-      if (!t.closest('.pe-rail')) return;
+    if (!inToolbar && t.closest('.ws-inspector,.pe-notes,.b-pop,.ws-rail')) {
+      if (!t.closest('.ws-rail')) return;
       if (!mod) return;
     }
     if (mod && k === 'a') {
@@ -239,7 +279,7 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
       act.order(e.altKey ? (fwd ? 'front' : 'back') : fwd ? 'forward' : 'backward');
       return;
     }
-    if (mod || t.closest('.pe-rail')) return;
+    if (mod || t.closest('.ws-rail')) return;
 
     if (e.key === 'Escape') {
       if (selection.length) {
@@ -302,49 +342,40 @@ function Workspace({ deck: ref, onPresent, onClose, title, readOnly, onActiveSli
       for (const f of files) void insertImage((await storeImageFile(f)).src);
       return;
     }
-    act.paste(text);
+    act.paste(text, e.clipboardData.getData(SLIDE_MIME));
   };
 
-  const inspectorVisible = !noteMode && editable && !mobile && inspectorOpen;
   return (
     <PECtx.Provider value={pe}>
-      <div className={`pe-root${noteMode ? ' is-embedded' : ''}${mobile ? ' is-mobile' : ''}${editable ? '' : ' is-readonly'}`} data-own-keys="" onKeyDown={onKeyDown} onCopy={onCopy} onCut={onCut} onPaste={onPaste}>
+      <div className={`ws-root${noteMode ? ' is-embedded' : ''}${mobile ? ' is-mobile' : ''}${editable ? '' : ' is-readonly'}`} tabIndex={-1} data-own-keys="" onKeyDown={onKeyDown} onCopy={onCopy} onCut={onCut} onPaste={onPaste}>
         <Toolbar
-          embedded={noteMode}
-          zoom={zoom}
-          setZoom={setZoom}
-          inspectorOpen={mobile ? sheetOpen : inspectorOpen}
-          toggleInspector={() => (mobile ? setSheetOpen((v) => !v) : setInspectorOpen((v) => !v))}
-          onPresent={(from, presenter) => {
-            commitEdit();
-            onPresent(from, presenter);
-          }}
-          onClose={onClose}
-          title={title}
+          history={history}
+          window={
+            noteMode
+              ? undefined
+              : {
+                  title: title || 'Präsentation',
+                  zoom: zoomStore,
+                  inspectorOpen: mobile ? sheetOpen : inspectorOpen,
+                  toggleInspector: editable ? () => (mobile ? setSheetOpen((v) => !v) : setInspectorOpen((v) => !v)) : undefined,
+                  onPresent: (from, presenter) => {
+                    commitEdit();
+                    onPresent(from === 'start' ? 0 : index, presenter);
+                  },
+                  onClose,
+                }
+          }
         />
-        <div className="pe-main">
-          <SlideRail railSel={railSel} setRailSel={setRailSel} />
-          <div className="pe-center">
-            <Stage zoom={noteMode ? docZoom : zoom} onZoom={noteMode ? undefined : setZoom} />
+        <div className="ws-main">
+          <SlideRail />
+          <div className="ws-center">
+            <Stage zoom={zoom} onZoom={zoomStore.set} />
             <NotesPane open={notesOpen} onToggle={() => setNotesOpen((v) => !v)} />
           </div>
-          {inspectorVisible && <Inspector tab={tab} setTab={setTab} />}
+          <InspectorSlot host={inspectorHost} mobile={mobile} open={editable && (mobile ? sheetOpen : inspectorOpen)} onClose={() => setSheetOpen(false)}>
+            {editable ? <Inspector tab={tab} setTab={setTab} /> : <p className="ws-hint">Nur Lesen – diese Präsentation lässt sich hier nicht bearbeiten.</p>}
+          </InspectorSlot>
         </div>
-        {noteMode && inspectorHost && createPortal(editable ? <Inspector tab={tab} setTab={setTab} /> : <p className="pe-hint">Nur Lesen – diese Präsentation lässt sich hier nicht bearbeiten.</p>, inspectorHost)}
-        {!noteMode && mobile && editable && sheetOpen && (
-          <>
-            <div className="pe-sheet-backdrop" onClick={() => setSheetOpen(false)} />
-            <div className="pe-sheet" role="dialog" aria-label="Informationen">
-              <div className="pe-sheet-head">
-                <span className="pe-sheet-grab" />
-                <button type="button" className="pe-sheet-done" onClick={() => setSheetOpen(false)}>
-                  Fertig
-                </button>
-              </div>
-              <Inspector tab={tab} setTab={setTab} />
-            </div>
-          </>
-        )}
       </div>
     </PECtx.Provider>
   );

@@ -6,7 +6,8 @@
 import { useEffect, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { newId, normalizePageAttrs, pageToJSON, strokeFromAttrs, strokeToJSON, type InkDoc, type InkPage, type InkPageAttrs, type InkStroke } from './model';
+import { ownUndoStep } from '@/blocks/workspace/history';
+import { newId, pageDims, strokeBounds, transformStroke, normalizePageAttrs, pageToJSON, strokeFromAttrs, strokeToJSON, type InkDoc, type InkPage, type InkPageAttrs, type InkStroke } from './model';
 
 export interface InkRef {
   editor: Editor;
@@ -111,6 +112,7 @@ function dispatch(ref: InkRef, build: (tr: Editor['state']['tr'], node: PMNode, 
   const { tr } = ref.editor.state;
   if (!build(tr, at.node, at.pos)) return false;
   if (opts.history === false) tr.setMeta('addToHistory', false);
+  else ownUndoStep(ref.editor, tr);
   ref.editor.view.dispatch(tr);
   return true;
 }
@@ -170,6 +172,31 @@ export function deleteStrokes(ref: InkRef, pageIndex: number, ids: string[], opt
   return replaceStrokes(ref, pageIndex, new Map(ids.map((id) => [id, []])), opts);
 }
 
+/**
+ * Neue Eigenschaften einer Seite. Ein Hintergrundbild (PDF-Seite) legt die Größe fest – sonst würde es verzerrt und die
+ * Tinte passte nicht mehr dazu. Eigene Formate tauschen beim Drehen Breite und Höhe.
+ */
+export function patchPage(page: InkPage, patch: Partial<InkPageAttrs>): InkPage {
+  const { size, orientation, ...rest } = patch;
+  const next: InkPageAttrs = { ...page, ...rest };
+  if (!next.bg) {
+    if (size && size !== page.size) Object.assign(next, { size, w: patch.w ?? 0, h: patch.h ?? 0 });
+    if (orientation && orientation !== page.orientation) {
+      next.orientation = orientation;
+      if (next.size === 'custom') [next.w, next.h] = [next.h, next.w];
+    }
+  }
+  // Wird die Seite kleiner, rückt die Tinte mit, statt unsichtbar außerhalb zu liegen.
+  const dims = pageDims(next);
+  let strokes = page.strokes;
+  if (strokes.length && (dims.w < pageDims(page).w || dims.h < pageDims(page).h)) {
+    const boxes = strokes.map(strokeBounds);
+    const k = Math.min(1, dims.w / Math.max(...boxes.map((b) => b.x + b.w)), dims.h / Math.max(...boxes.map((b) => b.y + b.h)));
+    if (k < 1) strokes = strokes.map((s) => transformStroke(s, { dx: 0, dy: 0, sx: k, sy: k }));
+  }
+  return { id: page.id, ...normalizePageAttrs(next), strokes };
+}
+
 /** Seiten-Eigenschaften ändern (Vorlage, Größe, Ausrichtung, Farbe). `index` -1 = alle Seiten. */
 export function setPageAttrs(ref: InkRef, index: number, patch: Partial<InkPageAttrs>, opts?: OpOptions) {
   return dispatch(
@@ -178,9 +205,13 @@ export function setPageAttrs(ref: InkRef, index: number, patch: Partial<InkPageA
       for (let i = 0; i < node.childCount; i++) {
         if (index !== -1 && i !== index) continue;
         const child = node.child(i);
-        tr.setNodeMarkup(pagePos(node, pos, i), undefined, { ...child.attrs, ...normalizePageAttrs({ ...child.attrs, ...patch }) });
+        const page = pageOf(child);
+        const next = patchPage(page, patch);
+        const at = tr.mapping.map(pagePos(node, pos, i));
+        tr.setNodeMarkup(at, undefined, { ...child.attrs, ...normalizePageAttrs({ ...next }) });
+        if (next.strokes !== page.strokes) tr.replaceWith(at + 1, at + child.nodeSize - 1, next.strokes.map((s) => strokeNode(ref.editor, s)));
       }
-      return true;
+      return tr.docChanged;
     },
     opts,
   );
@@ -195,20 +226,24 @@ export function insertPages(ref: InkRef, at: number, pages: InkPage[]) {
   });
 }
 
-/** Neue leere Seite nach `after` (übernimmt Vorlage, Größe, Farbe der Seite davor). */
-export function addPageAfter(ref: InkRef, after: number) {
+/** Neue leere Seite nach `after` (übernimmt Vorlage, Größe, Farbe der Seite davor, außer `patch`). Gibt ihre ID zurück. */
+export function addPageAfter(ref: InkRef, after: number, patch: Partial<InkPageAttrs> = {}): string | null {
   const doc = readInk(ref);
   const prev = doc?.pages[Math.max(0, Math.min(after, (doc?.pages.length ?? 1) - 1))];
   // Hintergrundbild (z. B. PDF-Seite) nicht übernehmen – neue Seite ist leer, aber gleich groß.
-  const attrs = { ...(prev ?? normalizePageAttrs(undefined)), bg: '' };
+  const attrs = { ...(prev ?? normalizePageAttrs(undefined)), ...patch, bg: '' };
   const { template, size, orientation, color, w, h, bg } = attrs;
-  return insertPages(ref, after + 1, [{ id: newId(), template, size, orientation, color, w, h, bg, strokes: [] }]);
+  const id = newId();
+  return insertPages(ref, after + 1, [{ id, template, size, orientation, color, w, h, bg, strokes: [] }]) ? id : null;
 }
 
-export function duplicatePage(ref: InkRef, index: number) {
-  const page = readInk(ref)?.pages[index];
-  if (!page) return false;
-  return insertPages(ref, index + 1, [{ ...page, id: newId(), strokes: page.strokes.map((s) => ({ ...s, id: newId() })) }]);
+/** Dupliziert Seiten hinter die letzte davon und gibt die IDs der Kopien zurück. */
+export function duplicatePages(ref: InkRef, indices: number[]): string[] {
+  const doc = readInk(ref);
+  const pages = indices.flatMap((i) => doc?.pages[i] ?? []);
+  if (!pages.length) return [];
+  const copies = pages.map((p) => ({ ...p, id: newId(), strokes: p.strokes.map((s) => ({ ...s, id: newId() })) }));
+  return insertPages(ref, Math.max(...indices) + 1, copies) ? copies.map((c) => c.id) : [];
 }
 
 /** Seiten löschen. Die letzte Seite bleibt immer (wird stattdessen geleert). */
@@ -232,16 +267,21 @@ export function deletePages(ref: InkRef, indices: number[]) {
   });
 }
 
-/** Seite von `from` nach `to` verschieben (Zielindex nach dem Entfernen). */
-export function movePage(ref: InkRef, from: number, to: number) {
+/**
+ * Verschiebt Seiten (in ihrer Reihenfolge) vor die Seite, die vorher Index `to` hatte (`to` = Anzahl → ans Ende) –
+ * gleiche Bedeutung wie `moveSlides` bei Präsentationen.
+ */
+export function movePages(ref: InkRef, indices: number[], to: number) {
   return dispatch(ref, (tr, node, pos) => {
-    if (from === to || from < 0 || from >= node.childCount) return false;
-    const child = node.child(from);
-    const start = pagePos(node, pos, from);
-    tr.delete(start, start + child.nodeSize);
-    const after = tr.doc.nodeAt(pos)!;
-    const target = Math.max(0, Math.min(to, after.childCount));
-    tr.insert(pagePos(after, pos, target), child);
+    const sel = [...new Set(indices)].filter((i) => i >= 0 && i < node.childCount).sort((a, b) => a - b);
+    if (!sel.length) return false;
+    const children: PMNode[] = [];
+    node.forEach((c) => children.push(c));
+    const rest = children.filter((_, i) => !sel.includes(i));
+    const at = to - sel.filter((i) => i < to).length;
+    const next = [...rest.slice(0, at), ...sel.map((i) => children[i]), ...rest.slice(at)];
+    if (next.every((c, i) => c === children[i])) return false;
+    tr.replaceWith(pos + 1, pos + node.nodeSize - 1, next);
     return true;
   });
 }

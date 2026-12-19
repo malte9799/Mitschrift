@@ -1,4 +1,5 @@
 /** OpenDocument-Präsentation (.odp, .otp; LibreOffice, OpenOffice, Google Folien als ODP) → Mitschrift-Präsentation. */
+import { lineGeo } from './lines';
 import { strFromU8, unzipSync } from 'fflate';
 import {
   type Aspect,
@@ -183,7 +184,21 @@ class Importer {
     const y = lengthToCm(el.attrs['svg:y']);
     const w = lengthToCm(el.attrs['svg:width']);
     const h = lengthToCm(el.attrs['svg:height']);
-    if (x === null || y === null || w === null || h === null) return null;
+    if (w === null || h === null) return null;
+    // Gedrehte Formen haben statt x/y ein `draw:transform="rotate (Bogenmaß) translate (x y)"` (Drehpunkt: linke obere Ecke).
+    const tf = el.attrs['draw:transform'];
+    const at = tf?.match(/translate\s*\(\s*(\S+?)[\s,]+([^\s)]+)\s*\)/);
+    if (tf && at) {
+      const tx = lengthToCm(at[1]);
+      const ty = lengthToCm(at[2]);
+      const a = -(parseFloat(tf.match(/rotate\s*\(\s*([-\d.eE]+)/)?.[1] ?? '0') || 0);
+      if (tx !== null && ty !== null) {
+        const cx = tx + (w / 2) * Math.cos(a) - (h / 2) * Math.sin(a);
+        const cy = ty + (w / 2) * Math.sin(a) + (h / 2) * Math.cos(a);
+        return { x: this.cmX(cx - w / 2), y: this.cmY(cy - h / 2), w: this.cmX(w), h: this.cmY(h), rotation: Math.round(((((a * 180) / Math.PI) % 360) + 360) % 360 * 10) / 10 };
+      }
+    }
+    if (x === null || y === null) return null;
     return { x: this.cmX(x), y: this.cmY(y), w: this.cmX(w), h: this.cmY(h), rotation: 0 };
   }
 
@@ -254,7 +269,7 @@ class Importer {
         const x2 = lengthToCm(n.attrs['svg:x2']);
         const y2 = lengthToCm(n.attrs['svg:y2']);
         if (x1 === null || y1 === null || x2 === null || y2 === null) continue;
-        r = { x: this.cmX(Math.min(x1, x2)), y: this.cmY(Math.min(y1, y2)), w: this.cmX(Math.abs(x2 - x1)), h: this.cmY(Math.abs(y2 - y1)), rotation: 0 };
+        r = lineGeo(this.cmX(x1), this.cmY(y1), this.cmX(x2), this.cmY(y2));
       } else r = this.rect(n);
       if (!r) continue;
       const paint = this.paint(names, true);

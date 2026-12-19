@@ -25,15 +25,16 @@ import { leaveNote } from './draftNotes';
 import { markViewed } from './recentViews';
 import { confirmDialog } from '@/ui/Dialog';
 import { formatShortcut } from '@/ui/shortcut';
-import { resetZoom, useDocZoom } from './docZoom';
+import { activateCanvasZoom, createCanvasZoom, resetZoom, useActiveZoom, useDocZoom } from './docZoom';
+import { contentKind, type NoteKind } from './noteKind';
 import { onExternalChange } from '@/storage/changes';
 import { HistoryDialog } from '@/editor/history/HistoryDialog';
 import type { PMNode } from '@/export/model';
 import { Presentation, buildSlides, slideAt } from './Presentation';
-import { isInkContent } from '@/blocks/ink/model';
-import { noteInkRef } from '@/blocks/ink/ops';
+import type { InkDoc } from '@/blocks/ink/model';
+import { noteInkRef, readInk } from '@/blocks/ink/ops';
+import { InkPresentation } from '@/blocks/ink/InkPresentation';
 import { InkWorkspace } from '@/blocks/ink/editor/InkWorkspace';
-import { isPresentationContent } from '@/blocks/presentation/model';
 import { noteDeckRef, readDeck } from '@/blocks/presentation/ops';
 import { PresentationWorkspace } from '@/blocks/presentation/editor/PresentationWorkspace';
 import { DeckPresentation } from '@/blocks/presentation/present/DeckPresentation';
@@ -100,18 +101,25 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   const [learning, setLearning] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [presenting, setPresenting] = useState<{ doc: PMNode; start: number } | null>(null);
-  /** Präsentationsnotiz: Folien-Editor statt Text. Beim Öffnen festgelegt (der Inhalt wechselt die Art nicht). */
-  const deckKind = useRef<boolean | null>(null);
-  if (note && deckKind.current === null) deckKind.current = isPresentationContent(note.content);
-  const isDeck = !!deckKind.current;
-  /** Handschrift-Notiz: Stift-Editor statt Text, ebenfalls beim Öffnen festgelegt. */
-  const inkKind = useRef<boolean | null>(null);
-  if (note && inkKind.current === null) inkKind.current = isInkContent(note.content);
-  const isInk = !!inkKind.current;
+  /**
+   * Art der Notiz: Präsentation und Handschrift haben eine eigene Arbeitsfläche statt des Text-Editors.
+   * Beim Öffnen festgelegt (der Inhalt wechselt die Art nicht).
+   */
+  const kindRef = useRef<NoteKind | null>(null);
+  if (note && kindRef.current === null) kindRef.current = contentKind(note.content);
+  const kind = kindRef.current ?? 'text';
+  const isDeck = kind === 'deck';
+  const isInk = kind === 'ink';
+  const isCanvas = isDeck || isInk;
   const [deckPresenting, setDeckPresenting] = useState<{ deck: Deck; start: number; presenter: boolean } | null>(null);
-  const deckSlide = useRef(0);
-  /** Präsentationsnotiz: Hier landen die Informationen des Folien-Editors (rechte Leiste). */
+  const [inkPresenting, setInkPresenting] = useState<{ ink: InkDoc; start: number } | null>(null);
+  /** Aktuelle Folie bzw. Seite. */
+  const canvasIndex = useRef(0);
+  /** Arbeitsfläche: Hier landen ihre Informationen (rechte Leiste). */
   const [inspectorHost, setInspectorHost] = useState<HTMLElement | null>(null);
+  const [canvasZoom] = useState(createCanvasZoom);
+  useEffect(() => (mine && isCanvas ? activateCanvasZoom(canvasZoom) : undefined), [mine, isCanvas, canvasZoom]);
+  const shownZoom = useActiveZoom();
   const [panelOpen, setPanelOpen] = useState(() => {
     try {
       return localStorage.getItem(PANEL_KEY) !== '0' && window.innerWidth > 1100;
@@ -191,12 +199,15 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
     if (!note || !mine) return;
     setActiveNote({
       note,
+      kind,
       // Präsentation und Handschrift: Menü-Befehle (Format, Blöcke einfügen) dürfen nicht in den unsichtbaren Text-Editor schreiben.
-      editor: isDeck || isInk ? null : editor,
-      deckEditor: isDeck ? editor : null,
+      editor: isCanvas ? null : editor,
+      canvasEditor: isCanvas ? editor : null,
+      canvasIndex: isCanvas ? () => canvasIndex.current : undefined,
       saved,
       learning,
-      setLearning,
+      // Auf der Arbeitsfläche gibt es nichts zu üben – der Lernmodus sperrte sie nur, ohne sichtbaren Weg zurück.
+      setLearning: isCanvas ? () => undefined : setLearning,
       panelOpen,
       togglePanel,
       toggleStar: () => save({ starred: !note.starred }),
@@ -204,7 +215,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
       remove: onDelete,
       openHistory: () => setHistoryOpen(true),
       present,
-      presentDeck: isDeck ? (from, presenter) => presentDeck(from === 'start' ? 0 : deckSlide.current, presenter) : undefined,
+      presentDeck: isDeck ? (from, presenter) => presentDeck(from === 'start' ? 0 : canvasIndex.current, presenter) : undefined,
       pickSplit: (anchor) => setPickAnchor((open) => (open ? null : anchor)),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Funktionen ändern sich nur mit diesen Werten
@@ -229,13 +240,20 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   if (!note) return secondary ? <SplitGone /> : <Navigate to="/" replace />;
 
   function presentDeck(from: number, presenter = false) {
+    // Offene Texteingabe (Folie, Notizen) übernehmen, sonst zeigt die Vorführung den alten Stand.
+    (document.activeElement as HTMLElement | null)?.blur?.();
     const deck = editor ? readDeck(noteDeckRef(editor)) : null;
     if (deck) setDeckPresenting({ deck, start: from, presenter });
   }
 
   function present(fromCursor = false) {
     if (!note) return;
-    if (isDeck) return presentDeck(fromCursor ? deckSlide.current : 0);
+    if (isDeck) return presentDeck(fromCursor ? canvasIndex.current : 0);
+    if (isInk) {
+      const ink = editor ? readInk(noteInkRef(editor)) : null;
+      if (ink) setInkPresenting({ ink, start: fromCursor ? canvasIndex.current : 0 });
+      return;
+    }
     let doc: PMNode = { type: 'doc', content: [] };
     try {
       doc = editor ? (editor.getJSON() as PMNode) : note.content ? JSON.parse(note.content) : doc;
@@ -284,6 +302,8 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   /** Klick in den leeren Bereich unter dem Text setzt den Cursor ans Ende der letzten Zeile. */
   function focusEndBelowEditor(e: React.MouseEvent) {
     if (!editor || learning || e.button !== 0) return;
+    // Vollfenster und Vorführungen von Blöcken hängen am body, ihre Klicks kommen über den React-Baum trotzdem hier an.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     // Randnotizen, Menüs und die Text-Toolbar (Portale, aber im React-Baum unter <main>) behandeln Klicks selbst –
     // die Toolbar schwebt oft über der ersten Zeile und würde sonst eine Leerzeile darüber anlegen.
     if ((e.target as Element).closest?.('.c-side-note, .b-pop, .note-relations, .note-crumbs, .c-editor-toolbar')) return;
@@ -300,7 +320,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
   }
 
   return (
-    <div className={`note-screen${showPanel ? ' has-panel' : ''}`} onPointerDownCapture={() => setActivePane(secondary ? 'split' : 'main')} onFocusCapture={() => setActivePane(secondary ? 'split' : 'main')}>
+    <div className={`note-screen${showPanel ? ' has-panel' : ''}${secondary ? ' is-secondary' : ''}`} onPointerDownCapture={() => setActivePane(secondary ? 'split' : 'main')} onFocusCapture={() => setActivePane(secondary ? 'split' : 'main')}>
       <header className="note-bar">
         <div className="note-bar-left">
           {!secondary && (
@@ -324,7 +344,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           </span>
         </div>
 
-        {!isDeck && !isInk && <div className="mode-switch" role="tablist" aria-label="Modus">
+        {!isCanvas && <div className="mode-switch" role="tablist" aria-label="Modus">
           {(
             [
               ['edit', 'Bearbeiten', 'pencil'],
@@ -343,9 +363,9 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
         </div>}
 
         <div className="note-bar-right">
-          {docZoom !== 1 && (
-            <button type="button" className="zoom-badge desk-only in-topbar" onClick={resetZoom} title={`Originalgröße (${formatShortcut('⌘0')})`} aria-label={`Zoom ${Math.round(docZoom * 100)} %, zurücksetzen`}>
-              {Math.round(docZoom * 100)} %
+          {Math.round(shownZoom * 100) !== 100 && (
+            <button type="button" className="zoom-badge desk-only in-topbar" onClick={resetZoom} title={`Originalgröße (${formatShortcut('⌘0')})`} aria-label={`Zoom ${Math.round(shownZoom * 100)} %, zurücksetzen`}>
+              {Math.round(shownZoom * 100)} %
             </button>
           )}
           {/* Teilen, Exportieren, Transferieren */}
@@ -377,10 +397,10 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               type="button"
               className={`icon-btn in-topbar${panelOpen ? ' active' : ''}`}
               onClick={togglePanel}
-              aria-label={isDeck ? 'Informationen ein-/ausblenden' : panelOpen ? 'Block-Leiste ausblenden' : mobile ? 'Block einfügen oder Text formatieren' : 'Block-Leiste einblenden'}
-              title={isDeck ? 'Informationen' : 'Blöcke & Format'}
+              aria-label={isCanvas ? (panelOpen ? 'Informationen ausblenden' : 'Informationen einblenden') : panelOpen ? 'Block-Leiste ausblenden' : mobile ? 'Block einfügen oder Text formatieren' : 'Block-Leiste einblenden'}
+              title={isCanvas ? 'Informationen' : 'Blöcke & Format'}
             >
-              <Icon name={mobile ? (isDeck ? 'sliders' : 'plus') : 'sidebar'} />
+              <Icon name={mobile ? (isCanvas ? 'sliders' : 'plus') : 'sidebar'} />
             </button>
           )}
           {/* Handy: Präsentieren und Zoom wandern in ein Menü, die Leiste bleibt übersichtlich. */}
@@ -392,7 +412,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
         </div>
       </header>
 
-      <motion.main className={`note-page${isDeck ? ' is-deck' : ''}${isInk ? ' is-ink' : ''}`} onMouseDown={isDeck || isInk ? undefined : focusEndBelowEditor} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
+      <motion.main className={`note-page${isCanvas ? ' is-canvas' : ''}`} onMouseDown={isCanvas ? undefined : focusEndBelowEditor} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
         <NoteBreadcrumbs id={id} />
         <textarea
           ref={titleRef}
@@ -406,7 +426,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
             if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
               e.preventDefault();
               // Präsentation, Handschrift: Der Text-Editor ist unsichtbar, Fokus nur aus dem Titel nehmen.
-              if (isDeck || isInk) return e.currentTarget.blur();
+              if (isCanvas) return e.currentTarget.blur();
               if (!editor) return;
               // Synchron fokussieren – Tiptaps focus() wartet einen Frame, schnelle Eingaben landeten sonst im Titel.
               (editor.view.dom as HTMLElement).focus();
@@ -415,7 +435,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           }}
         />
         <NoteTags value={note.tags} readOnly={learning} onChange={(tags) => save({ tags })} />
-        {!isDeck && !isInk && <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />}
+        {!isCanvas && <NoteProperties note={note} readOnly={learning} onChange={(props) => save({ props })} />}
         <AnimatePresence>
           {learning && (
             <motion.p className="learn-banner" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
@@ -438,20 +458,21 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
                       deck={noteDeckRef(ed)}
                       readOnly={learning}
                       inspectorHost={inspectorHost}
-                      onActiveSlide={(i) => (deckSlide.current = i)}
+                      canvasZoom={canvasZoom}
+                      onActiveSlide={(i) => (canvasIndex.current = i)}
                       onPresent={(from, presenter) => {
-                        deckSlide.current = from;
+                        canvasIndex.current = from;
                         presentDeck(from, presenter);
                       }}
                     />
                   )
                 : isInk
-                  ? (ed) => <InkWorkspace ink={noteInkRef(ed)} readOnly={learning} title={note.title} />
+                  ? (ed) => <InkWorkspace ink={noteInkRef(ed)} readOnly={learning} inspectorHost={inspectorHost} canvasZoom={canvasZoom} onActivePage={(i) => (canvasIndex.current = i)} />
                   : undefined
             }
           />
         )}
-        {!isDeck && !isInk && <NoteRelations id={id} readOnly={learning} editor={editor} />}
+        {!isCanvas && <NoteRelations id={id} readOnly={learning} editor={editor} />}
       </motion.main>
 
       {moreAnchor && (
@@ -461,21 +482,21 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
               <Icon name={shared ? 'group' : 'link'} className="b-pop-icon" /> {shared ? 'Geteilt' : 'Teilen'}
             </button>
             <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); present(); }}>
-              <Icon name="present" className="b-pop-icon" /> {isDeck ? 'Ab Anfang präsentieren' : 'Präsentieren'}
+              <Icon name="present" className="b-pop-icon" /> {isCanvas ? 'Ab Anfang präsentieren' : 'Präsentieren'}
             </button>
-            {isDeck && (
-              <>
-                <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); presentDeck(deckSlide.current); }}>
-                  <Icon name="present" className="b-pop-icon" /> Ab dieser Folie
-                </button>
-                <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); presentDeck(deckSlide.current, true); }}>
-                  <Icon name="laptop" className="b-pop-icon" /> Mit Referentenansicht
-                </button>
-              </>
+            {isCanvas && (
+              <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); present(true); }}>
+                <Icon name="present" className="b-pop-icon" /> {isInk ? 'Ab dieser Seite' : 'Ab dieser Folie'}
+              </button>
             )}
-            {docZoom !== 1 && (
+            {isDeck && (
+              <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); presentDeck(canvasIndex.current, true); }}>
+                <Icon name="laptop" className="b-pop-icon" /> Mit Referentenansicht
+              </button>
+            )}
+            {Math.round(shownZoom * 100) !== 100 && (
               <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); resetZoom(); }}>
-                <Icon name="expand" className="b-pop-icon" /> Zoom {Math.round(docZoom * 100)} % zurücksetzen
+                <Icon name="expand" className="b-pop-icon" /> Zoom {Math.round(shownZoom * 100)} % zurücksetzen
               </button>
             )}
             <button type="button" className="b-pop-item" onClick={() => { setMoreAnchor(null); setHistoryOpen(true); }}>
@@ -496,10 +517,11 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           deck={deckPresenting.deck}
           startAt={deckPresenting.start}
           presenter={deckPresenting.presenter}
-          onSlideChange={(i) => (deckSlide.current = i)}
+          onSlideChange={(i) => (canvasIndex.current = i)}
           onClose={() => setDeckPresenting(null)}
         />
       )}
+      {inkPresenting && <InkPresentation ink={inkPresenting.ink} startAt={inkPresenting.start} onPageChange={(i) => (canvasIndex.current = i)} onClose={() => setInkPresenting(null)} />}
       {presenting && <Presentation note={note} doc={presenting.doc} startAt={presenting.start} onClose={() => setPresenting(null)} />}
 
       <AnimatePresence>
@@ -511,7 +533,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
           <motion.div
             className={`note-panel${mobile ? ' is-sheet' : ''}`}
             role={mobile ? 'dialog' : undefined}
-            aria-label={mobile ? (isDeck ? 'Informationen' : 'Blöcke und Format') : undefined}
+            aria-label={mobile ? (isCanvas ? 'Informationen' : 'Blöcke und Format') : undefined}
             initial={mobile ? { y: '100%' } : { x: 40, opacity: 0 }}
             animate={mobile ? { y: 0 } : { x: 0, opacity: 1 }}
             exit={mobile ? { y: '100%' } : { x: 40, opacity: 0 }}
@@ -529,8 +551,8 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
                 </button>
               </div>
             )}
-            {isDeck ? (
-              <div className="pe-panel-host" ref={setInspectorHost} />
+            {isCanvas ? (
+              <div className="ws-panel-host" ref={setInspectorHost} />
             ) : rightView === 'comments' && !mobile ? (
               <CommentsPanel editor={editor} />
             ) : (

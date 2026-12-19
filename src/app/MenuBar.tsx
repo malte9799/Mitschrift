@@ -1,5 +1,3 @@
-import { inkNoteContent } from '@/blocks/ink/model';
-import { presentationNoteContent } from '@/blocks/presentation/model';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -9,8 +7,9 @@ import { OPEN_LINK_EVENT } from '@/editor/Toolbar';
 import { selectAllBlocks } from '@/editor/BlockSelection';
 import { lockSelection } from '@/blocks/revision/lock';
 import { alignEntries, blockEntry, clearFormatEntry, listEntries, markEntries, textStyleEntries } from '@/editor/formatMenu';
-import { exportFormats, exportNote, type ExportFormat } from '@/export';
+import { exportFormatsFor, exportNote, type ExportFormat } from '@/export';
 import { createNote } from './actions';
+import { NEW_KINDS } from './noteKind';
 import { ensureDailyNote } from './dailyNote';
 import { openCapture } from './capture';
 import { toggleFocus, toggleFocusDim, toggleFocusTypewriter, useFocus } from './focusMode';
@@ -52,7 +51,7 @@ import { requestShare } from './shareStore';
 import { askMigration } from './vaultPrompts';
 import { reloadEvents } from './eventStore';
 import { plural } from '@/ui/plural';
-import { resetZoom, useDocZoom, zoomIn, zoomOut } from './docZoom';
+import { resetZoom, useActiveZoom, zoomIn, zoomOut } from './docZoom';
 import { MobileMenu, type MobileSection } from './MobileMenu';
 import { useIsMobile } from '@/hooks/useMedia';
 import { registerCommandSource, togglePalette, type PaletteCommand } from './paletteStore';
@@ -198,7 +197,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const { theme, setTheme } = useTheme();
   const { theme: codeTheme, setCodeTheme } = useCodeTheme();
   const glossaryHighlight = useHighlight();
-  const docZoom = useDocZoom();
+  const docZoom = useActiveZoom();
   const navigate = useNavigate();
   const focus = useFocus();
   const mobile = useIsMobile();
@@ -242,6 +241,14 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
   const ownTemplates = userTemplates(allNotes ?? []);
   // Editor-Befehle nur im Bearbeiten-Modus.
   const ed = active && !active.learning ? active.editor : null;
+  /** Rückgängig/Wiederholen gilt auch für die Arbeitsfläche (Präsentation, Handschrift). */
+  const histEd = ed ?? active?.canvasEditor ?? null;
+  const history = (cmd: 'undo' | 'redo') => {
+    // Text auf einer Folie hat seinen eigenen Verlauf.
+    if ((isTauri && fieldFocused()) || document.activeElement?.closest('.pe-editing')) return void document.execCommand(cmd);
+    if (ed) ed.chain().focus()[cmd]().run();
+    else histEd?.commands[cmd]();
+  };
   const assistantOn = useConnectorConfig().assistant;
   const hasSelection = !!ed && !ed.state.selection.empty;
 
@@ -252,7 +259,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
 
   function runExport(format: ExportFormat) {
     if (!active) return;
-    exportNote(active.note, format, active.editor?.getJSON()).catch((err) => {
+    exportNote(active.note, format, (active.editor ?? active.canvasEditor)?.getJSON(), active.canvasIndex?.()).catch((err) => {
       console.error(err);
       void alertDialog(`Export fehlgeschlagen${err instanceof Error && err.message ? `: ${err.message}` : '.'} Versuch es noch einmal oder wähle ein anderes Format.`);
     });
@@ -378,8 +385,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
       label: 'Ablage',
       items: [
         { label: 'Neue Notiz', shortcut: '⌥⌘N', bind: true, action: () => void newNote() },
-        { label: 'Neue Präsentation', action: () => void newNote({ content: presentationNoteContent() }) },
-        { label: 'Neue Handschrift', action: () => void newNote({ content: inkNoteContent() }) },
+        ...NEW_KINDS.filter((k) => k.kind !== 'text').map((k) => ({ label: k.label, action: () => void newNote({ content: k.content() }) })),
         { label: 'Schnellerfassung …', shortcut: '⌥⌘J', bind: true, action: openCapture },
         { label: 'Dateien verwalten …', action: () => navigate('/dateien') },
         { label: 'Tagesnotiz öffnen', shortcut: '⌥⌘T', bind: true, action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
@@ -388,7 +394,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         {
           label: 'Neue Notiz aus Vorlage',
           submenu: [
-            ...builtinTemplates.filter((t) => t.id !== 'praesentation' && t.id !== 'handschrift').map((t) => ({ label: t.name, action: () => void newNote(t.init()) })),
+            ...builtinTemplates.map((t) => ({ label: t.name, action: () => void newNote(t.init()) })),
             ...(ownTemplates.length ? [SEP, ...ownTemplates.map((t) => ({ label: t.name, action: () => void newNote(t.init()) }))] : []),
           ],
         },
@@ -398,17 +404,17 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         {
           label: 'Exportieren',
           disabled: !note,
-          submenu: exportFormats.map((f) => ({ label: f.label, action: () => runExport(f.format) })),
+          submenu: exportFormatsFor(active?.kind ?? 'text').map((f) => ({ label: f.label, action: () => runExport(f.format) })),
         },
-        { label: 'Drucken …', shortcut: '⌘P', bind: true, disabled: !note, action: () => runExport('pdf') },
+        { label: 'Drucken …', shortcut: '⌘P', bind: true, disabled: !note, action: () => runExport('print') },
         SEP,
         {
           label: 'Importieren',
           submenu: [
             { label: 'Markdown-Dateien …', action: () => void runImport('files') },
             { label: 'Ordner (Obsidian, Notion) …', action: () => void runImport('folder') },
-            { label: 'Präsentation (PowerPoint, OpenDocument, Keynote) …', action: () => void runPresentationImport((id) => navigate(`/n/${id}`)) },
-            { label: 'Handschrift importieren …', action: () => void runInkImport().then((id) => id && navigate(noteHref(id))) },
+            { label: 'Präsentation (PowerPoint, OpenDocument, Keynote) …', action: () => void runPresentationImport((id) => navigate(noteHref(id))) },
+            { label: 'Handschrift (PDF, Xournal++, InkML) …', action: () => void runInkImport().then((id) => id && navigate(noteHref(id))) },
           ],
         },
         { label: 'Backup aller Notizen sichern …', action: runBackup },
@@ -435,14 +441,14 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         {
           label: 'Widerrufen',
           shortcut: '⌘Z',
-          disabled: !isTauri && !ed?.can().undo(),
-          action: () => (isTauri && fieldFocused() ? document.execCommand('undo') : ed?.chain().focus().undo().run()),
+          disabled: !isTauri && !histEd?.can().undo(),
+          action: () => history('undo'),
         },
         {
           label: 'Wiederholen',
           shortcut: '⇧⌘Z',
-          disabled: !isTauri && !ed?.can().redo(),
-          action: () => (isTauri && fieldFocused() ? document.execCommand('redo') : ed?.chain().focus().redo().run()),
+          disabled: !isTauri && !histEd?.can().redo(),
+          action: () => history('redo'),
         },
         SEP,
         { label: 'Ausschneiden', shortcut: '⌘X', action: () => document.execCommand('cut') },
@@ -495,8 +501,8 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     {
       label: 'Darstellung',
       items: [
-        { label: 'Bearbeitungsmodus', shortcut: '⌃⌘E', bind: true, checked: !!active && !active.learning, disabled: !active, action: () => active?.setLearning(false) },
-        { label: 'Lernmodus', shortcut: '⌃⌘L', bind: true, checked: !!active?.learning, disabled: !active, action: () => active?.setLearning(true) },
+        { label: 'Bearbeitungsmodus', shortcut: '⌃⌘E', bind: true, checked: !!active && !active.learning, disabled: active?.kind !== 'text', action: () => active?.setLearning(false) },
+        { label: 'Lernmodus', shortcut: '⌃⌘L', bind: true, checked: !!active?.learning, disabled: active?.kind !== 'text', action: () => active?.setLearning(true) },
         SEP,
         { label: 'Fokus-Modus', shortcut: '⇧⌘F', bind: true, checked: focus.on, action: toggleFocus },
         { label: 'Fokus: Absatz hervorheben', checked: focus.dim, action: toggleFocusDim },
@@ -521,7 +527,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
         // ⌘B/⇧⌘B werden unten von Hand geprüft: nur, wenn nichts markiert ist (sonst Fett/Zitat im Editor).
         { label: sidebarOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden', shortcut: '⌘B', action: toggleSidebar },
         {
-          label: active?.presentDeck ? (active.panelOpen ? 'Informationen ausblenden' : 'Informationen einblenden') : active?.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden',
+          label: active && active.kind !== 'text' ? (active.panelOpen ? 'Informationen ausblenden' : 'Informationen einblenden') : active?.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden',
           shortcut: '⇧⌘B',
           disabled: !active || active.learning,
           action: () => active?.togglePanel(),
@@ -561,8 +567,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
     {
       items: [
         { label: 'Neue Notiz', action: () => void newNote() },
-        { label: 'Neue Präsentation', action: () => void newNote({ content: presentationNoteContent() }) },
-        { label: 'Neue Handschrift', action: () => void newNote({ content: inkNoteContent() }) },
+        ...NEW_KINDS.filter((k) => k.kind !== 'text').map((k) => ({ label: k.label, action: () => void newNote({ content: k.content() }) })),
         { label: 'Tagesnotiz', action: () => void ensureDailyNote().then((n) => navigate(noteHref(n.id))) },
         { label: 'Schnellerfassung', action: openCapture },
         { ...pickEntry('Ablage', 'Neue Notiz aus Vorlage'), label: 'Aus Vorlage' },
@@ -573,7 +578,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           {
             title: 'Diese Notiz',
             items: [
-              { label: 'Lernmodus', checked: active.learning, action: () => active.setLearning(!active.learning) },
+              ...(active.kind === 'text' ? [{ label: 'Lernmodus', checked: active.learning, action: () => active.setLearning(!active.learning) }] : []),
               { label: 'Favorit', checked: note.starred, action: () => active.toggleStar() },
               { label: 'Präsentieren', action: () => active.present() },
               pickEntry('Ablage', 'In Ordner verschieben'),

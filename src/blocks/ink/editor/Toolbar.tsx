@@ -1,206 +1,147 @@
-/** Werkzeugleiste: Werkzeuge, Farben, Breiten, Rückgängig, Finger-Schalter, Seite, Export, Seitenübersicht. */
+/** Werkzeugleiste der Handschrift: Seite, Werkzeuge, schnelle Farben und Breiten, Rückgängig. Alles Weitere steht in den Informationen. */
 import { useState, useSyncExternalStore } from 'react';
 import { Popover } from '@/blocks/collection/Popover';
+import { HistoryButtons, WindowTools } from '@/blocks/workspace/bar';
 import { Icon } from '@/ui/Icon';
-import { HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_WIDTHS, TOOL_LABELS } from '../model';
+import type { CanvasHistory } from '@/blocks/workspace/history';
+import type { CanvasZoom } from '@/app/docZoom';
+import { HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_WIDTHS, TOOL_LABELS, type InkPage, type PageTemplate } from '../model';
 import { InkIcon } from './InkIcons';
-import { ExportMenu, PageMenu } from './menus';
-import { drawIdOf, ERASER_MODES, ERASER_SIZES, PEN_TYPES, type ToolId, type ToolPrefs } from './toolState';
-import type { InkRef } from '../ops';
-import type { InkDoc } from '../model';
 import { clipboard } from './lasso';
+import { TemplateGrid, ToolOptions } from './ToolOptions';
+import { drawIdOf, type ToolId, type ToolPrefs } from './toolState';
 
 interface Props {
-  ink: InkRef;
-  doc: InkDoc;
+  page: InkPage;
   prefs: ToolPrefs;
   update: (p: Partial<ToolPrefs> | ((p: ToolPrefs) => Partial<ToolPrefs>)) => void;
   editable: boolean;
+  mobile: boolean;
+  history: CanvasHistory;
   fingerDraws: boolean;
   setFingerDraws: (v: boolean) => void;
-  railOpen: boolean;
-  toggleRail: () => void;
-  pageIndex: number;
-  title: string;
-  zoom: number;
-  zoomTo: (z: number) => void;
+  /** Neue Seite nach der aktuellen, optional mit anderer Vorlage. */
+  addPage: (template?: PageTemplate) => void;
   pasteHere: () => void;
-  /** Wird vom Arbeitsbereich aufgerufen, wenn auf der Seite gezeichnet wird: schließt offene Menüs. */
+  /** Wird aufgerufen, wenn auf der Seite gezeichnet wird: schließt offene Menüs. */
   closeMenuRef: { current: (() => void) | null };
-  /** Vollbild im Text: schließt das Fenster. */
-  onClose?: () => void;
+  /** Nur Vollfenster aus einer Textnotiz: Titel, Zoom, Informationen, „Fertig“. */
+  window?: { title: string; zoom: CanvasZoom; inspectorOpen: boolean; toggleInspector?: () => void; onPresent: () => void; onClose?: () => void };
 }
 
-type MenuKind = 'pen' | 'eraser' | 'page' | 'export' | 'zoom';
-const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+/** Hat das Gerät einen Touchscreen? Nur dann ist der Finger-Schalter in der Leiste nützlich. */
+const hasTouch = typeof window !== 'undefined' && !!window.matchMedia?.('(any-pointer: coarse)').matches;
+
+/** Werkzeuge mit weiteren Optionen: ein zweiter Klick auf das aktive Werkzeug öffnet sie. */
+const WITH_OPTIONS: ToolId[] = ['pen', 'highlighter', 'shape', 'eraser'];
 
 export function Toolbar(p: Props) {
-  const { prefs, update, editable, ink, doc } = p;
-  const [menu, setMenu] = useState<{ kind: MenuKind; el: HTMLElement } | null>(null);
-  const open = (kind: MenuKind) => (e: React.MouseEvent<HTMLElement>) => setMenu(menu?.kind === kind ? null : { kind, el: e.currentTarget });
+  const { prefs, update, editable, mobile } = p;
+  const [menu, setMenu] = useState<{ kind: 'tool' | 'template'; el: HTMLElement } | null>(null);
   const close = () => setMenu(null);
-  p.closeMenuRef.current = () => setMenu(null);
+  p.closeMenuRef.current = close;
   const clip = useSyncExternalStore(clipboard.subscribe, () => clipboard.get().length);
-  const editor = ink.editor;
   const drawId = drawIdOf(prefs.tool);
   const hi = prefs.tool === 'highlighter';
   const colors = hi ? HIGHLIGHTER_COLORS : PEN_COLORS;
   const widths = hi ? HIGHLIGHTER_WIDTHS : PEN_WIDTHS;
 
-  const pick = (tool: ToolId) => (e: React.MouseEvent<HTMLElement>) => {
-    if (prefs.tool === tool && (tool === 'pen' || tool === 'eraser')) setMenu(menu?.kind === tool ? null : { kind: tool, el: e.currentTarget });
-    else {
-      update({ tool });
-      close();
-    }
+  const tool = (id: ToolId, label: string, icon: React.ReactNode, key: string) => {
+    const on = prefs.tool === id;
+    const more = WITH_OPTIONS.includes(id);
+    return (
+      <button
+        type="button"
+        className={`ws-btn ik-tool${on ? ' is-active' : ''}`}
+        aria-pressed={on}
+        aria-label={label}
+        title={`${label} (${key})${on && more ? ' – noch einmal klicken für Optionen' : ''}`}
+        aria-haspopup={on && more ? 'dialog' : undefined}
+        onClick={(e) => {
+          const el = e.currentTarget;
+          if (on && more) return setMenu(menu?.kind === 'tool' ? null : { kind: 'tool', el });
+          update({ tool: id });
+          close();
+        }}
+      >
+        {icon}
+      </button>
+    );
   };
-  const tbtn = (tool: ToolId, label: string, icon: React.ReactNode, key: string) => (
-    <button type="button" className={`ik-btn ik-tool${prefs.tool === tool ? ' is-active' : ''}`} aria-pressed={prefs.tool === tool} aria-label={label} title={`${label} (${key})`} onClick={pick(tool)} aria-haspopup={tool === 'pen' || tool === 'eraser' ? 'dialog' : undefined}>
-      {icon}
-    </button>
-  );
 
   return (
-    <div className="ik-toolbar" role="toolbar" aria-label="Handschrift-Werkzeuge">
+    <div className={`ws-toolbar${p.window ? '' : ' is-embedded'}`} role="toolbar" aria-label="Handschrift-Werkzeuge">
+      {p.window && !mobile && <strong className="ws-tb-title">{p.window.title}</strong>}
       {editable && (
         <>
-          <div className="ik-group">
-            {tbtn('pen', TOOL_LABELS[prefs.penType], <InkIcon name="pen" />, 'P')}
-            {tbtn('highlighter', 'Textmarker', <Icon name="marker" />, 'H')}
-            {tbtn('eraser', 'Radierer', <InkIcon name="eraser" />, 'E')}
-            {tbtn('lasso', 'Lasso', <InkIcon name="lasso" />, 'L')}
-            {tbtn('shape', 'Form zeichnen', <Icon name="shapeRect" />, 'S')}
-            {tbtn('laser', 'Laserpointer', <Icon name="laser" />, 'O')}
-          </div>
-          <span className="ik-sep" />
-          {drawId && (
-            <div className="ik-group ik-colors" role="group" aria-label="Farbe">
-              {colors.map((c) => (
-                <button key={c} type="button" className={`ik-swatch${prefs.color[drawId].toLowerCase() === c ? ' is-active' : ''}`} style={{ background: c }} aria-label={`Farbe ${c}`} aria-pressed={prefs.color[drawId].toLowerCase() === c} onClick={() => update((s) => ({ color: { ...s.color, [drawId]: c } }))} />
-              ))}
-              <label className={`ik-swatch ik-swatch-custom${colors.every((c) => c !== prefs.color[drawId].toLowerCase()) ? ' is-active' : ''}`} title="Eigene Farbe">
-                <input type="color" value={prefs.color[drawId]} aria-label="Eigene Farbe" onChange={(e) => update((s) => ({ color: { ...s.color, [drawId]: e.target.value } }))} />
-              </label>
-            </div>
-          )}
-          {drawId && (
-            <div className="ik-group" role="group" aria-label="Breite">
-              {widths.map((w) => (
-                <button key={w} type="button" className={`ik-btn ik-width${prefs.width[drawId] === w ? ' is-active' : ''}`} aria-label={`Breite ${w}`} aria-pressed={prefs.width[drawId] === w} title={`${w} pt`} onClick={() => update((s) => ({ width: { ...s.width, [drawId]: w } }))}>
-                  <span style={{ width: Math.min(18, 3 + w * 1.4), height: Math.min(18, 3 + w * 1.4) }} />
-                </button>
-              ))}
-            </div>
-          )}
-          {prefs.tool === 'eraser' && (
-            <div className="ik-group" role="group" aria-label="Radiergröße">
-              {ERASER_SIZES.map((r) => (
-                <button key={r} type="button" className={`ik-btn ik-width${prefs.eraserSize === r ? ' is-active' : ''}`} aria-label={`Radiergröße ${r}`} aria-pressed={prefs.eraserSize === r} onClick={() => update({ eraserSize: r })}>
-                  <span className="is-ring" style={{ width: 4 + r, height: 4 + r }} />
-                </button>
-              ))}
-              <button type="button" className="ik-btn ik-btn-text" onClick={open('eraser')} aria-haspopup="dialog">
-                {ERASER_MODES.find((m) => m.id === prefs.eraserMode)!.label}
-              </button>
-            </div>
-          )}
-          {prefs.tool === 'pen' && (
-            <button type="button" className="ik-btn ik-btn-text" onClick={open('pen')} aria-haspopup="dialog" title="Stiftart wählen">
-              {TOOL_LABELS[prefs.penType]}
+          <div className="ws-tb-group">
+            <button type="button" className="ws-btn has-text" onClick={() => p.addPage()} aria-label="Neue Seite" title="Neue Seite nach dieser">
+              <Icon name="plus" />
+              {!mobile && <span>Seite</span>}
+            </button>
+            <button type="button" className="ws-btn ws-btn-narrow" onClick={(e) => setMenu(menu?.kind === 'template' ? null : { kind: 'template', el: e.currentTarget })} aria-label="Vorlage der neuen Seite wählen" aria-haspopup="dialog" title="Vorlage wählen">
               <Icon name="chevron" />
             </button>
+          </div>
+          <span className="ws-tb-sep" />
+          <div className="ws-tb-group" role="group" aria-label="Werkzeug">
+            {tool('pen', TOOL_LABELS[prefs.penType], <InkIcon name="pen" />, 'P')}
+            {tool('highlighter', 'Textmarker', <Icon name="marker" />, 'H')}
+            {tool('eraser', 'Radierer', <InkIcon name="eraser" />, 'E')}
+            {tool('lasso', 'Lasso', <InkIcon name="lasso" />, 'L')}
+            {tool('shape', 'Form zeichnen', <Icon name="shapeRect" />, 'S')}
+            {tool('laser', 'Laserpointer', <Icon name="laser" />, 'O')}
+          </div>
+          {/* Handy: nur die aktuelle Farbe; ein Tipp darauf zeigt Farben, Breite und Stiftart. */}
+          {drawId && mobile && (
+            <button type="button" className="ws-btn" aria-label="Farbe und Breite" aria-haspopup="dialog" title="Farbe und Breite" onClick={(e) => setMenu(menu?.kind === 'tool' ? null : { kind: 'tool', el: e.currentTarget })}>
+              <span className="ik-swatch" style={{ background: prefs.color[drawId] }} />
+            </button>
+          )}
+          {drawId && !mobile && (
+            <>
+              <span className="ws-tb-sep" />
+              <div className="ws-tb-group ik-colors" role="group" aria-label="Farbe">
+                {colors.map((c) => (
+                  <button key={c} type="button" className={`ik-swatch${prefs.color[drawId].toLowerCase() === c ? ' is-active' : ''}`} style={{ background: c }} aria-label={`Farbe ${c}`} aria-pressed={prefs.color[drawId].toLowerCase() === c} onClick={() => update((s) => ({ color: { ...s.color, [drawId]: c } }))} />
+                ))}
+              </div>
+              <div className="ws-tb-group ik-widths" role="group" aria-label="Breite">
+                {widths.map((w) => (
+                  <button key={w} type="button" className={`ws-btn ik-width${prefs.width[drawId] === w ? ' is-active' : ''}`} aria-label={`Breite ${w}`} aria-pressed={prefs.width[drawId] === w} title={`${String(w).replace('.', ',')} pt`} onClick={() => update((s) => ({ width: { ...s.width, [drawId]: w } }))}>
+                    <span style={{ width: Math.min(18, 3 + w * 1.4), height: Math.min(18, 3 + w * 1.4) }} />
+                  </button>
+                ))}
+              </div>
+            </>
           )}
           {prefs.tool === 'lasso' && clip > 0 && (
-            <button type="button" className="ik-btn ik-btn-text" onClick={p.pasteHere} title="Kopierte Striche auf dieser Seite einfügen">
+            <button type="button" className="ws-btn has-text" onClick={p.pasteHere} title="Kopierte Striche auf dieser Seite einfügen">
               Einfügen
             </button>
           )}
-          <span className="ik-sep" />
-          <div className="ik-group">
-            <button type="button" className="ik-btn" aria-label="Rückgängig" title="Rückgängig (⌘Z)" onClick={() => editor.commands.undo()} disabled={!editor.can().undo()}>
-              <Icon name="undo" />
-            </button>
-            <button type="button" className="ik-btn" aria-label="Wiederholen" title="Wiederholen (⇧⌘Z)" onClick={() => editor.commands.redo()} disabled={!editor.can().redo()}>
-              <Icon name="redo" />
-            </button>
-            <button
-              type="button"
-              className={`ik-btn ik-btn-text${p.fingerDraws ? ' is-active' : ''}`}
-              aria-pressed={p.fingerDraws}
-              onClick={() => p.setFingerDraws(!p.fingerDraws)}
-              title="Mit Finger zeichnen. Sobald ein Stift erkannt wird, bleibt der Finger zum Blättern und Zoomen."
-            >
+          <span className="ws-tb-sep" />
+          <HistoryButtons history={p.history} />
+          {hasTouch && (
+            <button type="button" className={`ws-btn${p.fingerDraws ? ' is-active' : ''}`} aria-pressed={p.fingerDraws} aria-label="Mit Finger zeichnen" title="Mit Finger zeichnen. Sobald ein Stift erkannt wird, bleibt der Finger zum Blättern und Zoomen." onClick={() => p.setFingerDraws(!p.fingerDraws)}>
               <InkIcon name="finger" />
-              <span className="ik-label">Finger</span>
             </button>
-          </div>
+          )}
         </>
       )}
-      <span className="ik-spacer" />
-      <div className="ik-group">
-        <button type="button" className="ik-btn ik-btn-text" onClick={open('zoom')} aria-haspopup="dialog" aria-label="Zoom" title="Zoom">
-          {Math.round(p.zoom * 100)} %
-        </button>
-        {editable && (
-          <button type="button" className="ik-btn ik-btn-text" onClick={open('page')} aria-haspopup="dialog" title="Papier der Seite">
-            <InkIcon name="page" />
-            <span className="ik-label">Seite</span>
-          </button>
-        )}
-        <button type="button" className="ik-btn ik-btn-text" onClick={open('export')} aria-haspopup="dialog" title="Exportieren">
-          <Icon name="download" />
-          <span className="ik-label">Export</span>
-        </button>
-        <button type="button" className={`ik-btn${p.railOpen ? ' is-active' : ''}`} aria-pressed={p.railOpen} aria-label="Seitenübersicht" title="Seitenübersicht" onClick={p.toggleRail}>
-          <InkIcon name="pages" />
-        </button>
-        {p.onClose && (
-          <button type="button" className="ik-btn ik-btn-text ik-close" onClick={p.onClose} title="Schließen (Esc)">
-            <Icon name="x" />
-            <span>Fertig</span>
-          </button>
-        )}
-      </div>
+      {p.window && <WindowTools {...p.window} mobile={mobile} presentMenu={false} />}
 
-      {menu?.kind === 'pen' && (
-        <Popover anchor={menu.el} onClose={close} className="ik-pop" label="Stiftart">
-          {PEN_TYPES.map((t) => (
-            <button key={t} type="button" className={`b-pop-item ik-pop-item${prefs.penType === t ? ' is-active' : ''}`} onClick={() => { update({ penType: t, tool: 'pen' }); close(); }}>
-              <span>{TOOL_LABELS[t]}</span>
-              {prefs.penType === t && <Icon name="check" />}
-            </button>
-          ))}
+      {menu?.kind === 'tool' && (
+        <Popover anchor={menu.el} onClose={close} className="ik-pop" label="Werkzeug-Optionen">
+          <ToolOptions prefs={prefs} update={update} fingerDraws={p.fingerDraws} setFingerDraws={p.setFingerDraws} />
         </Popover>
       )}
-      {menu?.kind === 'eraser' && (
-        <Popover anchor={menu.el} onClose={close} className="ik-pop" label="Radierer">
-          {ERASER_MODES.map((m) => (
-            <button key={m.id} type="button" className={`b-pop-item ik-pop-item${prefs.eraserMode === m.id ? ' is-active' : ''}`} title={m.hint} onClick={() => { update({ eraserMode: m.id, tool: 'eraser' }); close(); }}>
-              <span>{m.label}</span>
-              {prefs.eraserMode === m.id && <Icon name="check" />}
-            </button>
-          ))}
-        </Popover>
-      )}
-      {menu?.kind === 'zoom' && (
-        <Popover anchor={menu.el} onClose={close} className="ik-pop" align="end" label="Zoom">
-          {ZOOMS.map((z) => (
-            <button key={z} type="button" className={`b-pop-item ik-pop-item${Math.abs(p.zoom - z) < 0.01 ? ' is-active' : ''}`} onClick={() => { p.zoomTo(z); close(); }}>
-              <span>{Math.round(z * 100)} %</span>
-            </button>
-          ))}
-        </Popover>
-      )}
-      {menu?.kind === 'page' && (
-        <Popover anchor={menu.el} onClose={close} className="ik-pop ik-pop-wide" align="end" label="Seite">
-          <PageMenu ink={ink} doc={doc} pageIndex={p.pageIndex} onClose={close} />
-        </Popover>
-      )}
-      {menu?.kind === 'export' && (
-        <Popover anchor={menu.el} onClose={close} className="ik-pop" align="end" label="Exportieren">
-          <ExportMenu doc={doc} pageIndex={p.pageIndex} title={p.title} onDone={close} />
+      {menu?.kind === 'template' && (
+        <Popover anchor={menu.el} onClose={close} className="ik-tplpop" label="Vorlage der neuen Seite">
+          <TemplateGrid page={p.page} onPick={(t) => { close(); p.addPage(t); }} />
         </Popover>
       )}
     </div>
   );
 }
+

@@ -56,6 +56,7 @@ import './styles/connect.css';
 import './styles/shell.css';
 import './styles/settings.css';
 import './styles/presentation.css';
+import './styles/workspace.css';
 import './styles/presentation-editor.css';
 import './styles/ink-editor.css';
 import './styles/ink-block.css';

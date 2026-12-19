@@ -19,6 +19,9 @@ export function loadInkBg(bg: string): Promise<HTMLImageElement | null> {
       () => null,
     );
     cache.set(bg, p);
+    // Fehlt die Datei (noch), beim nächsten Mal neu versuchen; alte Bilder freigeben, sonst füllt ein langes PDF den Speicher.
+    void p.then((img) => void (img || cache.delete(bg)));
+    if (cache.size > 24) cache.delete(cache.keys().next().value!);
   }
   return p;
 }

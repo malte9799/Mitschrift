@@ -1,11 +1,11 @@
-/** Seitenübersicht: Vorschaubilder, Springen, Duplizieren, Löschen, Verschieben, neue Seite. */
+/** Seitenleiste der Handschrift (gemeinsame `Rail` mit Seiten-Vorschauen). */
 import { memo, useEffect, useRef, useState } from 'react';
-import { Icon } from '@/ui/Icon';
 import { confirmDialog } from '@/ui/Dialog';
-import type { InkDoc, InkPage } from '../model';
+import { Rail } from '@/blocks/workspace/Rail';
+import { pageDims, type InkDoc, type InkPage } from '../model';
 import { pageToSvg, svgDataUri } from '../render';
 import { pageSrc } from './previewSrc';
-import { addPageAfter, deletePages, duplicatePage, movePage, type InkRef } from '../ops';
+import { deletePages, duplicatePages, movePages, readInk, type InkRef } from '../ops';
 import { useInView } from './useInView';
 
 const thumbCache = new WeakMap<InkPage, string>();
@@ -15,9 +15,12 @@ function thumbOf(p: InkPage): string {
   return u;
 }
 
-const Thumb = memo(function Thumb({ page, index, total, active, editable, ink, onGoto, rootRef }: { page: InkPage; index: number; total: number; active: boolean; editable: boolean; ink: InkRef; onGoto: (i: number) => void; rootRef: React.RefObject<HTMLElement | null> }) {
-  const ref = useRef<HTMLLIElement>(null);
-  const visible = useInView(ref, rootRef, '200px 0px', index < 6);
+const noRoot = { current: null };
+
+/** Vorschau in der Breite der Leiste; hohe Seiten werden in die Höhe eingepasst. */
+const Thumb = memo(function Thumb({ page, index, width, maxHeight }: { page: InkPage; index: number; width: number; maxHeight: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const visible = useInView(ref, noRoot, '200px 0px', index < 6);
   // Vorschau erst kurz nach der letzten Änderung neu rechnen (beim Schreiben ändert sich die Seite oft).
   const [src, setSrc] = useState<string | null>(() => (thumbCache.has(page) ? thumbOf(page) : null));
   useEffect(() => {
@@ -41,65 +44,46 @@ const Thumb = memo(function Thumb({ page, index, total, active, editable, ink, o
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `src` nur für die Verzögerung
   }, [visible, page]);
 
-  const del = async () => {
-    const hasInk = page.strokes.length > 0;
-    if (!hasInk || (await confirmDialog(`Seite ${index + 1} löschen? Sie lässt sich mit „Rückgängig“ zurückholen.`, { confirmLabel: 'Löschen', danger: true }))) deletePages(ink, [index]);
-  };
+  const { w, h } = pageDims(page);
+  const k = Math.min(width / w, maxHeight / h);
   return (
-    <li ref={ref} className={`ik-thumb${active ? ' is-active' : ''}`}>
-      <button type="button" className="ik-thumb-img" onClick={() => onGoto(index)} aria-label={`Zu Seite ${index + 1} springen`} aria-current={active ? 'true' : undefined} style={{ aspectRatio: pageAspect(page) }}>
-        {src && <img src={src} alt="" draggable={false} />}
-      </button>
-      <span className="ik-thumb-no">{index + 1}</span>
-      {editable && (
-        <span className="ik-thumb-actions">
-          <button type="button" className="ik-btn" aria-label="Seite nach oben" title="Nach oben" disabled={index === 0} onClick={() => movePage(ink, index, index - 1)}>
-            <Icon name="arrowUp" />
-          </button>
-          <button type="button" className="ik-btn" aria-label="Seite nach unten" title="Nach unten" disabled={index === total - 1} onClick={() => movePage(ink, index, index + 1)}>
-            <Icon name="arrowDown" />
-          </button>
-          <button type="button" className="ik-btn" aria-label="Seite duplizieren" title="Duplizieren" onClick={() => duplicatePage(ink, index)}>
-            <Icon name="copy" />
-          </button>
-          <button type="button" className="ik-btn ik-danger" aria-label="Seite löschen" title="Löschen" onClick={del}>
-            <Icon name="trash" />
-          </button>
-        </span>
-      )}
-    </li>
+    <span ref={ref} className="ik-thumb" style={{ width: Math.round(w * k), height: Math.round(h * k), background: page.color }}>
+      {src && <img src={src} alt="" draggable={false} />}
+    </span>
   );
 });
 
-const pageAspect = (p: InkPage) => {
-  const land = p.orientation === 'landscape';
-  const sq = p.size === 'square';
-  return sq ? '1 / 1' : land ? '1.414 / 1' : '1 / 1.414';
-};
-
-export function PageRail({ doc, ink, activeIndex, editable, onGoto, onClose }: { doc: InkDoc; ink: InkRef; activeIndex: number; editable: boolean; onGoto: (i: number) => void; onClose: () => void }) {
-  const listRef = useRef<HTMLDivElement>(null);
+export function PageRail({ doc, ink, index, editable, mobile, onGoto, onJump, onAdd }: { doc: InkDoc; ink: InkRef; index: number; editable: boolean; mobile: boolean; onGoto: (i: number) => void; onJump: (pageId: string) => void; onAdd: (after: number) => void }) {
   return (
-    <aside className="ik-rail" aria-label="Seitenübersicht">
-      <div className="ik-rail-head">
-        <strong>Seiten</strong>
-        <button type="button" className="ik-btn ik-rail-close" aria-label="Seitenübersicht schließen" onClick={onClose}>
-          <Icon name="x" />
-        </button>
-      </div>
-      <div className="ik-rail-list" ref={listRef}>
-        <ol>
-          {doc.pages.map((p, i) => (
-            <Thumb key={p.id} page={p} index={i} total={doc.pages.length} active={i === activeIndex} editable={editable} ink={ink} onGoto={onGoto} rootRef={listRef} />
-          ))}
-        </ol>
-      </div>
-      {editable && (
-        <button type="button" className="ik-rail-add" onClick={() => addPageAfter(ink, doc.pages.length - 1)}>
-          <Icon name="plus" />
-          <span>Neue Seite</span>
-        </button>
-      )}
-    </aside>
+    <Rail
+      items={doc.pages}
+      index={index}
+      editable={editable}
+      mobile={mobile}
+      noun={['Seite', 'Seiten']}
+      canDeleteAll
+      thumb={(i) => <Thumb page={doc.pages[i]} index={i} width={mobile ? 76 : 152} maxHeight={mobile ? 76 : 190} />}
+      onActive={onGoto}
+      onAdd={onAdd}
+      onDuplicate={(idx) => {
+        const ids = duplicatePages(ink, idx);
+        if (ids[0]) onJump(ids[0]);
+        return ids;
+      }}
+      onMove={(idx, to) => {
+        if (movePages(ink, idx, to)) onJump(doc.pages[index].id);
+      }}
+      onDelete={(idx) => {
+        // Leere Seiten ohne Rückfrage; IDs merken, weil sich die Reihenfolge bis zur Antwort ändern kann (Sync).
+        const ids = new Set(idx.map((i) => doc.pages[i].id));
+        const strokes = idx.reduce((n, i) => n + doc.pages[i].strokes.length + (doc.pages[i].bg ? 1 : 0), 0);
+        const text = idx.length === 1 ? `Seite ${idx[0] + 1} löschen?` : `${idx.length} Seiten löschen?`;
+        void (async () => {
+          if (strokes && !(await confirmDialog(`${text} Mit „Rückgängig“ lässt sich das zurückholen.`, { confirmLabel: 'Löschen', danger: true }))) return;
+          deletePages(ink, (readInk(ink)?.pages ?? []).flatMap((p, i) => (ids.has(p.id) ? [i] : [])));
+        })();
+      }}
+    />
   );
 }
+

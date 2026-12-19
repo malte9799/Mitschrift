@@ -76,7 +76,7 @@ export function strokePath(s: InkStroke, live = false): { d: string; mode: 'fill
 const pathCache = new WeakMap<InkStroke, { path: Path2D; mode: 'fill' | 'stroke' }>();
 
 /** Zeichnet einen Strich auf einen Canvas (Koordinaten = Seiten-pt; Transformation setzt der Aufrufer). */
-export function drawStroke(ctx: CanvasRenderingContext2D, s: InkStroke, live = false) {
+export function drawStroke(ctx: CanvasRenderingContext2D, s: InkStroke, live = false, onDark = false) {
   let entry = live ? undefined : pathCache.get(s);
   if (!entry) {
     const p = strokePath(s, live);
@@ -86,7 +86,8 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: InkStroke, live = f
   ctx.save();
   if (s.tool === 'highlighter') {
     ctx.globalAlpha = HIGHLIGHTER_ALPHA;
-    ctx.globalCompositeOperation = 'multiply';
+    // Auf dunklem Papier würde „Multiplizieren“ den Textmarker verschlucken.
+    if (!onDark) ctx.globalCompositeOperation = 'multiply';
   }
   if (entry.mode === 'stroke') {
     ctx.strokeStyle = s.color;
@@ -208,7 +209,7 @@ export function pageToSvg(page: InkPage, opts: { paper?: boolean; bgHref?: strin
   for (const s of paintOrder(page.strokes)) {
     const p = strokePath(s);
     if (!p.d) continue;
-    const hi = s.tool === 'highlighter' ? ` opacity="${HIGHLIGHTER_ALPHA}" style="mix-blend-mode:multiply"` : '';
+    const hi = s.tool === 'highlighter' ? ` opacity="${HIGHLIGHTER_ALPHA}"${isDark(page.color) && !page.bg ? '' : ' style="mix-blend-mode:multiply"'}` : '';
     parts.push(
       p.mode === 'stroke'
         ? `<path d="${p.d}" fill="none" stroke="${esc(s.color)}" stroke-width="${s.width}" stroke-linecap="round" stroke-linejoin="round"${hi}/>`

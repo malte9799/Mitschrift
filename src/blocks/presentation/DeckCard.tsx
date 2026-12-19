@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '@/ui/Icon';
+import { PagerCard } from '@/blocks/workspace/PagerCard';
 import { SlideView } from './render/SlideView';
 import { slideTitle, themeOf, type Deck } from './model';
 
@@ -35,38 +35,14 @@ export function DeckCard({ deck, index, onIndex, onSlideClick, slideLabel, headE
   const slide = deck.slides[i];
   const theme = themeOf(deck.theme);
   const ratio = deck.aspect === '4:3' ? '4 / 3' : '16 / 9';
-  const go = (d: number) => onIndex(Math.max(0, Math.min(count - 1, i + d)));
 
   return (
-    <>
-      <div className="b-block-head">
-        <span className="b-block-badge">
-          <Icon name="present" /> Präsentation
-        </span>
-        {headExtra}
-        <span className="pb-side">
-          <span className="pb-count">{count === 1 ? '1 Folie' : `${count} Folien`}</span>
-          {actions}
-        </span>
-      </div>
-
+    <PagerCard icon="present" badge="Präsentation" noun={['Folie', 'Folien']} count={count} index={i} onIndex={onIndex} posTitle={slide ? slideTitle(slide.data) || undefined : undefined} headExtra={headExtra} actions={actions}>
       <div className="pb-stage" ref={stageRef} style={{ aspectRatio: ratio }}>
         <button type="button" className="pb-slide" onClick={onSlideClick} aria-label={slideLabel}>
           {width > 0 && slide && <SlideView data={slide.data} theme={theme} aspect={deck.aspect} width={width} mode="thumb" />}
         </button>
       </div>
-
-      <div className="pb-nav">
-        <button type="button" className="pb-arrow" onClick={() => go(-1)} disabled={i === 0} aria-label="Vorherige Folie">
-          <Icon name="chevron" className="pb-prev" />
-        </button>
-        <span className="pb-pos" title={slide ? slideTitle(slide.data) || undefined : undefined}>
-          Folie {i + 1} von {count}
-        </span>
-        <button type="button" className="pb-arrow" onClick={() => go(1)} disabled={i >= count - 1} aria-label="Nächste Folie">
-          <Icon name="chevron" className="pb-next" />
-        </button>
-      </div>
-    </>
+    </PagerCard>
   );
 }

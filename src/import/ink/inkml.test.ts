@@ -28,6 +28,10 @@ describe('parseInkml', () => {
       expect(s.pts[i + 1]).toBeLessThanOrEqual(842);
     }
   });
+  it('überspringt Bewegungen mit abgehobenem Stift', () => {
+    const r = parseInkml(strToU8('<ink><trace>0 0, 10 10</trace><trace type="penUp">10 10, 90 90</trace></ink>'));
+    expect(r.doc.pages[0].strokes).toHaveLength(1);
+  });
   it('lehnt fremde Dateien ab', () => {
     expect(() => parseInkml(strToU8('<x/>'))).toThrow();
   });

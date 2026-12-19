@@ -296,7 +296,7 @@ class RtfWriter {
             const notes = s.data.notes.trim();
             return (
               this.para(esc(`Folie ${i + 1}${texts[0] ? `: ${texts[0].split('\n')[0]}` : ''}`), box, `\\b\\fs20\\cf${C.soft}\\keepn`, 60) +
-              texts.slice(1).map((t) => this.para(esc(t), { indent: box.indent + 240 }, '', 40)).join('') +
+              [texts[0]?.split('\n').slice(1).join('\n') ?? '', ...texts.slice(1)].filter((t) => t.trim()).map((t) => this.para(esc(t), { indent: box.indent + 240 }, '', 40)).join('') +
               (notes ? this.para(esc(`Notizen: ${notes}`), { indent: box.indent + 240 }, `\\i\\cf${C.soft}`, 40) : '')
             );
           })

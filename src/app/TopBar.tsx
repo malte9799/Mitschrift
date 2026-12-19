@@ -8,10 +8,12 @@ import { useTags } from '@/hooks/useTags';
 import { NotePreview } from './NotePreview';
 import { createNote } from './actions';
 import { useActiveNote } from './activeNote';
-import { resetZoom, useDocZoom } from './docZoom';
+import { resetZoom, useActiveZoom } from './docZoom';
 import { PanelMenu, PresentMenu, SidebarMenu } from './ShellMenus';
+import { showContextMenu } from '@/ui/contextMenu';
 import { formatShortcut } from '@/ui/shortcut';
 import { noteHref } from './noteLinks';
+import { NEW_KINDS, noteIcon } from './noteKind';
 import { requestShare } from './shareStore';
 import { useItemShare } from '@/sync/sharing';
 import { closeTab, HOME, isDoc, openInNewTab, setSplit, useTabs, visit } from './tabs';
@@ -96,7 +98,7 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
   const home = !isDoc(pathname);
   const keys = useTabKeys(tabs);
   const note = useActiveNote();
-  const zoom = useDocZoom();
+  const zoom = useActiveZoom();
   const { barRef, pillRef } = useTabPill();
   const tags = useTags();
   // Vorschau erst nach kurzem Verweilen – beim Überstreichen der Leiste soll nichts aufblitzen.
@@ -121,15 +123,15 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
   if (home) lastHome.current = pathname;
   const [homeTitle, homeIcon]: [string, IconName] = pathname.startsWith('/handbuch') ? ['Handbuch', 'sparkle'] : pathname.startsWith('/einstellungen') ? ['Einstellungen', 'gear'] : (views[pathname] ?? ['Mitschrift', 'file']);
 
-  const title = (path: string) => notes?.find((n) => noteHref(n.id) === path)?.title || 'Ohne Titel';
+  const byPath = new Map(notes?.map((n) => [noteHref(n.id), n]));
 
   function close(path: string) {
     const next = closeTab(path, pathname, lastHome.current);
     if (next) navigate(next);
   }
 
-  async function addTab() {
-    const note = await createNote();
+  async function addTab(content = '') {
+    const note = await createNote(content ? { content } : undefined);
     navigate(openInNewTab(noteHref(note.id), pathname));
   }
 
@@ -161,7 +163,8 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
         </div>
         <AnimatePresence initial={false}>
         {tabs.map((path, i) => {
-          const name = title(path);
+          const doc = byPath.get(path);
+          const name = doc?.title || 'Ohne Titel';
           return (
             <motion.div
               key={keys[i]}
@@ -187,7 +190,7 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
                   close(path);
                 }}
               >
-                <Icon name={split && path === noteHref(split) ? 'compare' : 'note'} />
+                <Icon name={split && path === noteHref(split) ? 'compare' : doc ? noteIcon(doc) : 'note'} />
                 <span>{name}</span>
               </button>
               <button type="button" className="tab-close" aria-label={`Tab „${name}“ schließen`} onClick={() => close(path)}>
@@ -197,30 +200,24 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
           );
         })}
         </AnimatePresence>
-        <button type="button" className="tab-add" aria-label="Neuer Tab mit neuem Dokument" title="Neues Dokument in neuem Tab" onClick={() => void addTab()}>
+        <button type="button" className="tab-add" aria-label="Neuer Tab mit neuem Dokument" title="Neues Dokument in neuem Tab" onClick={() => void addTab()} onContextMenu={(e) => showContextMenu(e, NEW_KINDS.map((k) => ({ label: k.label, action: () => void addTab(k.content()) })))}>
           <Icon name="plus" />
         </button>
       </div>
       {isDoc(pathname) && note && (
         <div className="topbar-actions">
-          {zoom !== 1 && (
+          {Math.round(zoom * 100) !== 100 && (
             <button type="button" className="zoom-badge" onClick={resetZoom} title={`Originalgröße (${formatShortcut('⌘0')})`} aria-label={`Zoom ${Math.round(zoom * 100)} %, zurücksetzen`}>
               {Math.round(zoom * 100)} %
             </button>
           )}
           <ShareButton noteId={note.note.id} />
-          {note.presentDeck ? (
-            <span className="split-btn">
-              <button type="button" className="icon-btn" onClick={() => note.present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
-                <Icon name="present" />
-              </button>
-              <PresentMenu note={note} />
-            </span>
-          ) : (
+          <span className="split-btn">
             <button type="button" className="icon-btn" onClick={() => note.present()} aria-label="Präsentieren" title={`Präsentieren (${formatShortcut('⌥⌘P')})`}>
               <Icon name="present" />
             </button>
-          )}
+            {note.kind !== 'text' && <PresentMenu note={note} />}
+          </span>
           <button
             type="button"
             className={`icon-btn${split ? ' active' : ''}`}
@@ -236,12 +233,12 @@ export function TopBar({ sidebarOpen, toggleSidebar }: { sidebarOpen: boolean; t
                 type="button"
                 className={`icon-btn${note.panelOpen ? ' active' : ''}`}
                 onClick={note.togglePanel}
-                aria-label={note.presentDeck ? 'Informationen ein-/ausblenden' : note.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden'}
-                title={note.presentDeck ? 'Informationen' : 'Blöcke & Format'}
+                aria-label={note.kind !== 'text' ? (note.panelOpen ? 'Informationen ausblenden' : 'Informationen einblenden') : note.panelOpen ? 'Block-Leiste ausblenden' : 'Block-Leiste einblenden'}
+                title={note.kind !== 'text' ? 'Informationen' : 'Blöcke & Format'}
               >
                 <Icon name="sidebar" />
               </button>
-              {!note.presentDeck && <PanelMenu note={note} />}
+              {note.kind === 'text' && <PanelMenu note={note} />}
             </span>
           )}
         </div>

@@ -63,6 +63,9 @@ export function useInkInput(opts: InkInputOptions) {
     if (!root) return;
     const el: HTMLElement = root;
     let g: Gesture | null = null;
+    /** Geste `g` läuft mit dem Finger; letzte Stelle davon. */
+    let byTouch = false;
+    let at = { x: 0, y: 0 };
     const penIds = new Set<number>();
     const touches = new Map<number, { x: number; y: number }>();
     let velocity = { x: 0, y: 0, t: 0 };
@@ -292,6 +295,27 @@ export function useInkInput(opts: InkInputOptions) {
       }
     }
 
+    /** Geste verwerfen, ohne etwas zu schreiben. */
+    function abort() {
+      const gs = g;
+      if (!gs) return;
+      g = null;
+      const { ctl } = gs;
+      if (gs.kind === 'draw') {
+        window.clearTimeout(gs.timer);
+        ctl.scene.live = null;
+      } else if (gs.kind === 'lasso') ctl.scene.lasso = null;
+      else if (gs.kind === 'laser') ctl.scene.laser = [];
+      else {
+        if (gs.kind === 'erase') ctl.scene.cursor = null;
+        else if (ctl.scene.selection) ctl.scene.selection.drag = null;
+        ctl.view = null;
+        ctl.el.classList.remove('is-dragging');
+        ctl.invalidateInk();
+      }
+      ctl.invalidate();
+    }
+
     /* ------------------------------------------------------------ Ereignisse */
 
     function onDown(e: PointerEvent) {
@@ -300,6 +324,10 @@ export function useInkInput(opts: InkInputOptions) {
       if (e.pointerType === 'pen') {
         penSeen = true;
         penIds.add(e.pointerId);
+        // Der Handballen lag schon auf: Er darf weder weiterzeichnen noch die Seite unter dem Stift wegschieben.
+        if (g && byTouch) abort();
+        touches.clear();
+        stopInertia();
       }
       const ctl = ctlOf(e.target);
       const { editable, prefs, fingerDraws } = o.current;
@@ -308,14 +336,10 @@ export function useInkInput(opts: InkInputOptions) {
         if (penIds.size) return; // Handballen-Ablehnung
         const fingerCanDraw = editable && fingerDraws.current && !penSeen;
         if (!ctl && touches.size === 0 && !g) return; // Lücke zwischen den Seiten: nativ scrollen
-        if (g?.kind === 'draw' && g.touch) {
-          // Zweiter Finger: Strich verwerfen, beide Finger navigieren (Zoom).
-          const old = g;
-          window.clearTimeout(old.timer);
-          old.ctl.scene.live = null;
-          old.ctl.invalidate();
-          g = null;
-          touches.set(old.id, { x: old.cx, y: old.cy });
+        if (g && byTouch) {
+          // Zweiter Finger: angefangene Geste (gleich welches Werkzeug) verwerfen, beide Finger navigieren (Zoom).
+          touches.set(g.id, at);
+          abort();
           navDown(e);
           return;
         }
@@ -337,6 +361,8 @@ export function useInkInput(opts: InkInputOptions) {
       const penEraser = e.pointerType === 'pen' && ((e.buttons & 32) !== 0 || e.button === 5);
       const tool = penEraser ? 'eraser' : p.tool;
       const touch = e.pointerType === 'touch';
+      byTouch = touch;
+      at = { x: e.clientX, y: e.clientY };
       const [x, y] = toPage(ctl, e.clientX, e.clientY);
       try {
         (e.target as Element).setPointerCapture(e.pointerId);
@@ -381,6 +407,9 @@ export function useInkInput(opts: InkInputOptions) {
       }
       const gs = g;
       if (gs && gs.id === e.pointerId) {
+        // Das Loslassen kam nie an (z. B. Kontextmenü, Strg-Klick am Mac): Geste jetzt beenden.
+        if (e.pointerType === 'mouse' && e.buttons === 0) return finish(e, false);
+        at = { x: e.clientX, y: e.clientY };
         const [x, y] = toPage(gs.ctl, e.clientX, e.clientY);
         switch (gs.kind) {
           case 'draw':
@@ -498,8 +527,9 @@ export function useInkInput(opts: InkInputOptions) {
 
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onCancel);
+    // Am Fenster: Ein Stift, der außerhalb losgelassen wird, gälte sonst weiter als aufgelegt und sperrte den Finger.
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
     el.addEventListener('pointerleave', onLeave);
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('gesturestart', onGestureStart);
@@ -507,8 +537,8 @@ export function useInkInput(opts: InkInputOptions) {
     return () => {
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerup', onUp);
-      el.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       el.removeEventListener('pointerleave', onLeave);
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('gesturestart', onGestureStart);
