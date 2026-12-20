@@ -217,6 +217,8 @@ export interface StorageAdapter {
   listTags(): Promise<Tag[]>;
   createTag(name: string, color: TagColor): Promise<Tag>;
   updateTag(id: string, patch: TagPatch): Promise<Tag | undefined>;
+  /** Nur für den Sync: legt Tags mit ihrer ID an bzw. ersetzt sie. Verweise bleiben unberührt. */
+  putTags(list: Tag[]): Promise<void>;
   /** Löscht das Tag und entfernt es aus allen Notizen. */
   deleteTag(id: string): Promise<void>;
   /** Vereint zwei Tags zu einem: Alle Verweise auf `sourceId` (Notizen, Glossar, Termine) gehen auf `targetId` über, `sourceId` verschwindet. */

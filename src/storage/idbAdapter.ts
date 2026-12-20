@@ -235,6 +235,12 @@ export function createIdbAdapter(dbName: string): StorageAdapter {
       return next;
     },
 
+    async putTags(list) {
+      const tx = (await dbPromise).transaction('tags', 'readwrite');
+      for (const tag of list) await tx.store.put(tag);
+      await tx.done;
+    },
+
     async deleteTag(id) {
       const db = await dbPromise;
       const tx = db.transaction(['tags', 'notes', 'terms', 'events'], 'readwrite');
