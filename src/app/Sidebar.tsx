@@ -80,8 +80,8 @@ function relativeDate(ts: number): string {
    mit gleicher Dauer und Kurve: die Summe ihrer Höhen bleibt konstant, die übrigen
    Zeilen bleiben stehen. marginBottom -1px hebt den 1px-`gap` der Liste auf,
    solange die Zeile zugeklappt ist. */
-const ROW_HIDDEN = { opacity: 0, x: -8, height: 0, marginBottom: -1, overflow: 'hidden' } as const;
-const ROW_SHOWN = { opacity: 1, x: 0, height: 'auto', marginBottom: 0, transitionEnd: { overflow: 'visible' } } as const;
+const ROW_HIDDEN = { opacity: 0, height: 0, marginBottom: -1, overflow: 'hidden' } as const;
+const ROW_SHOWN = { opacity: 1, height: 'auto', marginBottom: 0, transitionEnd: { overflow: 'visible' } } as const;
 const ROW_TRANSITION = { duration: 0.18, ease: 'easeInOut' } as const;
 
 export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
