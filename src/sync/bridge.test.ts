@@ -15,6 +15,7 @@ const OLD = Date.UTC(2025, 0, 1);
 
 function fakeEngine(metas: Record<string, NoteMeta>) {
   return {
+    index: new Y.Doc(),
     getMeta: (id: string) => metas[id] ?? null,
     isOpen: () => false,
     readContent: async () => '',

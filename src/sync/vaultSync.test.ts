@@ -9,13 +9,14 @@ import { createIdbAdapter } from '@/storage/idbAdapter';
 import { createAppVault, dbNameFor, resetAppVaultCache } from '@/storage/appVaults';
 import { openFolderAdapter, SYNC_LINK_PATH, type FolderAdapter } from '@/storage/vault/folderAdapter';
 import { memoryFs, newMemoryFolder } from '@/storage/vault/memoryFs';
-import type { FolderDef, Note, StorageAdapter } from '@/storage/types';
+import type { FolderDef, Note, StorageAdapter, Tag, TagColor, TagPatch } from '@/storage/types';
 import { KeyRing, generateSecret } from './crypto';
 import { SyncDb } from './db';
 import { FIELD } from './engine';
 import { mergeFolder } from './folders';
 import { disableFor, enableFor, type SwitchDeps } from './switch';
 import { HttpStatusError, type ConnectionHandlers, type Transport } from './transport';
+import { mergeTagLook } from './tags';
 import { readLink, writeLink } from './vaultLink';
 import { createVaultSync, type VaultSync, type VaultSyncOptions } from './vaultSync';
 
@@ -652,5 +653,138 @@ describe('Ordnerliste', () => {
     expect(mergeFolder({ color: 'red' }, undefined, {})).toEqual({ color: 'red' });
     expect(mergeFolder({ color: 'red' }, { color: 'blue' }, {})).toEqual({ color: 'blue' });
     expect(mergeFolder({}, undefined, {})).toBeUndefined();
+  });
+});
+
+describe('Tag-Liste', () => {
+  const idb = () => createIdbAdapter(dbNameFor(createAppVault('Tags').id));
+  const tag = (id: string, name: string, color: TagColor, createdAt: number): Tag => ({ id, name, color, createdAt });
+  const list = async (a: StorageAdapter) => (await a.listTags()).map((t) => `${t.id}:${t.name}:${t.color}`).sort().join(' ');
+  const shows = (a: StorageAdapter, want: string) =>
+    until(async () => (await list(a)) === want).catch(async () => expect(await list(a)).toBe(want));
+  const noteTags = (a: StorageAdapter, id: string, want: string[]) =>
+    until(async () => JSON.stringify((await a.getNote(id))?.tags) === JSON.stringify(want)).catch(async () => expect((await a.getNote(id))?.tags).toEqual(want));
+  /** Wie in der App: Speicher ändern und dem Sync melden (siehe `storage/index.ts`). */
+  const app = (d: Device) => ({
+    update: async (id: string, patch: TagPatch) => (await d.adapter.updateTag(id, patch), d.vs.hooks.afterTags!()),
+    del: async (id: string) => (await d.adapter.deleteTag(id), d.vs.hooks.afterTags!()),
+    merge: async (from: string, to: string) => (await d.adapter.mergeTag(from, to), d.vs.hooks.afterTags!([from, to])),
+  });
+  const stop = async (d: Device) => {
+    await until(() => synced(d));
+    await d.vs.engine.flushPersist();
+    d.vs.stop();
+  };
+  const restart = (a: StorageAdapter, dbName: string) => device(server, ring, a, undefined, { dbName });
+
+  it('Name und Farbe kommen mit derselben ID an (Ordner-Vault und App-Speicher); Umbenennen, Farbe und Löschen laufen in beide Richtungen', async () => {
+    const a = (await folderVault()).adapter;
+    await a.putTags([tag('m', 'Mathe', 'blue', 1), tag('p', 'Physik', 'red', 2)]);
+    const n = await a.createNote({ title: 'N', content: doc('x'), tags: ['m', 'p'] });
+    const A = await device(server, ring, a);
+    const B = await device(server, ring, idb());
+    await shows(B.adapter, 'm:Mathe:blue p:Physik:red');
+    await noteTags(B.adapter, n.id, ['m', 'p']);
+
+    await app(B).update('m', { name: 'Analysis', color: 'teal' });
+    await shows(a, 'm:Analysis:teal p:Physik:red');
+    await app(A).del('p');
+    await shows(B.adapter, 'm:Analysis:teal');
+    await noteTags(B.adapter, n.id, ['m']);
+    expect((await B.adapter.getNote(n.id))?.updatedAt).toBe(n.updatedAt); // keine Bearbeitung der Notiz
+  });
+
+  it('Gleichnamige Tags zweier Geräte werden eins (das ältere bleibt), die Notizen beider Geräte ziehen mit', async () => {
+    const a = idb();
+    await a.putTags([tag('a1', 'Mathe', 'blue', 200)]);
+    const na = await a.createNote({ title: 'A', content: doc('a'), tags: ['a1'] });
+    const A = await device(server, ring, a);
+    await until(() => synced(A));
+    const b = (await folderVault()).adapter;
+    await b.putTags([tag('b1', ' mathe', 'red', 100), tag('b2', 'Bio', 'green', 300)]);
+    const nb = await b.createNote({ title: 'B', content: doc('b'), tags: ['b1', 'b2'] });
+    await device(server, ring, b);
+    for (const x of [a, b]) {
+      await shows(x, 'b1: mathe:red b2:Bio:green');
+      await noteTags(x, na.id, ['b1']);
+      await noteTags(x, nb.id, ['b1', 'b2']);
+    }
+  });
+
+  it('Zusammenführen: auch eine offline mit dem alten Tag versehene Notiz landet beim neuen', async () => {
+    const a = idb();
+    await a.putTags([tag('x', 'Ana', 'blue', 1), tag('y', 'Analysis', 'red', 2)]);
+    const n = await a.createNote({ title: 'N', content: doc('x'), tags: ['x', 'y'] });
+    const A = await device(server, ring, a);
+    const b = idb();
+    const B = await restart(b, 'tags-merge');
+    await shows(b, 'x:Ana:blue y:Analysis:red');
+    await noteTags(b, n.id, ['x', 'y']);
+    await stop(B);
+    const late = await b.createNote({ title: 'Spät', content: doc('s'), tags: ['x'] });
+    await app(A).merge('x', 'y');
+    await until(() => synced(A));
+    await restart(b, 'tags-merge');
+    for (const x of [a, b]) {
+      await shows(x, 'y:Analysis:red');
+      await noteTags(x, n.id, ['y']);
+      await noteTags(x, late.id, ['y']);
+    }
+  });
+
+  it('Ohne laufenden Sync gleichnamig Zusammengeführtes verliert keine Verweise', async () => {
+    const a = idb();
+    await a.putTags([tag('x', 'Bio', 'blue', 1), tag('y', 'Chemie', 'red', 2)]);
+    const n = await a.createNote({ title: 'N', content: doc('x'), tags: ['y'] });
+    const A = await restart(a, 'tags-dedupe');
+    const B = await device(server, ring, idb());
+    await noteTags(B.adapter, n.id, ['y']);
+    await stop(A);
+    // Anderswo entstand ein gleichnamiges Tag; das Aufräumen beim Start (dedupeTags) vereint beide, bevor der Sync läuft.
+    await a.putTags([tag('z', 'chemie', 'green', 1)]);
+    await a.mergeTag('y', 'z');
+    await restart(a, 'tags-dedupe');
+    await shows(B.adapter, 'x:Bio:blue z:chemie:green');
+    await noteTags(B.adapter, n.id, ['z']);
+    await noteTags(a, n.id, ['z']);
+  });
+
+  it('Gleichzeitig andersherum zusammengeführt: beide Geräte behalten dasselbe Tag', async () => {
+    const a = idb();
+    await a.putTags([tag('x', 'Eins', 'blue', 1), tag('y', 'Zwei', 'red', 2)]);
+    const n = await a.createNote({ title: 'N', content: doc('x'), tags: ['x', 'y'] });
+    const A = await restart(a, 'tags-ring-a');
+    const b = idb();
+    const B = await device(server, ring, b);
+    await noteTags(b, n.id, ['x', 'y']);
+    await shows(b, 'x:Eins:blue y:Zwei:red');
+    await Promise.all([app(A).merge('x', 'y'), app(B).merge('y', 'x')]);
+    await until(async () => synced(A) && synced(B) && (await list(a)) !== '' && (await list(a)) === (await list(b)));
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await a.listTags()).length).toBe(1);
+    expect(await list(a)).toBe(await list(b));
+    const left = (await a.listTags()).map((t) => t.id);
+    await noteTags(a, n.id, left);
+    await noteTags(b, n.id, left);
+  });
+
+  it('Verlorene Tag-Liste löscht nichts auf den anderen Geräten, sondern kommt zurück', async () => {
+    const a = idb();
+    await a.putTags([tag('m', 'Mathe', 'blue', 1)]);
+    const A = await restart(a, 'tags-lost');
+    await stop(A);
+    await a.deleteTag('m');
+    await restart(a, 'tags-lost');
+    await shows(a, 'm:Mathe:blue');
+  });
+
+  it('Änderung wiegt mehr als Löschen; Name und Farbe werden einzeln zusammengeführt', () => {
+    const t = (name: string, color: TagColor) => ({ name, color, createdAt: 1 });
+    const base = t('A', 'blue');
+    expect(mergeTagLook(undefined, t('B', 'blue'), base)).toEqual(t('B', 'blue'));
+    expect(mergeTagLook(t('B', 'blue'), undefined, base)).toEqual(t('B', 'blue'));
+    expect(mergeTagLook(t('B', 'blue'), t('A', 'red'), base)).toEqual(t('B', 'red'));
+    expect(mergeTagLook(t('B', 'blue'), t('C', 'blue'), base)).toEqual(t('C', 'blue'));
+    expect(mergeTagLook(base, undefined, base)).toBeUndefined();
   });
 });

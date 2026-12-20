@@ -31,9 +31,10 @@ const page: HandbuchPage = {
       tryIt('go:/einstellungen/sync', 'Sync-Einstellungen öffnen'),
 
       h2('Was abgeglichen wird'),
-      p('Titel, Text und Unterseiten deiner Notizen samt Randnotizen und Kommentaren, dazu deine Ordner mit Name, Symbol, Farbe und Beschreibung. Sync gilt je Vault und nur für den, der gerade geöffnet ist. Änderungen, die du offline machst, gehen raus, sobald du wieder verbunden bist.'),
+      p('Titel, Text und Unterseiten deiner Notizen samt Randnotizen und Kommentaren, dazu deine Ordner mit Name, Symbol, Farbe und Beschreibung und deine Tags mit Name und Farbe. Sync gilt je Vault und nur für den, der gerade geöffnet ist. Änderungen, die du offline machst, gehen raus, sobald du wieder verbunden bist.'),
+      p('Haben zwei Geräte ein Tag mit demselben Namen, wird daraus eins. Damit Tags ankommen, muss auf allen Geräten die neue Version laufen.'),
       p('Noch ', b('nicht'), ' abgeglichen werden:'),
-      ul('Bilder und Datei-Anhänge', 'Tags', 'Lernstände deiner Karteikarten'),
+      ul('Bilder und Datei-Anhänge', 'Glossar, Termine und gespeicherte Ausschnitte', 'Lernstände deiner Karteikarten'),
       p('Randnotizen und Kommentare ändern sich mit: Bearbeiten zwei Geräte dieselbe Randnotiz gleichzeitig, gilt die zuletzt gespeicherte Änderung. Bei Ordner-Vaults liegen die Randnotizen in der Datei ', b('.mitschrift.json'), '; wenn du sie dort von Hand änderst, werden diese Änderungen nicht in den Sync übernommen.'),
       tip('Läuft dein Abo aus, pausiert der Sync: Lesen geht weiter, deine Änderungen bleiben auf dem Gerät, bis du wieder ein Abo hast.'),
 

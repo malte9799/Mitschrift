@@ -902,6 +902,13 @@ export async function openFolderAdapter(fs: VaultFs): Promise<FolderAdapter> {
       return next;
     },
 
+    async putTags(list) {
+      const ids = new Set(list.map((t) => t.id));
+      tags = [...tags.filter((t) => !ids.has(t.id)), ...list];
+      await saveMeta('tags');
+      remirrorAll();
+    },
+
     async deleteTag(id) {
       tags = tags.filter((t) => t.id !== id);
       await Promise.all([saveMeta('tags'), rewriteTagRefs((list) => (list.includes(id) ? list.filter((t) => t !== id) : list))]);

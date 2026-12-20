@@ -63,7 +63,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function client(mode) {
   const c = { cookie: '', token: '' };
   c.headers = () => ({ Origin: ORIGIN, 'Content-Type': 'application/json', ...(mode === 'cookie' ? { Cookie: c.cookie } : c.token ? { Authorization: `Bearer ${c.token}` } : {}) });
-  c.req = (method, path, body) => fetch(BASE + path, { method, headers: c.headers(), body: body ? JSON.stringify(body) : undefined });
+  // Wie der echte Client (src/account/client.ts): Content-Type nur, wenn es Inhalt gibt. Sonst fällt ein 415 auf leere POSTs (Ticket) hier nicht auf.
+  c.req = (method, path, body) => {
+    const headers = c.headers();
+    if (!body) delete headers['Content-Type'];
+    return fetch(BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  };
   c.login = async (email) => {
     const before = log.length;
     let r = await fetch(`${BASE}/api/auth/email-otp/send-verification-otp`, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, type: 'sign-in' }) });

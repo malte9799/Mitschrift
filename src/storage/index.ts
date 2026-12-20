@@ -48,6 +48,8 @@ export interface SyncHooks {
   afterRestore(note: Note): void;
   /** Die Liste der Ordner (Name, Symbol, Farbe …) wurde in der App geändert. */
   afterFolders?(): void;
+  /** Die Tag-Liste (Name, Farbe) wurde in der App geändert; `merged`: [aufgegangenes Tag, Ziel]. */
+  afterTags?(merged?: [string, string]): void;
 }
 let syncHooks: SyncHooks | null = null;
 export function setSyncHooks(hooks: SyncHooks | null) {
@@ -103,6 +105,24 @@ const wrapped: Partial<StorageAdapter> = {
   async saveFolders(list) {
     await active.saveFolders(list);
     notify((h) => h.afterFolders?.());
+  },
+  async createTag(name, color) {
+    const tag = await active.createTag(name, color);
+    notify((h) => h.afterTags?.());
+    return tag;
+  },
+  async updateTag(id, patch) {
+    const tag = await active.updateTag(id, patch);
+    notify((h) => h.afterTags?.());
+    return tag;
+  },
+  async deleteTag(id) {
+    await active.deleteTag(id);
+    notify((h) => h.afterTags?.());
+  },
+  async mergeTag(sourceId, targetId) {
+    await active.mergeTag(sourceId, targetId);
+    if (sourceId !== targetId) notify((h) => h.afterTags?.([sourceId, targetId]));
   },
   async purgeNote(id: string) {
     await active.purgeNote(id);

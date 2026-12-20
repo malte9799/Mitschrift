@@ -153,7 +153,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, cors: Recor
     return auth.handler(req);
   }
 
-  const blocked = guardCustomRoute(req, env);
+  const blocked = await guardCustomRoute(req, env);
   if (blocked) return blocked;
 
   // WebSocket: Anmeldung über Einmal-Ticket (Browser können keine Header setzen).
