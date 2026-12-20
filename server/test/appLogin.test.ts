@@ -177,13 +177,13 @@ describe('App-Anmeldung: Mengenbegrenzung und Routen', () => {
     }
   });
 
-  it('Bestätigen mit Cookie von fremdem Ursprung: 403 (guardCustomRoute); ohne Origin ebenso; Nicht-JSON 415', () => {
+  it('Bestätigen mit Cookie von fremdem Ursprung: 403 (guardCustomRoute); ohne Origin ebenso; Nicht-JSON 415', async () => {
     const post = (headers: Record<string, string>) => new Request(`${PROD_ORIGIN}/api/app-login/approve`, { method: 'POST', headers, body: '{}' });
     const json = { 'Content-Type': 'application/json' };
-    expect(guardCustomRoute(post({ ...json, Cookie: 'a=b', Origin: 'https://evil.example' }), {} as Env)?.status).toBe(403);
-    expect(guardCustomRoute(post({ ...json, Cookie: 'a=b' }), {} as Env)?.status).toBe(403);
-    expect(guardCustomRoute(post({ 'Content-Type': 'text/plain', Cookie: 'a=b', Origin: PROD_ORIGIN }), {} as Env)?.status).toBe(415);
-    expect(guardCustomRoute(post({ ...json, Cookie: 'a=b', Origin: PROD_ORIGIN }), {} as Env)).toBeNull();
+    expect((await guardCustomRoute(post({ ...json, Cookie: 'a=b', Origin: 'https://evil.example' }), {} as Env))?.status).toBe(403);
+    expect((await guardCustomRoute(post({ ...json, Cookie: 'a=b' }), {} as Env))?.status).toBe(403);
+    expect((await guardCustomRoute(post({ 'Content-Type': 'text/plain', Cookie: 'a=b', Origin: PROD_ORIGIN }), {} as Env))?.status).toBe(415);
+    expect(await guardCustomRoute(post({ ...json, Cookie: 'a=b', Origin: PROD_ORIGIN }), {} as Env)).toBeNull();
   });
 
   it('Bestätigen ohne Anmeldung (401): die Route steht hinter der Sitzungsprüfung in index.ts', () => {
