@@ -26,6 +26,7 @@ const page: HandbuchPage = {
       ul(
         'Zieh eine Notiz in der Seitenleiste auf einen Ordner. Auch Ordner lassen sich so ineinander ziehen.',
         ['Oder wähle ', b('In Ordner verschieben'), ' per Rechtsklick auf die Notiz oder im Menü ', b('Ablage'), '. Das geht auch auf dem Handy.'],
+        ['Mehrere auf einmal: Wähle Notizen in der Seitenleiste mit ', kbd('⌘'), '-Klick einzeln oder mit ', kbd('⇧'), '-Klick als Bereich aus. Dann ziehst du sie zusammen, oder du klickst mit rechts auf die Auswahl: Dort kannst du alle verschieben, zu den Favoriten nehmen, in neuen Tabs öffnen oder in den Papierkorb legen. ', kbd('Esc'), ' hebt die Auswahl auf.'],
         ['Das ', b('Plus'), ' an einem Ordner legt eine neue Notiz direkt darin an.'],
       ),
       p('Unterseiten liegen immer im Ordner ihrer obersten Notiz. Verschiebst du eine Unterseite selbst in einen Ordner, wird sie zur eigenständigen Notiz.'),
