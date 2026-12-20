@@ -5,6 +5,7 @@ import { createNote, deleteNote, toggleStar, trashMessage } from './actions';
 import { folderMenu } from './folderActions';
 import { noteHref } from './noteLinks';
 import { requestShare } from './shareStore';
+import { openInNewTab } from './tabs';
 
 interface NoteMenuOptions {
   navigate: (to: string) => void;
@@ -23,6 +24,7 @@ export function noteMenu(n: Note, { navigate, notes, folders, addChild, remove }
   const href = noteHref(n.id);
   return [
     { label: 'Öffnen', action: () => navigate(href) },
+    { label: 'In neuem Tab öffnen', action: () => navigate(openInNewTab(href, window.location.pathname)) },
     {
       label: 'Unterseite hinzufügen',
       action:

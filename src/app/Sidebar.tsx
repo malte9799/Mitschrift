@@ -126,6 +126,11 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   }, [inSettings]);
   const [openIds, setOpenIds] = useState(loadOpen);
   const [dragId, setDragId] = useState<string | null>(null);
+  /** Mehrfachauswahl: ⌘/Strg-Klick nimmt Notizen dazu, ⇧-Klick einen Bereich. Gezogen wird dann alles zusammen. */
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  /** Ausgangspunkt für ⇧-Klick. */
+  const anchorRef = useRef<string | null>(null);
+  const listRef = useRef<HTMLElement>(null);
   /** Pfad des Ordners, der gerade gezogen wird. */
   const [dragFolder, setDragFolder] = useState<string | null>(null);
   /** Ablageziel beim Ziehen: Notiz-ID, `folderKey` oder `root` für die oberste Ebene. */
@@ -153,13 +158,51 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     for (const a of ancestorsOf(activeId, notes)) setOpen(a.id, true);
   }, [activeId, notes]);
 
+  // Escape hebt die Auswahl auf.
+  useEffect(() => {
+    if (selected.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelected(new Set());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected]);
+
+  /** Sichtbare Notizen in der Reihenfolge der Seitenleiste (für ⇧-Klick). */
+  function visibleIds(): string[] {
+    const els = listRef.current?.querySelectorAll<HTMLElement>('[data-note-id]') ?? [];
+    return [...new Set([...els].map((el) => el.dataset.noteId!))];
+  }
+
+  function selectClick(e: React.MouseEvent, id: string) {
+    // Ohne Auswahl zählt die geöffnete Notiz als ausgewählt – wie im Finder.
+    const base = selected.size === 0 && activeId && activeId !== id ? new Set([activeId]) : new Set(selected);
+    if (e.shiftKey) {
+      const ids = visibleIds();
+      const from = ids.indexOf(anchorRef.current ?? activeId ?? id);
+      const to = ids.indexOf(id);
+      if (from >= 0 && to >= 0) {
+        for (const x of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) base.add(x);
+      } else base.add(id);
+    } else {
+      if (base.has(id)) base.delete(id);
+      else base.add(id);
+      anchorRef.current = id;
+    }
+    setSelected(base);
+  }
+
   const folders = useFolders();
   const folderDefs = useFolderDefs();
-  // Ebenso den Ordner – aber nur beim Öffnen oder Umziehen der Notiz, damit er sich beim Schreiben zuklappen lässt.
+  // Ebenso den Ordner – aber nur beim Öffnen der Notiz, damit er sich beim Schreiben zuklappen lässt. Zieht die Notiz
+  // über das Menü in einen zugeklappten Ordner um, bleibt er zu (beim Ziehen klappt ihn `drop`/`dropInFolder` auf).
   const activeNote = activeId ? notes?.find((n) => n.id === activeId) : undefined;
   const activeFolder = activeNote && notes ? folderOf(activeNote, notes) : undefined;
+  const revealedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!activeId || activeFolder === undefined) return;
+    if (!activeId) revealedFor.current = null;
+    if (!activeId || activeFolder === undefined || revealedFor.current === activeId) return;
+    revealedFor.current = activeId;
     if (activeFolder === null) setOpen(UNSORTED_CLOSED, false);
     else for (const f of folderLevels(activeFolder)) setOpen(folderKey(f), true);
   }, [activeId, activeFolder]);
@@ -264,11 +307,21 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     if (location.pathname === `/n/${n.id}`) navigate('/');
   }
 
+  /** Alles, was gerade gezogen wird: die Auswahl, wenn die gezogene Notiz dazugehört – ohne Unterseiten, deren Eltern mitwandern. */
+  const dragIds = useMemo(() => {
+    if (!dragId) return [];
+    if (!selected.has(dragId) || !notes) return [dragId];
+    const ids = notes.filter((n) => selected.has(n.id)).map((n) => n.id);
+    return ids.filter((id) => !ancestorsOf(id, notes).some((a) => selected.has(a.id)));
+  }, [dragId, selected, notes]);
+
   /** Darf das Gezogene in diesen Ordner (`null` = Unsortiert bzw. für Ordner die oberste Ebene)? */
   function canDropInFolder(target: string | null): boolean {
     if (dragFolder !== null) return (target === null || !isInFolder(target, dragFolder)) && parentFolder(dragFolder) !== target;
-    const n = dragId ? notes?.find((x) => x.id === dragId) : undefined;
-    return !!n && (!!n.parentId || (n.folder || null) !== target);
+    return dragIds.some((id) => {
+      const n = notes?.find((x) => x.id === id);
+      return !!n && (!!n.parentId || (n.folder || null) !== target);
+    });
   }
 
   function dragOverFolder(e: React.DragEvent, target: string | null, key = folderKey(target)) {
@@ -284,17 +337,20 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     e.preventDefault();
     e.stopPropagation();
     const ok = canDropInFolder(target);
-    const [id, folder] = [dragId, dragFolder];
+    const [ids, folder] = [dragIds, dragFolder];
     setDragId(null);
     setDragFolder(null);
     setDropTarget(null);
     if (!ok) return;
     if (folder !== null) void moveFolder(folder, target);
-    else if (id) void moveNoteToFolder(id, target);
+    else void (async () => {
+      for (const id of ids) await moveNoteToFolder(id, target);
+    })();
     if (target !== null) setOpen(folderKey(target), true);
   }
 
-  const canDrop = (target: string | null) => !!dragId && !!notes && dragId !== target && canMoveUnder(dragId, target, notes);
+  const canDrop = (target: string | null) =>
+    !!notes && dragIds.length > 0 && dragIds.every((id) => id !== target && canMoveUnder(id, target, notes));
 
   function dragOver(e: React.DragEvent, target: string | null) {
     if (!dragId) return;
@@ -312,13 +368,42 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
   async function drop(e: React.DragEvent, target: string | null) {
     e.preventDefault();
     e.stopPropagation();
-    const id = dragId;
+    const ids = dragIds;
+    const ok = canDrop(target);
     setDragId(null);
     setDropTarget(null);
-    if (!id || !notes || !canDrop(target)) return;
-    if (await moveNote(id, target, notes)) {
-      if (target) setOpen(target, true);
-    }
+    if (!ok || !notes) return;
+    let moved = false;
+    for (const id of ids) moved = (await moveNote(id, target, notes)) || moved;
+    if (moved && target) setOpen(target, true);
+  }
+
+  /**
+   * Wohin ein Drop auf eine Notiz-Zeile geht: die Mitte macht das Gezogene zur Unterseite,
+   * der obere und untere Rand legt es daneben – also zum selben Elternteil bzw. in denselben Ordner.
+   * So erreicht man einen Ordner auch, wenn dessen Kopfzeile gerade nicht zu sehen ist.
+   */
+  function rowTarget(e: React.DragEvent, n: Note, depth: number | null): { folder: string | null } | { note: string | null } {
+    if (depth === null) return { note: n.id };
+    const r = e.currentTarget.getBoundingClientRect();
+    const y = (e.clientY - r.top) / r.height;
+    if (y > 0.25 && y < 0.75) return { note: n.id };
+    if (n.parentId) return { note: n.parentId };
+    return asFolders ? { folder: n.folder || null } : { note: null };
+  }
+
+  function rowDragOver(e: React.DragEvent, n: Note, depth: number | null) {
+    if (!dragId) return;
+    const t = rowTarget(e, n, depth);
+    if ('folder' in t) dragOverFolder(e, t.folder);
+    else dragOver(e, t.note);
+  }
+
+  function rowDrop(e: React.DragEvent, n: Note, depth: number | null) {
+    if (!dragId) return; // z. B. ein gezogener Ordner: den nimmt die Ordnerliste darunter an.
+    const t = rowTarget(e, n, depth);
+    if ('folder' in t) dropInFolder(e, t.folder);
+    else void drop(e, t.note);
   }
 
   const renderItem = (n: Note, depth: number | null = null) => {
@@ -332,15 +417,16 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         animate={ROW_SHOWN}
         exit={ROW_HIDDEN}
         transition={ROW_TRANSITION}
-        className={depth === null ? undefined : 'side-tree-item'}
+        className={depth === null ? undefined : `side-tree-item${isOpen && dropTarget === n.id ? ' is-drop-area' : ''}`}
         style={depth === null ? undefined : ({ '--depth': depth } as React.CSSProperties)}
       >
         <div
-          className={`side-row${dropTarget === n.id ? ' is-drop' : ''}${dragId === n.id ? ' is-dragging' : ''}`}
+          data-note-id={n.id}
+          className={`side-row${dropTarget === n.id ? ' is-drop' : ''}${dragIds.includes(n.id) ? ' is-dragging' : ''}${selected.has(n.id) ? ' is-selected' : ''}`}
           onContextMenu={(e) => showContextMenu(e, noteMenu(n, { navigate, notes, folders, addChild: () => void onCreateChild(n), remove: () => void onDelete(n) }))}
-          onDragOver={(e) => dragOver(e, n.id)}
+          onDragOver={(e) => rowDragOver(e, n, depth)}
           onDragLeave={() => setDropTarget((t) => (t === n.id ? null : t))}
-          onDrop={(e) => drop(e, n.id)}
+          onDrop={(e) => rowDrop(e, n, depth)}
         >
           {depth !== null && kids.length > 0 && (
             <button
@@ -362,6 +448,8 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               e.dataTransfer.setData('text/plain', `[${n.title || 'Ohne Titel'}](${noteHref(n.id)})`);
               e.dataTransfer.setData(NOTE_DRAG_TYPE, JSON.stringify({ id: n.id, title: n.title }));
               e.dataTransfer.effectAllowed = 'copyMove';
+              // Wer eine nicht ausgewählte Notiz zieht, zieht nur diese.
+              if (!selected.has(n.id)) setSelected(new Set());
               setDragId(n.id);
             }}
             onDragEnd={() => {
@@ -369,11 +457,15 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               setDropTarget(null);
             }}
             onClick={(e) => {
-              // ⌘/Strg-Klick: neuer Tab; ⌥-Klick: rechts daneben (geteilte Ansicht).
-              if (e.metaKey || e.ctrlKey) {
+              // ⌘/Strg-Klick: auswählen; ⇧-Klick: Bereich auswählen; ⌥-Klick: rechts daneben (geteilte Ansicht).
+              if (e.metaKey || e.ctrlKey || e.shiftKey) {
                 e.preventDefault();
-                navigate(openInNewTab(noteHref(n.id), location.pathname));
-              } else if (e.altKey) {
+                selectClick(e, n.id);
+                return;
+              }
+              setSelected(new Set());
+              anchorRef.current = n.id;
+              if (e.altKey) {
                 e.preventDefault();
                 setSplit(n.id);
               }
@@ -384,7 +476,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
               e.preventDefault();
               navigate(openInNewTab(noteHref(n.id), location.pathname));
             }}
-            title="⌘-Klick: neuer Tab · ⌥-Klick: rechts daneben"
+            title="⌘-Klick: auswählen · ⇧-Klick: Bereich · Mausrad-Klick: neuer Tab · ⌥-Klick: rechts daneben"
           >
             <span className="side-note-title">
               {n.starred && <Icon name="star" className="side-star" />}
@@ -454,7 +546,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     const docsHere = byFolder.get(path) ?? [];
     const count = path ? (folderCounts.get(path) ?? 0) : docsHere.length;
     return (
-      <li key={key} className="side-tree-item" style={{ '--depth': depth } as React.CSSProperties}>
+      <li key={key} className={`side-tree-item${isOpen && dropTarget === key ? ' is-drop-area' : ''}`} style={{ '--depth': depth } as React.CSSProperties}>
         <div
           className={`side-row side-folder-row${dropTarget === key ? ' is-drop' : ''}${path && dragFolder === path ? ' is-dragging' : ''}`}
           onContextMenu={(e) => showContextMenu(e, path ? folderEntries(path) : [{ label: 'Neues Dokument', action: () => void onCreateIn(null) }])}
@@ -498,7 +590,11 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
           </span>
         </div>
         {isOpen && (
-          <ul>
+          <ul
+            // Auch die Fläche zwischen den Einträgen eines Ordners nimmt Drops für diesen Ordner an.
+            onDragOver={(e) => (path || dragId ? dragOverFolder(e, path) : e.stopPropagation())}
+            onDrop={(e) => dropInFolder(e, path)}
+          >
             {subs.map((f) => renderFolder(f, depth + 1))}
             <AnimatePresence initial={false}>{docsHere.slice(0, shown).map((n) => renderItem(n, depth + 1))}</AnimatePresence>
             {docsHere.length > shown && <li>{moreButton(docsHere.length - shown)}</li>}
@@ -686,6 +782,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
           </div>
         ) : (
         <nav
+          ref={listRef}
           className={`side-list${dropTarget === 'root' ? ' is-drop-root' : ''}`}
           // Freie Fläche: in der Ordner-Ansicht „Unsortiert“ bzw. oberste Ebene, sonst oberste Ebene.
           onDragOver={(e) => (asFolders ? dragOverFolder(e, null, 'root') : asTree && dragOver(e, null))}
