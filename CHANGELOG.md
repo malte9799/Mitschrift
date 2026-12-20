@@ -8,6 +8,7 @@ Notizen lassen sich in der Seitenleiste leichter einsortieren und auch mehrere a
 
 ### Seitenleiste
 - **Mehrere Notizen auswählen:** ⌘-Klick (Windows: Strg-Klick) nimmt Notizen zur Auswahl dazu, ⇧-Klick wählt einen Bereich. Ausgewählte Notizen lassen sich zusammen in einen Ordner oder unter eine andere Notiz ziehen. Escape hebt die Auswahl auf. Neue Tabs öffnest du jetzt mit einem Mausrad-Klick oder „In neuem Tab öffnen“ im Kontextmenü.
+- **Menü für mehrere Notizen:** Ein Rechtsklick auf die Auswahl zeigt nur, was für alle zusammen geht, jeweils mit Anzahl: „5 in neuen Tabs öffnen“, „5 zu Favoriten“, „5 in Ordner verschieben“ und „5 in den Papierkorb …“. Vor dem Löschen fragt Mitschrift einmal für alle nach.
 - **Ziehen in Ordner:** Lässt du eine Notiz am oberen oder unteren Rand einer anderen Notiz los, landet sie daneben im selben Ordner (bzw. unter derselben Hauptnotiz). Nur in der Mitte wird sie zur Unterseite. So erreichst du einen Ordner auch, wenn seine Kopfzeile weggescrollt ist; der Zielordner wird beim Ziehen hervorgehoben.
 - **Ruhigere Animation:** Beim Verschieben wackeln die anderen Notizen nicht mehr. Die neue Zeile wächst, während die alte schrumpft.
 

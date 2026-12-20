@@ -68,7 +68,7 @@ function FolderDialog({ req, onClose }: { req: FolderDialogRequest; onClose: () 
         ...(description.trim() ? { description: description.trim() } : {}),
       };
       if (!(req.path !== undefined ? await updateFolder(req.path, def) : await createFolder(def))) return setError(`Hier gibt es schon einen Ordner „${path}“.`);
-      if (req.moveNote) await moveNoteToFolder(req.moveNote, def.path);
+      for (const id of req.moveNotes ?? []) await moveNoteToFolder(id, def.path);
       onClose();
     } catch (err) {
       console.error('Ordner konnte nicht gespeichert werden', err);

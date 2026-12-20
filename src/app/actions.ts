@@ -25,6 +25,14 @@ export function trashMessage(title: string, hasChildren: boolean) {
   );
 }
 
+/** Wie {@link trashMessage}, für mehrere ausgewählte Notizen. */
+export function trashManyMessage(count: number, hasChildren: boolean) {
+  return (
+    `${count} Notizen in den Papierkorb verschieben? Dort kannst du sie ${TRASH_DAYS} Tage lang wiederherstellen.` +
+    (hasChildren ? ' Nicht ausgewählte Unterseiten bleiben erhalten und rücken eine Ebene nach oben.' : '')
+  );
+}
+
 /** Verschiebt die Notiz in den Papierkorb. */
 export async function deleteNote(id: string) {
   // Der Ordner bleibt stehen, auch wenn das seine letzte Notiz war.

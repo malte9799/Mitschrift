@@ -32,7 +32,7 @@ import { builtinStorageName, isTauri } from '@/platform';
 import { SettingsSideNav } from './SettingsSideNav';
 import { SIDE_OVERLAY_QUERY, isSettingsPath, settingsPath, settingsReturn } from './settingsNav';
 import { useMedia } from '@/hooks/useMedia';
-import { noteMenu } from './noteMenu';
+import { noteMenu, notesMenu } from './noteMenu';
 import { useFolderDefs, useFolders } from '@/hooks/useFolders';
 import { folderHref, folderLabel, folderLevels, folderName, folderOf, isInFolder, parentFolder } from './folders';
 import { deleteFolder, moveFolder, moveNoteToFolder } from './folderActions';
@@ -406,6 +406,14 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
     else void drop(e, t.note);
   }
 
+  /** Rechtsklick: auf eine ausgewählte Notiz gilt das Menü der ganzen Auswahl, sonst nur dieser Notiz. */
+  function rowMenu(e: React.MouseEvent, n: Note) {
+    const picked = selected.has(n.id) ? (notes ?? []).filter((x) => selected.has(x.id)) : [];
+    if (picked.length > 1) return showContextMenu(e, notesMenu(picked, { navigate, notes: notes ?? [], folders, onTrashed: () => setSelected(new Set()) }));
+    if (!selected.has(n.id)) setSelected(new Set());
+    showContextMenu(e, noteMenu(n, { navigate, notes, folders, addChild: () => void onCreateChild(n), remove: () => void onDelete(n) }));
+  }
+
   const renderItem = (n: Note, depth: number | null = null) => {
     const kids = depth === null ? [] : children.get(n.id) ?? [];
     const isOpen = kids.length > 0 && openIds.has(n.id);
@@ -423,7 +431,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
         <div
           data-note-id={n.id}
           className={`side-row${dropTarget === n.id ? ' is-drop' : ''}${dragIds.includes(n.id) ? ' is-dragging' : ''}${selected.has(n.id) ? ' is-selected' : ''}`}
-          onContextMenu={(e) => showContextMenu(e, noteMenu(n, { navigate, notes, folders, addChild: () => void onCreateChild(n), remove: () => void onDelete(n) }))}
+          onContextMenu={(e) => rowMenu(e, n)}
           onDragOver={(e) => rowDragOver(e, n, depth)}
           onDragLeave={() => setDropTarget((t) => (t === n.id ? null : t))}
           onDrop={(e) => rowDrop(e, n, depth)}
