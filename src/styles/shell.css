@@ -67,6 +67,9 @@ body{background:var(--paper-2)}
 }
 @media (min-width:861px) and (max-width:1100px){
   .app:has(.note-panel) .app-page{margin-right:var(--gap)}
+}
+/* Über der Seite statt daneben: dann braucht die Leiste eine eigene Fläche. */
+@media (min-width:761px) and (max-width:1100px){
   .note-panel:not(.is-sheet),.note-panel:not(.is-sheet) > *{background:var(--paper-2);box-shadow:var(--shadow-lg)}
 }
 @media (max-width:860px){.topbar{display:none}}

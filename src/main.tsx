@@ -55,6 +55,13 @@ import './styles/connectors.css';
 import './styles/connect.css';
 import './styles/shell.css';
 import './styles/settings.css';
+import './styles/presentation.css';
+import './styles/workspace.css';
+import './styles/presentation-editor.css';
+import './styles/ink-editor.css';
+import './styles/ink-block.css';
+import './styles/presentation-play.css';
+import './styles/presentation-block.css';
 import { confirmDialog } from './ui/Dialog';
 
 // Vor allem anderen: Reste des früheren Sync-Schalters aufräumen (`?beta=sync` in alten Links, gespeicherter Schalter).

@@ -16,6 +16,8 @@ export function noteIdFromHref(href: string | null | undefined): string | null {
 }
 
 interface PMJson {
+  type?: string;
+  attrs?: { noteId?: string };
   marks?: { type: string; attrs?: { href?: string } }[];
   content?: PMJson[];
 }
@@ -25,11 +27,13 @@ const linkCache = new Map<string, string[]>();
 /** Alle Notizen, auf die `content` (Tiptap-JSON) verlinkt – ohne Duplikate. */
 export function linkedNoteIds(content: string): string[] {
   // Schnellprüfung: ohne „/n/“ kann kein Notiz-Link drinstehen – spart bei zehntausenden Notizen das JSON-Parsen.
-  if (!content || !content.includes('/n/')) return [];
+  if (!content || (!content.includes('/n/') && !content.includes('presentationLink'))) return [];
   const cached = linkCache.get(content);
   if (cached) return cached;
   const ids = new Set<string>();
   const walk = (n: PMJson) => {
+    // Verknüpfte Präsentation: Verweis über das Attribut, nicht über einen Link im Text.
+    if (n.type === 'presentationLink' && n.attrs?.noteId) ids.add(n.attrs.noteId);
     for (const m of n.marks ?? []) {
       if (m.type === 'link') {
         const id = noteIdFromHref(m.attrs?.href);

@@ -1,9 +1,10 @@
 import { kindLabels, type DiagramItem, type DiagramKind } from '@/blocks/diagram/DiagramNode';
 import type { Flashcard } from '@/blocks/flashcard/FlashcardsNode';
 import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
+import { slideTexts, deckMarkdown } from '@/blocks/presentation/model';
 import { resolveCallout } from '@/editor/CalloutNode';
 import { glossaryRows, plotSummary, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode, inkPlaceholder } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 
 /** Markdown und reiner Text teilen sich den Aufbau, nur die Auszeichnung unterscheidet sich. */
@@ -233,6 +234,8 @@ function block(n: PMNode, ctx: Ctx): string {
     }
     case 'noteBlock':
       return block(noteBlockAsParagraph(n), ctx);
+    case 'presentationLink':
+      return block(presentationLinkAsParagraph(n), ctx);
     case 'smartLink':
       return block(smartLinkAsParagraph(n), ctx);
     case 'mathBlock': {
@@ -331,6 +334,19 @@ function block(n: PMNode, ctx: Ctx): string {
       const label = String(a.caption || a.alt || '').trim();
       return md ? `*[SVG-Grafik${label ? `: ${escMd(label)}` : ''}]*` : `[SVG-Grafik${label ? `: ${label}` : ''}]`;
     }
+    case 'presentation': {
+      const deck = presentationDeck(n);
+      if (md) return deckMarkdown(deck);
+      return deck.slides
+        .map((s, i) => {
+          const texts = slideTexts(s.data);
+          const notes = s.data.notes.trim();
+          return [`Folie ${i + 1}${texts[0] ? `: ${texts[0].split('\n')[0]}` : ''}`, ...[texts[0]?.split('\n').slice(1).join('\n') ?? '', ...texts.slice(1)].filter((t) => t.trim()), ...(notes ? [`Notizen: ${notes}`] : [])].join('\n');
+        })
+        .join('\n\n');
+    }
+    case 'ink':
+      return md ? `_[${inkPlaceholder(n)}]_` : `[${inkPlaceholder(n)}]`;
     case 'whiteboard': {
       // Bild geht als Text nicht – wenigstens die Beschriftungen der Zeichnung mitnehmen.
       const texts = whiteboardTexts(a.scene);

@@ -33,6 +33,7 @@ const page: HandbuchPage = {
         [[code('hat:aufgabe'), ', ', code('hat:offen')], 'Notizen mit Aufgaben bzw. mit offenen Aufgaben'],
         [[code('hat:bild'), ', ', code('link'), ', ', code('tabelle'), ', ', code('code'), ', ', code('formel'), ', ', code('anhang')], 'Notizen, die so etwas enthalten'],
         [[code('ist:favorit'), ', ', code('vorlage'), ', ', code('unterseite'), ', ', code('leer')], 'nach Eigenschaften der Notiz'],
+        [code('ist:handschrift'), 'nur Handschrift-Notizen'],
         [[code('erstellt:2026'), ', ', code('geändert:heute'), ', ', code('geändert:>2026-11-01')], 'nach Datum: heute, gestern, woche, monat, Jahr, Monat oder Tag; mit > < davor'],
         [[code('status:offen'), ', ', code('punkte:>5'), ', ', code('fällig:<heute')], ['jede Eigenschaft unter ihrem Namen – bei Zahlen und Daten mit Vergleich, ', code('leer'), ' für nicht gesetzt']],
       ),

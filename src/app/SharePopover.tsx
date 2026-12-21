@@ -6,10 +6,11 @@ import { alertDialog, confirmDialog } from '@/ui/Dialog';
 import { ApiError, SUBSCRIPTION_HINT, openKeyDialog, openLogin, useBilling, useKeyState, useSession } from '@/account';
 import { entryAccess, type MemberRole, type ShareAccess, type ShareEntry } from '@/sync/share';
 import { KeyChangedError, createShare, inviteByEmail, loadMembers, removeMember, setAccess, setMemberRole, shareUrl, stopShare, trustInviteeKey, useItemShare, useVaultShares, type MembersResponse } from '@/sync/sharing';
-import { exportFormats, exportNote, type ExportFormat } from '@/export';
+import { exportFormatsFor, exportNote, type ExportFormat } from '@/export';
 import { storage, type Note } from '@/storage';
 import { transferNote } from '@/storage/transfer';
 import { notifyNotesChanged, useNotes } from '@/hooks/useNotes';
+import { noteKind } from './noteKind';
 import { getActiveNote } from './activeNote';
 import { transferTargets } from './transferTargets';
 import '@/styles/share.css';
@@ -350,20 +351,21 @@ function useItemShareById(shareId: string): ShareEntry | null {
 
 // ---- Exportieren -------------------------------------------------------------------------------------------------------------
 
-const FORMAT_ICON: Record<ExportFormat, IconName> = { pdf: 'file', md: 'note', html: 'globe', txt: 'paragraph', rtf: 'bars' };
+const FORMAT_ICON: Record<ExportFormat, IconName> = { pdf: 'file', md: 'note', html: 'globe', txt: 'paragraph', rtf: 'bars', png: 'image', svg: 'shapeLine', print: 'file' };
 
 function ExportTab({ note, onClose }: { note: Note; onClose: () => void }) {
   function run(format: ExportFormat) {
     onClose();
     const active = getActiveNote();
-    exportNote(note, format, active && active.note.id === note.id ? active.editor?.getJSON() : undefined).catch((err) => {
+    const open = active && active.note.id === note.id ? active : null;
+    exportNote(note, format, (open?.editor ?? open?.canvasEditor)?.getJSON(), open?.canvasIndex?.()).catch((err) => {
       console.error(err);
       void alertDialog(`Export fehlgeschlagen${err instanceof Error && err.message ? `: ${err.message}` : '.'} Versuch es noch einmal oder wähle ein anderes Format.`);
     });
   }
   return (
     <div className="b-pop-list">
-      {exportFormats.map((f) => (
+      {exportFormatsFor(noteKind(note)).map((f) => (
         <button key={f.format} type="button" className="b-pop-item" onClick={() => run(f.format)}>
           <Icon name={FORMAT_ICON[f.format]} className="b-pop-icon" /> {f.label.replace(' …', '')}
         </button>
