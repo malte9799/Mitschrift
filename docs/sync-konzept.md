@@ -362,7 +362,7 @@ Anzahl und Größe der verschlüsselten Objekte, Zeitpunkte. Keine Titel, Tags, 
   iCloud/Dropbox).
 - Migration: Beim Aktivieren werden vorhandene Notizen einmalig in Y.Docs umgewandelt und hochgeladen.
 
-> **Prototyp (Stand der Umsetzung):** Ein Index-Y.Doc je Bereich (`notes`: Map je Notiz mit Metadaten, Tags noch nicht),
+> **Prototyp (Stand der Umsetzung):** Ein Index-Y.Doc je Bereich (`notes`: Map je Notiz mit Metadaten; `folders`: Ordner mit Aussehen; `tags`: Tag-ID → Name und Farbe, `null` = gelöscht, `into` = in einem anderen Tag aufgegangen, siehe `src/sync/tags.ts`),
 > ein Y.Doc je Notiz (Feld `default`, lazy). Dokument-ID für den Server = HMAC des Schlüssels `index`/`n:<Notiz-ID>`;
 > der Klartext-Schlüssel steckt verschlüsselt in der Nachricht. Schlüssel: 32 Byte im Einladungslink, per HKDF in
 > AES-GCM- und HMAC-Schlüssel getrennt. Seeding nur für Notizen, die der Index noch nicht kennt (nach dem ersten

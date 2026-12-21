@@ -35,20 +35,44 @@ describe('Eigene Routen: Ursprung und Inhaltstyp', () => {
   const env = {} as Env;
   const mk = (method: string, headers: Record<string, string>, body?: string, path = '/api/unlock') => new Request(`${PROD_ORIGIN}${path}`, { method, headers, body });
   const json = { 'Content-Type': 'application/json' };
-  it('mit Cookie muss der Origin bekannt sein', () => {
-    expect(guardCustomRoute(mk('POST', { ...json, Cookie: 'a=b' }, '{}'), env)?.status).toBe(403);
-    expect(guardCustomRoute(mk('POST', { ...json, Cookie: 'a=b', Origin: 'https://evil.example' }, '{}'), env)?.status).toBe(403);
-    expect(guardCustomRoute(mk('POST', { ...json, Cookie: 'a=b', Origin: PROD_ORIGIN }, '{}'), env)).toBeNull();
+  it('mit Cookie muss der Origin bekannt sein', async () => {
+    expect((await guardCustomRoute(mk('POST', { ...json, Cookie: 'a=b' }, '{}'), env))?.status).toBe(403);
+    expect((await guardCustomRoute(mk('POST', { ...json, Cookie: 'a=b', Origin: 'https://evil.example' }, '{}'), env))?.status).toBe(403);
+    expect(await guardCustomRoute(mk('POST', { ...json, Cookie: 'a=b', Origin: PROD_ORIGIN }, '{}'), env)).toBeNull();
   });
-  it('Bearer ohne Cookie braucht keinen Origin; GET und Webhook sind frei', () => {
-    expect(guardCustomRoute(mk('POST', { ...json, Authorization: 'Bearer x' }, '{}'), env)).toBeNull();
-    expect(guardCustomRoute(mk('GET', { Cookie: 'a=b' }), env)).toBeNull();
-    expect(guardCustomRoute(mk('POST', { 'Content-Type': 'text/plain' }, 'raw', '/api/billing/webhook/polar'), env)).toBeNull();
+  it('Bearer ohne Cookie braucht keinen Origin; GET und Webhook sind frei', async () => {
+    expect(await guardCustomRoute(mk('POST', { ...json, Authorization: 'Bearer x' }, '{}'), env)).toBeNull();
+    expect(await guardCustomRoute(mk('GET', { Cookie: 'a=b' }), env)).toBeNull();
+    expect(await guardCustomRoute(mk('POST', { 'Content-Type': 'text/plain' }, 'raw', '/api/billing/webhook/polar'), env)).toBeNull();
   });
-  it('Inhalt nur als JSON', () => {
-    expect(guardCustomRoute(mk('POST', { 'Content-Type': 'text/plain' }, '{}'), env)?.status).toBe(415);
-    expect(guardCustomRoute(mk('POST', {}, '{}'), env)?.status).toBe(415);
-    expect(guardCustomRoute(mk('DELETE', { Cookie: 'a=b', Origin: PROD_ORIGIN }), env)).toBeNull();
+  it('Inhalt nur als JSON', async () => {
+    expect((await guardCustomRoute(mk('POST', { 'Content-Type': 'text/plain' }, '{}'), env))?.status).toBe(415);
+    expect((await guardCustomRoute(mk('POST', {}, '{}'), env))?.status).toBe(415);
+    expect(await guardCustomRoute(mk('DELETE', { Cookie: 'a=b', Origin: PROD_ORIGIN }), env)).toBeNull();
+  });
+});
+
+describe('Eigene Routen: leerer POST ohne Content-Type (Sync-Ticket)', () => {
+  // Cloudflare liefert bei `Content-Length: 0` einen leeren Stream statt `null`.
+  const stream = (...chunks: string[]) =>
+    new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const x of chunks) c.enqueue(new TextEncoder().encode(x));
+        c.close();
+      },
+    });
+  const mk = (body: ReadableStream | undefined) =>
+    new Request(`${PROD_ORIGIN}/api/user/ticket`, { method: 'POST', headers: { Cookie: 'a=b', Origin: PROD_ORIGIN }, body, duplex: 'half' } as RequestInit);
+  it('ohne Inhalt geht durch, ob als null oder als leerer Stream', async () => {
+    expect(await guardCustomRoute(mk(undefined), {} as Env)).toBeNull();
+    const req = mk(stream());
+    expect(req.body).not.toBeNull();
+    expect(await guardCustomRoute(req, {} as Env)).toBeNull();
+    expect(await req.text()).toBe('');
+  });
+  it('mit Inhalt ohne Content-Type bleibt 415, auch nach einem leeren ersten Block', async () => {
+    expect((await guardCustomRoute(mk(stream('{}')), {} as Env))?.status).toBe(415);
+    expect((await guardCustomRoute(mk(stream('', '{}')), {} as Env))?.status).toBe(415);
   });
 });
 

@@ -2,6 +2,7 @@ import type * as Y from 'yjs';
 import { emitExternalChange } from '@/storage/changes';
 import { getActiveAdapter, type NotePatch, type SyncHooks } from '@/storage';
 import type { Note, StorageAdapter } from '@/storage/types';
+import { tagResolver } from './tags';
 import { type Applier, type NoteMeta, type SyncEngine } from './engine';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -16,9 +17,10 @@ function putSynced(a: StorageAdapter, id: string, patch: Partial<Note>) {
   return a.putSynced ? a.putSynced(id, patch) : a.updateNote(id, patch);
 }
 
-function fields(meta: NoteMeta) {
+/** Metadaten für den Speicher; Tags zeigen schon auf das, was nach Löschen und Zusammenführen gilt (siehe `tags.ts`). */
+function fields(meta: NoteMeta, tags: (t: string[]) => string[]) {
   const { deleted: _d, ...rest } = meta;
-  return rest;
+  return rest.tags ? { ...rest, tags: tags(rest.tags) } : rest;
 }
 
 /**
@@ -30,6 +32,7 @@ export function createApplier(engine: () => SyncEngine, adapter: () => StorageAd
     async metaChanged(ids, opts) {
       const e = engine();
       const changed: string[] = [];
+      const resolve = tagResolver(e.index);
       for (const id of ids) {
         const meta = e.getMeta(id);
         if (!meta) continue;
@@ -48,12 +51,12 @@ export function createApplier(engine: () => SyncEngine, adapter: () => StorageAd
         if (!local) local = await adapter().restoreNote(id);
         if (!local) {
           const content = await e.readContent(id);
-          await adapter().createNote({ id, ...fields(meta), content } as NotePatch);
+          await adapter().createNote({ id, ...fields(meta, resolve), content } as NotePatch);
           changed.push(id);
           continue;
         }
         const patch: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(fields(meta))) {
+        for (const [k, v] of Object.entries(fields(meta, resolve))) {
           if (k === 'createdAt') continue;
           if (!same((local as unknown as Record<string, unknown>)[k] ?? null, v)) patch[k] = v;
         }

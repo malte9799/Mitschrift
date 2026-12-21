@@ -7,6 +7,7 @@ import type { SyncDb } from './db';
 import { SyncEngine } from './engine';
 import { createFolderSync } from './folders';
 import { reconcileAll, watchExternalChanges, type ReconcileDeps } from './reconcile';
+import { createTagSync } from './tags';
 import type { Transport } from './transport';
 
 /**
@@ -55,6 +56,7 @@ export function createVaultSync(o: VaultSyncOptions): VaultSync {
     known: o.trackVanished ? { load: () => o.db.getMeta<{ at: number; ids: string[] }>('knownNotes'), save: (v) => o.db.putMeta('knownNotes', v) } : undefined,
   };
   const folders = createFolderSync({ engine: () => engine, adapter: o.adapter, db: o.db });
+  const tags = createTagSync({ engine: () => engine, adapter: o.adapter, applier, db: o.db });
   engine = new SyncEngine({
     keys: o.keys,
     db: o.db,
@@ -65,12 +67,13 @@ export function createVaultSync(o: VaultSyncOptions): VaultSync {
     listNotes: () => o.adapter().listNotes(),
     reconcile: async () => {
       await folders.run('first');
+      await tags.run('first');
       await reconcileAll(rdeps);
     },
     onNotice: o.onNotice,
     backoff: o.backoff,
   });
-  const hooks: SyncHooks = { ...createHooks(() => engine), afterFolders: () => void folders.run('local') };
+  const hooks: SyncHooks = { ...createHooks(() => engine), afterFolders: () => void folders.run('local'), afterTags: (merged) => void tags.run('local', merged) };
   let unwatch: (() => void) | null = null;
   return {
     engine,
@@ -87,8 +90,10 @@ export function createVaultSync(o: VaultSyncOptions): VaultSync {
       const off = [
         watchExternalChanges(rdeps),
         folders.watch(),
+        tags.watch(),
         onExternalChange((c) => {
           if (c.folders && c.source !== 'sync') void folders.run('outside');
+          if (c.tags && c.source !== 'sync') void tags.run('outside');
         }),
       ];
       unwatch = () => off.forEach((f) => f());

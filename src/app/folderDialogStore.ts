@@ -2,8 +2,8 @@
 export interface FolderDialogRequest {
   path?: string;
   parent?: string | null;
-  /** Diese Notiz gleich in den neuen Ordner legen. */
-  moveNote?: string;
+  /** Diese Notizen gleich in den neuen Ordner legen. */
+  moveNotes?: string[];
 }
 
 let current: FolderDialogRequest | null = null;

@@ -5,6 +5,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { pixelScale } from '@/app/docZoom';
 import { getPrefs, subscribePrefs } from '@/app/prefs';
 import { blinkCaret } from './caretBlink';
 
@@ -48,8 +49,11 @@ function caretView(view: EditorView) {
     const at = measure();
     caret.style.display = at ? '' : 'none';
     if (!at) return;
-    const origin = (caret.offsetParent ?? document.body).getBoundingClientRect();
-    caret.style.transform = `translate(${at.x - origin.left}px, ${at.y - origin.top}px)`;
+    const box = (caret.offsetParent ?? document.body) as HTMLElement;
+    const origin = box.getBoundingClientRect();
+    // Fenster-Maße → Pixel im gezoomten Dokument, sonst rutscht der Cursor bei jedem Zoom außer 100 % weg.
+    const scale = pixelScale(box);
+    caret.style.transform = `translate(${(at.x - origin.left) / scale}px, ${(at.y - origin.top) / scale}px)`;
     caret.style.setProperty('--caret-font', `${at.size}px`);
   }
 

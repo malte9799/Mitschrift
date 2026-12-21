@@ -425,7 +425,7 @@ export function MenuBar({ sidebarOpen, toggleSidebar }: MenuBarProps) {
           disabled: !note,
           action: () => active?.toggleStar(),
         },
-        { label: 'In Ordner verschieben', disabled: !note, submenu: note ? folderMenu(note, allNotes ?? [], folders) : [] },
+        { label: 'In Ordner verschieben', disabled: !note, submenu: note ? folderMenu([note], allNotes ?? [], folders) : [] },
         { label: 'Als Vorlage verwenden', checked: !!note?.template, disabled: !note, action: () => active?.toggleTemplate() },
         { label: 'Versionsverlauf …', disabled: !note, action: () => active?.openHistory() },
         { label: 'Teilen …', disabled: !note, action: () => note && requestShare(note.id) },

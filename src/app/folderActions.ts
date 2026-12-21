@@ -95,15 +95,22 @@ export async function moveNoteToFolder(id: string, folder: string | null) {
   notifyNotesChanged();
 }
 
-/** Untermenü „In Ordner verschieben“ (Kontextmenü, Ablage, Handy-Menü). */
-export function folderMenu(note: Note, notes: Note[], folders: string[]): CtxEntry[] {
-  const current = folderOf(note, notes);
+/** Untermenü „In Ordner verschieben“ (Kontextmenü, Ablage, Handy-Menü) – für eine oder mehrere Notizen. */
+export function folderMenu(moving: Note[], notes: Note[], folders: string[]): CtxEntry[] {
   // Eine Unterseite liegt nur über ihre oberste Notiz im Ordner – auch „derselbe“ Ordner ist für sie ein Ziel.
-  const isHere = (f: string | null) => !note.parentId && current === f;
+  const isHere = (n: Note, f: string | null) => !n.parentId && folderOf(n, notes) === f;
+  const entry = (label: string, f: string | null): CtxEntry => ({
+    label,
+    checked: moving.every((n) => isHere(n, f)),
+    action: () =>
+      void (async () => {
+        for (const n of moving) if (!isHere(n, f)) await moveNoteToFolder(n.id, f);
+      })(),
+  });
   return [
-    { label: 'Unsortiert', checked: isHere(null), action: () => void moveNoteToFolder(note.id, null) },
-    ...folders.map((f) => ({ label: folderLabel(f), checked: isHere(f), action: () => void moveNoteToFolder(note.id, f) })),
+    entry('Unsortiert', null),
+    ...folders.map((f) => entry(folderLabel(f), f)),
     CTX_SEP,
-    { label: 'Neuer Ordner …', action: () => openFolderDialog({ parent: null, moveNote: note.id }) },
+    { label: 'Neuer Ordner …', action: () => openFolderDialog({ parent: null, moveNotes: moving.map((n) => n.id) }) },
   ];
 }

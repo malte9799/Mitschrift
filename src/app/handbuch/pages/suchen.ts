@@ -46,7 +46,7 @@ const page: HandbuchPage = {
       p('Wenn du beim Mitschreiben aus einem Skript oder einer anderen Notiz abschreibst, willst du beide gleichzeitig sehen.'),
       h3('Tabs'),
       ul(
-        [kbd('⌘'), '-Klick (Windows: ', kbd('Strg'), '-Klick) oder Klick mit dem Mausrad auf eine Notiz in der Seitenleiste öffnet sie in einem neuen Tab. Die offenen Dokumente stehen als Tabs oben über dem Blatt; das Haus davor führt zurück zu Alle Dokumente, Aufgaben, Kalender und den anderen Ansichten.'],
+        ['Ein Klick mit dem Mausrad auf eine Notiz in der Seitenleiste (oder ', b('In neuem Tab öffnen'), ' im Rechtsklick-Menü) öffnet sie in einem neuen Tab. Die offenen Dokumente stehen als Tabs oben über dem Blatt; das Haus davor führt zurück zu Alle Dokumente, Aufgaben, Kalender und den anderen Ansichten.'],
         'Ein normaler Klick auf eine andere Notiz ersetzt den aktiven Tab – wie ein Link im Browser. Wer eine Notiz festhalten will, öffnet die nächste in einem neuen Tab.',
         ['Das ', b('×'), ' am Tab (oder ein Mausrad-Klick darauf) schließt ihn, das ', b('+'), ' legt eine neue Notiz in einem neuen Tab an. Bleibt nur ein Tab übrig, verschwindet die Leiste.'],
         'Die offenen Tabs bleiben auch nach einem Neustart erhalten (pro Gerät).',

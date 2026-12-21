@@ -29,12 +29,30 @@ export function originAllowed(origin: string, env: Pick<Env, 'ALLOW_LOCAL_ORIGIN
 }
 
 /**
+ * Hat die Anfrage wirklich Inhalt? `req.body !== null` reicht nicht: Cloudflare liefert auch bei einem leeren POST einen (leeren) Stream.
+ * Liest höchstens den ersten Block einer Kopie; die Anfrage selbst bleibt lesbar.
+ */
+async function hasContent(req: Request): Promise<boolean> {
+  if (req.body === null) return false;
+  const reader = req.clone().body!.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      if (value.byteLength > 0) return true;
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
+/**
  * Schutz gegen fremde Seiten für schreibende eigene Routen (Better Auth prüft seine eigenen selbst):
  * - mit Cookie muss der Origin bekannt sein (Bearer ohne Cookie, wie in der App, braucht keinen);
- * - Inhalte nur als JSON (ein Formular oder `text/plain` ohne Preflight geht so nicht durch).
+ * - Inhalte nur als JSON (ein Formular oder `text/plain` ohne Preflight geht so nicht durch); ohne Inhalt, z. B. beim Ticket, ist kein Content-Type nötig.
  * Der Webhook des Zahlungsanbieters hat weder Origin noch Cookie und prüft die Signatur.
  */
-export function guardCustomRoute(req: Request, env: Pick<Env, 'ALLOW_LOCAL_ORIGINS' | 'BETTER_AUTH_URL'>): Response | null {
+export async function guardCustomRoute(req: Request, env: Pick<Env, 'ALLOW_LOCAL_ORIGINS' | 'BETTER_AUTH_URL'>): Promise<Response | null> {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return null;
   const path = new URL(req.url).pathname;
   if (/^\/api\/billing\/webhook\//.test(path)) return null;
@@ -42,7 +60,7 @@ export function guardCustomRoute(req: Request, env: Pick<Env, 'ALLOW_LOCAL_ORIGI
     const origin = req.headers.get('Origin');
     if (!origin || !originAllowed(origin, env)) return new Response('Ungültiger Ursprung', { status: 403 });
   }
-  if (req.body !== null && !/^application\/json\b/i.test(req.headers.get('Content-Type') ?? '')) return new Response('Nur JSON erlaubt', { status: 415 });
+  if (!/^application\/json\b/i.test(req.headers.get('Content-Type') ?? '') && (await hasContent(req))) return new Response('Nur JSON erlaubt', { status: 415 });
   return null;
 }
 
