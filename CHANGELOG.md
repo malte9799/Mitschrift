@@ -2,7 +2,7 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
-## Unveröffentlicht
+## 1.4.0
 
 Zwei neue Notizarten: Präsentationen mit frei gestalteten Folien und Handschrift für Stift und Tablet. Beide sind gleich aufgebaut – Werkzeuge oben, Folien oder Seiten links, Einstellungen in der rechten Seitenleiste – und lassen sich auch als Block in normale Notizen setzen.
 
@@ -29,6 +29,13 @@ Zwei neue Notizarten: Präsentationen mit frei gestalteten Folien und Handschrif
 - **Sync:** Jeder Strich wird einzeln abgeglichen, sodass sich gleichzeitiges Schreiben auf zwei Geräten nicht gegenseitig überschreibt. Handschrift wird noch nicht durchsucht und nicht in Text umgewandelt.
 - **Importieren:** Ablage → Importieren → Handschrift … liest Xournal++ (.xopp), Xournal (.xoj), InkML (.inkml) und PDF ein. Striche, Farben, Textmarker und Papier kommen mit; was nicht übernommen wurde, steht danach in der Zusammenfassung. Am Handy steht der Eintrag unter „Mehr“.
 - **PDF beschriften:** Jede PDF-Seite wird ein Seitenhintergrund im Originalformat, auf dem du schreibst; Tinten-Anmerkungen im PDF werden zu echten Strichen. In einer bestehenden Handschrift fügt rechts Seite → PDF einfügen … die Seiten hinter der aktuellen ein. Die Hintergründe liegen vorerst nur auf dem Gerät, auf dem du importiert hast.
+
+### Sync
+- **Tags mit Name und Farbe:** Tags werden jetzt samt Name und Farbe abgeglichen; gleichnamige Tags von zwei Geräten werden zu einem. Dafür brauchen alle Geräte die neue Version.
+
+### Behoben
+- App und Web-Version blieben beim Sync seit dem 18.12. offline. Der Sync verbindet sich wieder.
+- Bei gezoomtem Dokument sitzt der Cursor wieder an der richtigen Stelle.
 
 ## 1.3.1
 
