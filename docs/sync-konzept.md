@@ -77,7 +77,7 @@ Nötige als Plugin und gehört uns (kein Auth-SaaS mit Nutzerlimit).
 | E-Mail-Versand | Resend oder Cloudflare Email (Free-Kontingent reicht lange). |
 
 **Tauri:** Cookies funktionieren vom `tauri://`-Origin aus nicht zuverlässig → Bearer-Token (Better-Auth-Plugin
-`bearer`), Token im Keychain des Systems. OAuth öffnet den System-Browser und kommt per Deep Link
+`bearer`), Token im Keychain des Systems (macOS: `secrets.json` im App-Ordner). OAuth öffnet den System-Browser und kommt per Deep Link
 `mitschrift://auth?...` zurück (Tauri-Plugin `deep-link`).
 
 **Web:** Cookie auf `notes.maltee.dev` (gleicher Origin wie die API), `SameSite=Lax`, `HttpOnly`, `Secure`.
@@ -234,7 +234,7 @@ Neue Geräte im Normalfall: Freigabe auf einem vorhandenen Gerät oder QR-Kopplu
 > - **Konto-Schlüssel (AMK)**: 32 Zufallsbytes je Konto, dazu ein X25519-Paar. Server (`account_keys`): öffentlicher Schlüssel,
 >   privater Schlüssel (mit dem AMK verschlüsselt), AMK verpackt mit dem **Wiederherstellungsschlüssel** (32 Zufallsbytes,
 >   angezeigt als Base32 in 13 Vierergruppen `XXXX-XXXX-…`). Auf dem Gerät liegt der AMK nie im localStorage, sondern in der
->   IndexedDB `mitschrift-keys`, verschlüsselt mit einem **nicht exportierbaren** WebCrypto-Geräteschlüssel (`CryptoKey`).
+>   IndexedDB `mitschrift-keys`, verschlüsselt mit einem **nicht exportierbaren** WebCrypto-Geräteschlüssel (`CryptoKey`). Ausnahme Mac-App: dort liegt der Geräteschlüssel als Bytes in `secrets.json` (0600) und ist für Programme desselben Benutzers lesbar; sonst fragte der Schlüsselbund nach jedem Update neu.
 >   Abweichung: Der AMK selbst ist kein `CryptoKey`, weil er für Kopplung und neuen Wiederherstellungsschlüssel als Rohbytes
 >   gebraucht wird; er steht nur kurz im Speicher.
 > - **Zustände nach der Anmeldung:** `setup` (Konto hat keine Schlüssel: erzeugen, Wiederherstellungsschlüssel einmal anzeigen,
@@ -542,7 +542,7 @@ Sync als ein großes Release (z. B. 0.7 „Beta“, auf Einladung), nicht häppc
 | Domain | `notes.maltee.dev/api/*` per Worker-Route (DNS-Eintrag muss proxied sein) |
 | Paketmanager | pnpm (umgestellt), `server/` wird ein Paket im pnpm-Workspace |
 | Auth (Phase 1, gebaut) | Better Auth im Worker, D1 (`server/migrations/`), E-Mail-Code + optionale OAuth-Anbieter, Cookie im Web / Bearer in Tauri |
-| Tauri-Login | E-Mail-Code; Bearer-Token (`set-auth-token`) im **Schlüsselbund des Systems** (`secret_get`/`secret_set`, Eintrag `mitschrift-sync-session`; Altbestand aus localStorage wandert einmal hinüber), im Arbeitsspeicher gehalten. Zusätzlich (gebaut): Knopf „Im Browser anmelden (Google, Apple, Passkey …)“ – System-Browser auf `/app-login`, Rückkehr per Deep Link `mitschrift://auth` (Beta: `mitschrift-beta`), Plugin `deep-link` + `single-instance`; Ablauf unten („App-Anmeldung über den Browser“, **Migration 0015 vor dem Deploy anwenden**). Die OAuth-Anbieter laufen auf dem Web-Ursprung, ihre Redirect-URIs bleiben unverändert; Passkeys ebenfalls dort (rpID `notes.maltee.dev`). Checkout und Kundenportal öffnen im System-Browser, nach der Rückkehr (Fokus) wird das Abo neu abgefragt. Links (Einladung, Freigabe, Kopplung) zeigen immer auf `https://notes.maltee.dev`. Entwicklungs-Builds der App reden mit `VITE_SYNC_API` (Vorgabe `http://localhost:8787`), nie mit der Produktion. |
+| Tauri-Login | E-Mail-Code; Bearer-Token (`set-auth-token`) im **Schlüsselbund des Systems** (`secret_get`/`secret_set`, Eintrag `mitschrift-sync-session`; Altbestand aus localStorage wandert einmal hinüber; auf macOS statt Schlüsselbund die Datei `secrets.json` im App-Ordner, Rechte 0600, weil der Schlüsselbund ohne Team-ID nach jedem Update neu fragt), im Arbeitsspeicher gehalten. Zusätzlich (gebaut): Knopf „Im Browser anmelden (Google, Apple, Passkey …)“ – System-Browser auf `/app-login`, Rückkehr per Deep Link `mitschrift://auth` (Beta: `mitschrift-beta`), Plugin `deep-link` + `single-instance`; Ablauf unten („App-Anmeldung über den Browser“, **Migration 0015 vor dem Deploy anwenden**). Die OAuth-Anbieter laufen auf dem Web-Ursprung, ihre Redirect-URIs bleiben unverändert; Passkeys ebenfalls dort (rpID `notes.maltee.dev`). Checkout und Kundenportal öffnen im System-Browser, nach der Rückkehr (Fokus) wird das Abo neu abgefragt. Links (Einladung, Freigabe, Kopplung) zeigen immer auf `https://notes.maltee.dev`. Entwicklungs-Builds der App reden mit `VITE_SYNC_API` (Vorgabe `http://localhost:8787`), nie mit der Produktion. |
 | Sync-Schalter | **Entfernt** (seit <unreleased>): Konto und Sync sind immer da, kein Schalter, kein `?beta=sync` nötig. `?beta=…` in alten Links wird aus der Adresse entfernt, der gespeicherte Schalter (`mitschrift:beta-sync`) beim Start gelöscht (`src/sync/legacyBeta.ts`). Gesynct wird weiterhin nur, wenn man angemeldet ist und Sync für den Vault eingeschaltet hat. |
 | Einladung | Link `#sync=<Bereich>.<Einladung>.<Einladungs-Geheimnis>` (ohne Schlüssel); einmalig, 7 Tage, Rolle Bearbeiten/Lesen; Beitritt braucht Anmeldung und eingerichtete Verschlüsselung. Besitzer-Gerät prüft den Nachweis und gibt den Bereichs-Schlüssel frei (Phase 2, gebaut). |
 | Krypto (Phase 2, gebaut) | X25519 aus `@noble/curves` (nicht WebCrypto, wegen WebKitGTK), AES-256-GCM/HKDF per WebCrypto; Sealed Box mit AAD; Nachrichten mit 2 Byte Schlüssel-Version; Dokument-IDs für immer an Version 1 gebunden |

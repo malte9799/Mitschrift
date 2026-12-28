@@ -50,7 +50,7 @@ Auf der Seite **Verbinden** in der Seitenleiste (`src/app/ConnectPage.tsx`, frü
   Anhänge (PDF, Bilder, Word, PowerPoint, Excel, Text). Ollama liest keine PDFs.
 - **Programme** – Kalender-Abos (iCal), Anki (AnkiConnect), GitHub (Link-Status, eigene Issues).
 
-API-Schlüssel, Token und Kalender-Adressen liegen im Schlüsselbund des Systems.
+API-Schlüssel, Token und Kalender-Adressen liegen im Schlüsselbund des Systems, auf macOS in einer nur für dich lesbaren Datei im App-Ordner.
 
 ## Kalender-Integrationen
 

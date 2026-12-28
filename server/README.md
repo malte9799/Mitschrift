@@ -43,7 +43,7 @@ Neue Migrationen: Dateien in `migrations/` ablegen und `db:migrate:remote` erneu
 
 ## Desktop-App gegen den lokalen Worker
 
-`pnpm app:dev` (= `tauri dev`, Vite auf :1420) spricht im Entwicklungsbuild nie mit der Produktion, sondern mit `VITE_SYNC_API` (Vorgabe `http://localhost:8787`, WebSocket entsprechend). Dafür muss der Worker laufen (`pnpm --filter mitschrift-sync-server dev`) und in `.dev.vars` `ALLOW_LOCAL_ORIGINS=1` stehen – das erlaubt `http://localhost:1420`; `tauri://localhost` und `http://tauri.localhost` (gebaute App) sind ohnehin zugelassen. Anmeldecode: im Log von `wrangler dev`. Das Sitzungs-Token liegt im Schlüsselbund (Eintrag `mitschrift-sync-session` des Dienstes `dev.maltee.notes`).
+`pnpm app:dev` (= `tauri dev`, Vite auf :1420) spricht im Entwicklungsbuild nie mit der Produktion, sondern mit `VITE_SYNC_API` (Vorgabe `http://localhost:8787`, WebSocket entsprechend). Dafür muss der Worker laufen (`pnpm --filter mitschrift-sync-server dev`) und in `.dev.vars` `ALLOW_LOCAL_ORIGINS=1` stehen – das erlaubt `http://localhost:1420`; `tauri://localhost` und `http://tauri.localhost` (gebaute App) sind ohnehin zugelassen. Anmeldecode: im Log von `wrangler dev`. Das Sitzungs-Token liegt im Schlüsselbund (Eintrag `mitschrift-sync-session` des Dienstes `dev.maltee.notes`), auf macOS in `~/Library/Application Support/dev.maltee.notes/secrets.json`.
 
 ## Täglicher Aufräum-Lauf (Cron)
 

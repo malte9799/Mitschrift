@@ -1,4 +1,4 @@
-//! Konnektoren der Desktop-App: Zugangsdaten im Schlüsselbund und ein lokaler MCP-Server für KI-Agenten.
+//! Konnektoren der Desktop-App: Zugangsdaten (Schlüsselbund, auf macOS eine geschützte Datei) und ein lokaler MCP-Server für KI-Agenten.
 //!
 //! Der Server nimmt nur JSON-RPC entgegen und reicht es an die Oberfläche weiter (`mcp://request`);
 //! dort liegen die Werkzeuge, damit Agenten denselben Speicher und dasselbe Notizformat benutzen wie die App.
@@ -21,10 +21,11 @@ const APP_ID: &str = "dev.maltee.notes";
 const PREFERRED_PORT: u16 = 47823;
 const MAX_BODY: u64 = 4 * 1024 * 1024;
 
-// ---------- Schlüsselbund ----------
+// ---------- Zugangsdaten ----------
 
-/// Nur diese Einträge darf die Oberfläche lesen und schreiben. `mitschrift-sync-session` ist das Sitzungs-Token des Sync-Kontos.
-const SECRETS: [&str; 5] = ["anthropic", "openai", "github", "ical", "mitschrift-sync-session"];
+/// Nur diese Einträge darf die Oberfläche lesen und schreiben. `mitschrift-sync-session` ist das Sitzungs-Token des Sync-Kontos,
+/// `device-key` der Geräteschlüssel (nur macOS, siehe `src/account/keystore.ts`).
+const SECRETS: [&str; 6] = ["anthropic", "openai", "github", "ical", "mitschrift-sync-session", "device-key"];
 
 /// Dienst im Schlüsselbund ist die Kennung der laufenden App: Die Beta (`dev.maltee.notes.beta`) hat eigene Einträge
 /// und fragt nicht nach denen der installierten App.
@@ -35,12 +36,45 @@ fn entry(app: &AppHandle, name: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(&app.config().identifier, name).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub fn secret_get(app: AppHandle, name: String) -> Result<Option<String>, String> {
-    match entry(&app, &name)?.get_password() {
+fn keychain_get(e: &keyring::Entry) -> Result<Option<String>, String> {
+    match e.get_password() {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+fn keychain_delete(e: &keyring::Entry) -> Result<(), String> {
+    match e.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// macOS: Datei statt Schlüsselbund (siehe secret_file.rs).
+#[cfg(target_os = "macos")]
+impl crate::secret_file::Legacy for keyring::Entry {
+    fn get(&self) -> Result<Option<String>, String> {
+        keychain_get(self)
+    }
+    fn delete(&self) -> Result<(), String> {
+        keychain_delete(self)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn secret_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("secrets.json"))
+}
+
+#[tauri::command]
+pub fn secret_get(app: AppHandle, name: String) -> Result<Option<String>, String> {
+    let e = entry(&app, &name)?;
+    #[cfg(target_os = "macos")]
+    return crate::secret_file::get(&secret_path(&app)?, &name, &e);
+    #[cfg(not(target_os = "macos"))]
+    {
+        keychain_get(&e)
     }
 }
 
@@ -48,13 +82,15 @@ pub fn secret_get(app: AppHandle, name: String) -> Result<Option<String>, String
 #[tauri::command]
 pub fn secret_set(app: AppHandle, name: String, value: String) -> Result<(), String> {
     let e = entry(&app, &name)?;
-    if value.is_empty() {
-        match e.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
+    #[cfg(target_os = "macos")]
+    return crate::secret_file::set(&secret_path(&app)?, &name, &value, &e);
+    #[cfg(not(target_os = "macos"))]
+    {
+        if value.is_empty() {
+            keychain_delete(&e)
+        } else {
+            e.set_password(&value).map_err(|e| e.to_string())
         }
-    } else {
-        e.set_password(&value).map_err(|e| e.to_string())
     }
 }
 
