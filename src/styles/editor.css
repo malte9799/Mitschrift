@@ -38,12 +38,11 @@
 }
 .c-editor-body .tiptap ul[data-type="taskList"] li[data-checked="true"] > div{color:var(--ink-faint);text-decoration:line-through}
 
-/* Aufgabenzeile mit Fälligkeitsdatum: Textbereich und Badge nebeneinander, Durchstreichen nur auf dem Text. */
-.c-editor-body .tiptap .b-task-due-body{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
-.c-editor-body .tiptap .b-task-due-body > [data-node-view-content]{flex:1;min-width:120px}
+/* Aufgabenzeile mit Fälligkeitsdatum: Badge rechts neben der ersten Zeile (auch bei Unteraufgaben am Rand), Durchstreichen nur auf dem Text. */
+.c-editor-body .tiptap .b-task-due-body{display:flow-root}
 .c-editor-body .tiptap li.b-task-due[data-checked="true"] .b-task-due-body > [data-node-view-content]{color:var(--ink-faint);text-decoration:line-through}
 .b-task-due-badge{
-  display:inline-flex;align-items:center;gap:5px;flex:none;margin-top:.15em;
+  display:inline-flex;align-items:center;gap:5px;float:right;margin:.15em 0 0 8px;
   padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--paper-2);
   font-size:12px;color:var(--ink-faint);cursor:pointer;white-space:nowrap;
 }
