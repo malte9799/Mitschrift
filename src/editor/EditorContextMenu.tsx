@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import { CTX_SEP, clipboardEntries, linkEntries, rightClickInSelection, showContextMenu, type CtxEntry } from '@/ui/contextMenu';
+import { tableContextEntries } from '@/blocks/table/tableActions';
 import { getBlockSelection, setBlockSelection } from './BlockSelection';
 import { deleteUnits, outermost, unitAt } from './blockUnits';
 import { alignEntries, clearFormatEntry, listEntries, markEntries, textStyleEntries } from './formatMenu';
@@ -44,6 +45,8 @@ export function EditorContextMenu({ editor, learning }: { editor: Editor; learni
         { label: 'Liste', submenu: listEntries(editor) },
         { label: 'Ausrichtung', submenu: alignEntries(editor) },
         clearFormatEntry(editor),
+        CTX_SEP,
+        ...(blocks.length ? [] : tableContextEntries(editor)),
         CTX_SEP,
         { label: 'Link hinzufügen …', disabled: !hasText || blocks.length > 0, action: () => window.dispatchEvent(new Event(OPEN_LINK_EVENT)) },
         { label: 'Als Begriff ins Glossar …', shortcut: '⇧⌘G', disabled: !hasText, action: () => termFromSelection(editor) },

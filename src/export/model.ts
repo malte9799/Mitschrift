@@ -283,6 +283,43 @@ export function tableRows(table: PMNode): PMNode[][] {
   return (table.content ?? []).map((row) => row.content ?? []);
 }
 
+const span = (v: unknown) => Math.max(1, Math.floor(Number(v)) || 1);
+
+/**
+ * Tabelle als lückenloses Raster für Formate ohne verbundene Zellen (Markdown, Text, RTF):
+ * Der Inhalt steht oben links, die übrigen Felder einer verbundenen Zelle bleiben leer –
+ * sonst rutschen die Zellen dahinter in die falsche Spalte.
+ */
+export function tableGrid(table: PMNode): PMNode[][] {
+  const rows = tableRows(table);
+  const grid: PMNode[][] = rows.map(() => []);
+  rows.forEach((row, r) => {
+    let c = 0;
+    for (const cell of row) {
+      while (grid[r][c]) c++;
+      const { colspan, rowspan } = cell.attrs ?? {};
+      const bottom = Math.min(rows.length, r + span(rowspan));
+      const right = c + span(colspan);
+      for (let y = r; y < bottom; y++) for (let x = c; x < right; x++) grid[y][x] = y === r && x === c ? cell : { type: cell.type, content: [] };
+      c = right;
+    }
+  });
+  return grid.map((row) => Array.from(row, (cell) => cell ?? { type: 'tableCell', content: [] }));
+}
+
+/** Eingestellte Spaltenbreiten in Prozent der Tabelle; null, wenn nicht jede Spalte eine hat. */
+export function tableColumnShares(table: PMNode): number[] | null {
+  const widths: number[] = [];
+  for (const cell of tableRows(table)[0] ?? []) {
+    const n = span(cell.attrs?.colspan);
+    const own = Array.isArray(cell.attrs?.colwidth) ? cell.attrs.colwidth : [];
+    for (let i = 0; i < n; i++) widths.push(Number(own[i]) || 0);
+  }
+  if (!widths.length || widths.some((w) => w <= 0)) return null;
+  const total = widths.reduce((a, w) => a + w, 0);
+  return widths.map((w) => Math.round((w / total) * 1000) / 10);
+}
+
 export function safeFilename(title: string): string {
   return untitled(title).replace(/[\\/:*?"<>|\n\r]+/g, '-').slice(0, 120);
 }

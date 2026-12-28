@@ -99,9 +99,9 @@ function block(n: PMNode, key: number): ReactNode {
     case 'tableRow':
       return <tr key={key}>{kids(n)}</tr>;
     case 'tableHeader':
-      return <th key={key}>{kids(n)}</th>;
+      return <th key={key} colSpan={n.attrs?.colspan ?? 1} rowSpan={n.attrs?.rowspan ?? 1}>{kids(n)}</th>;
     case 'tableCell':
-      return <td key={key}>{kids(n)}</td>;
+      return <td key={key} colSpan={n.attrs?.colspan ?? 1} rowSpan={n.attrs?.rowspan ?? 1}>{kids(n)}</td>;
     default:
       return n.content ? <div key={key}>{kids(n)}</div> : null;
   }

@@ -8,7 +8,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { applyStyle, contentStyleOf, svgDataUrl } from '@/blocks/svg/model';
 import { glossaryRows, plotSummary, plotSvg, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode, inkDoc } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableColumnShares, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode, inkDoc } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 import { gradientStyle, safeGradient } from '@/editor/highlight';
 
@@ -280,11 +280,14 @@ function block(n: PMNode, assets: Assets): string {
       return `<figure class="svg"${align}><div style="${w}${bg}${pad}${border}${opacity}"><img src="${svgDataUrl(svg)}" alt="${alt}"></div>${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ''}</figure>`;
     }
     case 'table': {
+      const rowStyle = (row?: PMNode) => (Number(row?.attrs?.height) ? ` style="height:${Number(row!.attrs!.height)}px"` : '');
       const rows = tableRows(n);
-      return `<table>${rows
+      const shares = tableColumnShares(n);
+      const cols = shares ? `<colgroup>${shares.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>` : '';
+      return `<table>${cols}${rows
         .map(
-          (r) =>
-            `<tr>${r
+          (r, i) =>
+            `<tr${rowStyle(n.content?.[i])}>${r
               .map((c) => {
                 const tag = c.type === 'tableHeader' ? 'th' : 'td';
                 const { colspan = 1, rowspan = 1 } = c.attrs ?? {};

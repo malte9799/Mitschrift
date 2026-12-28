@@ -4,7 +4,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { slideTexts, deckMarkdown } from '@/blocks/presentation/model';
 import { resolveCallout } from '@/editor/CalloutNode';
 import { glossaryRows, plotSummary, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode, inkPlaceholder } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableGrid, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode, inkPlaceholder } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 
 /** Markdown und reiner Text teilen sich den Aufbau, nur die Auszeichnung unterscheidet sich. */
@@ -356,7 +356,7 @@ function block(n: PMNode, ctx: Ctx): string {
     }
     case 'table': {
       const cellCtx = { ...ctx, inCell: true };
-      const rows = tableRows(n).map((r) => r.map((c) => blocks(c.content, cellCtx, md ? '<br>' : ' ')));
+      const rows = tableGrid(n).map((r) => r.map((c) => blocks(c.content, cellCtx, md ? '<br>' : ' ')));
       return table(rows, ctx);
     }
     case 'collection':

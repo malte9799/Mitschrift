@@ -419,6 +419,37 @@ const PATHS = {
       <path d="M3 4h18v6H3z" fill="currentColor" stroke="none" opacity=".35" />
     </>
   ),
+  headerCol: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="M3 4h6v16H3z" fill="currentColor" stroke="none" opacity=".35" />
+    </>
+  ),
+  cellMerge: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M6 12h4M8.5 10l2 2-2 2M18 12h-4M15.5 10l-2 2 2 2" />
+    </>
+  ),
+  cellSplit: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M12 5v14M6 12h3M15 12h3" />
+    </>
+  ),
+  tableRows: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M3 14.5h18" />
+    </>
+  ),
+  tableCols: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16M15 4v16" />
+    </>
+  ),
   checkbox: (
     <>
       <rect x="4" y="4" width="16" height="16" rx="4" />

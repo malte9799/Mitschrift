@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import type { Editor } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 import { Icon, type IconName } from '@/ui/Icon';
 import { openTermDialog } from '@/glossary/store';
 import { guessTerm } from '@/glossary/match';
@@ -119,7 +120,8 @@ export function Toolbar({ editor }: ToolbarProps) {
       pluginKey={TOOLBAR_KEY}
       className="c-editor-toolbar"
       onMouseDown={keepEditorFocus}
-      options={{ placement: 'top', offset: 8 }}
+      // Bei markierten Tabellenzellen Platz für den Spaltengriff lassen, der über der Tabelle sitzt.
+      options={{ placement: 'top', offset: () => (editor.state.selection instanceof CellSelection ? 22 : 8) }}
       // Nur bei Textauswahl – nicht, wenn ein ganzer Block (Diagramm, Quiz, Bild …) markiert ist.
       shouldShow={({ state, from, to, view }) =>
         from !== to &&

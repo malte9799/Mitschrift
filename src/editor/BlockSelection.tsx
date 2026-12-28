@@ -7,6 +7,8 @@ import { ownsKeys } from '@/ui/ownKeys';
 import { pixelScale } from '@/app/docZoom';
 import { blockUnits, caretAtUnitEnd, deleteUnits, isListItem, moveUnits, outermostCount, unitAt, unitRect, withDescendants, getBlockSelection, selectionKey } from './blockUnits';
 import { barSticky, setBarSticky } from './BlockBar';
+import { TABLE_UI } from '@/blocks/table/tableUi';
+import { isTouchInput } from '@/ui/lastPointer';
 
 export { getBlockSelection };
 
@@ -142,7 +144,7 @@ function stepSelection(editor: Editor, selected: number[], dir: 1 | -1) {
 }
 
 /** Klicks hier lassen Markierung und aktiven Block stehen: Optionsleiste, ihre Menüs, rechte Leiste. */
-const KEEP_SELECTION = '.c-block-bar,.b-pop,.note-panel,.dialog-backdrop';
+const KEEP_SELECTION = `.c-block-bar,.b-pop,.note-panel,.dialog-backdrop,${TABLE_UI}`;
 
 /** Markierungsfläche: knapp um den Inhalt (inkl. Aufzählungszeichen), oben/unten leicht eingerückt. */
 const HL_PAD_X = 10;
@@ -271,6 +273,9 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       if (t.closest('.b-toggle-chevron')) return null;
       // Fußnoten, Formeln & Co. im Fließtext öffnen direkt ihren Editor.
       if (t.closest('[data-interactive]') && editor.state.doc.nodeAt(block.pos)?.isTextblock) return null;
+      // Mit dem Finger geht es direkt in die Tabellenzelle: Der Umweg über „erst markieren, dann noch mal tippen“ kostet
+      // dort jeden Zellwechsel nach einer Pause, und die Optionsleiste hat Duplizieren und Löschen ohnehin.
+      if (isTouchInput() && t.closest('.tableWrapper td,.tableWrapper th')) return null;
       if (isContext(block)) return null;
       return { kind: 'block', pos: block.pos };
     }

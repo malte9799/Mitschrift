@@ -6,6 +6,7 @@ import type { AnyExtension } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { Icon } from '@/ui/Icon';
+import { TableControls } from '@/blocks/table/TableControls';
 import { collabNoteExtensions } from './extensions';
 
 /**
@@ -79,6 +80,7 @@ export function ShareEditor({ doc, awareness, editable, guest }: ShareEditorProp
     <div className={`c-editor share-editor${editable ? '' : ' is-readonly'}`}>
       <div className="c-editor-body">
         <EditorContent editor={editor} />
+        {editable && <TableControls editor={editor} />}
       </div>
     </div>
   );
