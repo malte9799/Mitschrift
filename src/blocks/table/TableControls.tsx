@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Editor } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -6,6 +6,7 @@ import { pixelScale } from '@/app/docZoom';
 import { barSticky, setBarSticky } from '@/editor/BlockBar';
 import { getBlockSelection } from '@/editor/blockUnits';
 import { Icon } from '@/ui/Icon';
+import type { Beside } from '@/blocks/collection/placeBeside';
 import { isTouchInput } from '@/ui/lastPointer';
 import { activeTable, editorBody, keepTableActive, measureTable, selectCells, tableAtDom, wrapperOf, type TableGeo } from './tableDom';
 import { layoutColumns } from './tableExtensions';
@@ -21,6 +22,7 @@ import {
   MIN_COL_WIDTH,
   MIN_ROW_HEIGHT,
   moveLines,
+  resizeWidths,
   selectRect,
   setColumnWidths,
   setRowHeight,
@@ -32,11 +34,20 @@ import {
 import { haptic } from '@/platform/haptic';
 
 /** So weit neben der Tabelle bleiben die Griffe für die Maus sichtbar (px). */
-const HOVER_MARGIN = 18;
+const HOVER_MARGIN = 28;
+/** So nah am rechten Rand wechselt der Zeilen-Griff nach rechts, erst so weit davon weg wieder nach links (px). */
+const RIGHT_ZONE = { enter: 64, leave: 112 };
+/** Dasselbe für den Spalten-Griff am unteren Rand. */
+const BOTTOM_ZONE = { enter: 28, leave: 52 };
 /** Ab so viel Weg ist es Ziehen statt Tippen. */
 const DRAG_THRESHOLD = { mouse: 4, touch: 8 };
 /** Am Rand der Tabelle bzw. des Fensters scrollt Ziehen weiter. */
 const EDGE = 36;
+/** Breite ziehen: erst so weit hinter dem rechten Rand wächst die Spalte von selbst weiter, höchstens so schnell (px je Frame). */
+const GROW_AFTER = 48;
+const GROW_MAX = 5;
+/** Breite ziehen: so nah an der Textbreite rastet die Tabelle darauf ein (px). */
+const SNAP = 10;
 
 /** Was gezeichnet wird: Tabelle, Maße und die Zelle, um die es geht. */
 interface Shown {
@@ -49,11 +60,15 @@ interface Shown {
   /** Zeilen/Spalten, die die Griffe greifen. */
   rowLines: [number, number];
   colLines: [number, number];
+  /** Maus am rechten Rand: Der Zeilen-Griff sitzt dann rechts. */
+  rowRight: boolean;
+  /** Maus am unteren Rand: Der Spalten-Griff sitzt dann unten. */
+  colBottom: boolean;
 }
 
 type Preview =
   | { kind: 'move'; axis: Axis; from: number; to: number; at: number | null; delta: number }
-  | { kind: 'width'; col: number; size: number }
+  | { kind: 'width'; col: number; size: number; snapped: boolean }
   | { kind: 'height'; row: number; size: number }
   | { kind: 'range' };
 
@@ -89,8 +104,8 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
  * Griffe an der aktiven Tabelle, für Maus und Finger derselbe Code (Pointer-Events):
  *
  * - Griff über der Spalte bzw. neben der Zeile: Tippen öffnet das Menü, Ziehen verschiebt.
- * - Rechte Kante der Spalte: Breite. Alle Breiten werden dabei festgehalten, es ändert sich nur diese Spalte –
- *   die Tabelle wird breiter oder schmaler und scrollt, wenn sie nicht mehr auf die Seite passt.
+ * - Rechte Kante der Spalte: Breite. Alle Breiten werden dabei festgehalten (siehe `resizeWidths`): Die letzte
+ *   Spalte ändert die Tabellenbreite, eine Linie dazwischen hält die Tabelle möglichst auf der Seite.
  * - Untere Kante der Zeile: Mindesthöhe (nur Maus; mit dem Finger über das Zeilen-Menü).
  * - Finger: zwei Punkte an den Ecken der Auswahl ziehen sie über mehrere Zellen auf.
  *
@@ -100,8 +115,10 @@ export function TableControls({ editor }: { editor: Editor }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [touch, setTouch] = useState(isTouchInput);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [menu, setMenu] = useState<{ axis: Axis; anchor: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ axis: Axis; anchor: HTMLElement; beside?: Beside } | null>(null);
   const hoverCell = useRef<HTMLElement | null>(null);
+  const nearRight = useRef(false);
+  const nearBottom = useRef(false);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   /** Während des Ziehens bleibt die gegriffene Zelle, egal was unter dem Zeiger liegt. */
@@ -141,6 +158,8 @@ export function TableControls({ editor }: { editor: Editor }) {
       geo,
       cell,
       sel,
+      rowRight: nearRight.current && !isTouchInput(),
+      colBottom: nearBottom.current && !isTouchInput(),
       colLines: inCols && !(inRows && width > 1) ? [sel.left, sel.right] : lineRange(table.map, 'col', cell.left, inRows ? cell.left + 1 : cell.right),
       rowLines: inRows && !(inCols && height > 1) ? [sel.top, sel.bottom] : lineRange(table.map, 'row', cell.top, inCols ? cell.top + 1 : cell.bottom),
     };
@@ -166,6 +185,20 @@ export function TableControls({ editor }: { editor: Editor }) {
       if (e.pointerType !== 'mouse' || e.buttons || dragging.current) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest('.c-table-ui')) return;
+      // Die Griffe wechseln die Seite, je nachdem, an welchem Rand die Maus ist.
+      const over = (t && editor.view.dom.contains(t) ? t.closest('.tableWrapper') : null) ?? hoverCell.current?.closest('.tableWrapper');
+      const table = over?.querySelector('table');
+      if (over && table && !menuOpen.current) {
+        const r = table.getBoundingClientRect();
+        const near = (gap: number, zone: typeof RIGHT_ZONE, was: boolean) => gap < (was ? zone.leave : zone.enter);
+        const right = near(Math.min(r.right, over.getBoundingClientRect().right) - e.clientX, RIGHT_ZONE, nearRight.current);
+        const bottom = near(r.bottom - e.clientY, BOTTOM_ZONE, nearBottom.current);
+        if (right !== nearRight.current || bottom !== nearBottom.current) {
+          nearRight.current = right;
+          nearBottom.current = bottom;
+          schedule();
+        }
+      }
       let cell = t && editor.view.dom.contains(t) ? t.closest<HTMLElement>('td,th') : null;
       if (cell && !cell.closest('.tableWrapper')) cell = null;
       if (!cell && hoverCell.current?.isConnected) {
@@ -206,7 +239,20 @@ export function TableControls({ editor }: { editor: Editor }) {
       schedule();
     }
 
+    /** Kanten und Griffe liegen neben der Tabelle, nicht in ihr: Seitliches Scrollen darüber an sie weiterreichen. */
+    function onWheel(e: WheelEvent) {
+      const s = shownRef.current;
+      if (!s || e.ctrlKey || !(e.target instanceof Element) || !e.target.closest('.c-table-ui')) return;
+      const by = (e.shiftKey && !e.deltaX ? e.deltaY : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0) * (e.deltaMode === 1 ? 16 : 1);
+      const wrapper = by && wrapperOf(editor.view, s.table.pos);
+      if (!wrapper || wrapper.scrollWidth <= wrapper.clientWidth) return;
+      // Sonst deutet der Browser die Geste als „zurück“.
+      e.preventDefault();
+      wrapper.scrollLeft += by;
+    }
+
     editor.on('transaction', schedule);
+    body?.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointerup', onUp);
@@ -216,6 +262,8 @@ export function TableControls({ editor }: { editor: Editor }) {
     window.addEventListener('resize', schedule);
     // Nur Scrollen im Editor-Körper (breite Tabellen) verschiebt etwas; die Seite nimmt die Griffe selbst mit.
     body?.addEventListener('scroll', schedule, true);
+    // Aufgeklappte breite Tabellen (tableReveal.ts) verschieben ihre Kanten erst am Ende der Bewegung endgültig.
+    body?.addEventListener('transitionend', schedule);
     schedule();
     return () => {
       cancelAnimationFrame(raf);
@@ -230,6 +278,8 @@ export function TableControls({ editor }: { editor: Editor }) {
       document.removeEventListener('focusout', schedule);
       window.removeEventListener('resize', schedule);
       body?.removeEventListener('scroll', schedule, true);
+      body?.removeEventListener('transitionend', schedule);
+      body?.removeEventListener('wheel', onWheel);
     };
   }, [editor, measure]);
 
@@ -240,7 +290,9 @@ export function TableControls({ editor }: { editor: Editor }) {
   function drag(
     e: ReactPointerEvent<HTMLElement>,
     opts: {
-      scroll: 'x' | 'y' | 'both';
+      scroll: 'x' | 'y' | 'both' | 'none';
+      /** Läuft in jedem Frame des Ziehens; `true`, wenn sich dadurch etwas geändert hat. */
+      tick?: (clientX: number) => boolean;
       begin?: () => void;
       move: (p: { x: number; y: number }, geo: TableGeo, table: TableRef) => void;
       drop: (table: TableRef) => void;
@@ -286,11 +338,12 @@ export function TableControls({ editor }: { editor: Editor }) {
         if (by) el[axis] += by;
         if (el[axis] !== before) moved = true;
       };
-      if (opts.scroll !== 'y') {
+      if (opts.tick?.(last.x)) moved = true;
+      if (opts.scroll === 'x' || opts.scroll === 'both') {
         const r = wrapper.getBoundingClientRect();
         push(wrapper, 'scrollLeft', last.x, Math.max(0, r.left), Math.min(window.innerWidth, r.right));
       }
-      if (opts.scroll !== 'x' && page) {
+      if ((opts.scroll === 'y' || opts.scroll === 'both') && page) {
         const r = page.getBoundingClientRect();
         push(page, 'scrollTop', last.y, Math.max(0, r.top), Math.min(window.innerHeight, r.bottom));
       }
@@ -352,10 +405,20 @@ export function TableControls({ editor }: { editor: Editor }) {
     if (isTouchInput() && !editor.isDestroyed) (editor.view.dom as HTMLElement).blur();
   };
 
+  /** Menü am Griff: nah am Zeiger, aber möglichst neben dem sichtbaren Teil der Tabelle. */
+  function besideTable(tablePos: number, x: number, y: number): Beside | undefined {
+    const wrapper = wrapperOf(editor.view, tablePos);
+    const table = wrapper?.querySelector('table')?.getBoundingClientRect();
+    if (!wrapper || !table) return;
+    const view = wrapper.getBoundingClientRect();
+    return { x, y, avoid: { left: Math.max(table.left, view.left), top: table.top, right: Math.min(table.right, view.right), bottom: table.bottom } };
+  }
+
   function startMove(e: ReactPointerEvent<HTMLElement>, axis: Axis) {
     const s = shownRef.current;
     if (!s) return;
     const anchor = e.currentTarget;
+    const point = { x: e.clientX, y: e.clientY };
     const [from, to] = axis === 'row' ? s.rowLines : s.colLines;
     const edgesOf = (geo: TableGeo) => (axis === 'row' ? geo.rows : geo.cols);
     const mark = (dragging: boolean) => selectCells(editor, s.table.pos, lineRect(s.table.map, axis, from, to), dragging);
@@ -384,9 +447,19 @@ export function TableControls({ editor }: { editor: Editor }) {
       cleanup: closeKeyboard,
       tap: () => {
         mark(false);
-        setMenu({ axis, anchor });
+        setMenu({ axis, anchor, beside: besideTable(s.table.pos, point.x, point.y) });
       },
     });
+  }
+
+  /** Rechtsklick auf den Griff: dasselbe Menü wie beim Klick, statt dem des Browsers. */
+  function openMenu(e: ReactMouseEvent<HTMLElement>, axis: Axis) {
+    e.preventDefault();
+    const s = shownRef.current;
+    if (!s || dragging.current) return;
+    const [from, to] = axis === 'row' ? s.rowLines : s.colLines;
+    selectCells(editor, s.table.pos, lineRect(s.table.map, axis, from, to));
+    setMenu({ axis, anchor: e.currentTarget, beside: besideTable(s.table.pos, e.clientX, e.clientY) });
   }
 
   function startWidth(e: ReactPointerEvent<HTMLElement>, col: number) {
@@ -394,25 +467,52 @@ export function TableControls({ editor }: { editor: Editor }) {
     const wrapper = s && wrapperOf(editor.view, s.table.pos);
     const tableEl = wrapper?.querySelector('table');
     const body = editorBody(editor.view);
-    if (!s || !tableEl || !body) return;
+    if (!s || !wrapper || !tableEl || !body) return;
     const before = s.geo.cols.slice(1).map((c, i) => Math.round(c - s.geo.cols[i]));
     let widths = before;
-    // Abstand zwischen Zeiger und Kante beim Drücken, damit die Kante nicht springt.
-    const grab = pointIn(body, e.clientX, e.clientY).x - s.geo.cols[col + 1];
+    // Die Breite folgt nur dem Weg des Zeigers. Aus der Spaltenposition gerechnet liefe sie davon, sobald die
+    // Tabelle dabei scrollt: Am rechten Ende verschiebt jede Änderung die Position gleich noch einmal.
+    const startX = pointIn(body, e.clientX, e.clientY).x;
+    let extra = 0;
+    // Summe der Spalten, bei der die Tabelle samt Rahmen genau so breit ist wie der Text.
+    const total = before.reduce((sum, w) => sum + w, 0);
+    const page = total + wrapper.clientWidth - tableEl.offsetWidth;
+    // Breite der gezogenen Spalte, bei der die Tabelle auf Textbreite kommt. Eine Linie mitten in einer
+    // Tabelle, die die Seite schon füllt, hält sie dort – da gibt es nichts einzurasten.
+    const fill = before[col] + page - total;
+    const canSnap = col === before.length - 1 || total < page - 1;
+    let snapped = false;
+    const downX = e.clientX;
     drag(e, {
-      scroll: 'x',
-      move: (p, geo) => {
-        const size = Math.round(clamp(p.x - grab - geo.cols[col], MIN_COL_WIDTH, MAX_COL_WIDTH));
-        widths = before.map((w, i) => (i === col ? size : w));
+      scroll: 'none',
+      tick: (clientX) => {
+        // Nie links vom Startpunkt: Am schmalen Fenster liegt die Kante schon in der Randzone, sonst wüchse sie beim Verkleinern.
+        const limit = Math.max(downX + 12, Math.min(window.innerWidth - GROW_AFTER, wrapper.getBoundingClientRect().right + GROW_AFTER));
+        const over = clientX - limit;
+        if (over <= 0 || widths[col] >= MAX_COL_WIDTH) return false;
+        extra += Math.min(GROW_MAX, 1 + over / 24);
+        return true;
+      },
+      move: (p) => {
+        let size = Math.round(clamp(before[col] + p.x - startX + extra, MIN_COL_WIDTH, MAX_COL_WIDTH));
+        const snap = canSnap && fill >= MIN_COL_WIDTH && fill <= MAX_COL_WIDTH && Math.abs(size - fill) <= SNAP;
+        if (snap) size = fill;
+        // Kurzes Ticken beim Einrasten – nur wo das Gerät es kann (Android; Apple-Geräte nicht).
+        if (snap && !snapped) haptic();
+        snapped = snap;
+        widths = resizeWidths(before, col, size, page);
         layoutColumns(tableEl, widths);
-        setPreview({ kind: 'width', col, size });
+        // Die gezogene Kante bleibt im sichtbaren Ausschnitt.
+        const now = shownRef.current && measureTable(editor.view, shownRef.current.table);
+        if (now && now.cols[col + 1] > now.viewRight) wrapper.scrollLeft += now.cols[col + 1] - now.viewRight;
+        setPreview({ kind: 'width', col, size, snapped });
       },
       drop: (table) => {
         editor.view.dispatch(setColumnWidths(editor.state.tr, table.pos, widths));
       },
       // Ob übernommen oder abgebrochen: danach gilt, was im Dokument steht.
       cleanup: () => {
-        const table = !editor.isDestroyed && wrapper && tableAtDom(editor.view, wrapper);
+        const table = !editor.isDestroyed && tableAtDom(editor.view, wrapper);
         if (table) layoutColumns(tableEl, columnWidths(table.node, table.map));
       },
     });
@@ -466,7 +566,7 @@ export function TableControls({ editor }: { editor: Editor }) {
   }
 
   if (!shown) return null;
-  const { geo, cell, sel, colLines, rowLines } = shown;
+  const { geo, cell, sel, colLines, rowLines, rowRight, colBottom } = shown;
   const { cols, rows, viewLeft, viewRight } = geo;
   const top = rows[0];
   const bottom = rows[rows.length - 1];
@@ -488,11 +588,12 @@ export function TableControls({ editor }: { editor: Editor }) {
         <button
           type="button"
           tabIndex={-1}
-          className={`c-table-grip is-col${moving?.axis === 'col' || menu?.axis === 'col' ? ' is-active' : ''}`}
-          style={{ top, ...wide(colFrom, colTo) }}
+          className={`c-table-grip is-col${colBottom ? ' is-bottom' : ''}${moving?.axis === 'col' || menu?.axis === 'col' ? ' is-active' : ''}`}
+          style={{ top: colBottom ? geo.viewBottom : top, ...wide(colFrom, colTo) }}
           aria-label="Spalte: tippen für Menü, ziehen zum Verschieben"
           title="Klicken für Menü, ziehen zum Verschieben"
           onPointerDown={(e) => startMove(e, 'col')}
+          onContextMenu={(e) => openMenu(e, 'col')}
         >
           <span>
             <Icon name="grip" />
@@ -503,11 +604,12 @@ export function TableControls({ editor }: { editor: Editor }) {
         <button
           type="button"
           tabIndex={-1}
-          className={`c-table-grip is-row${moving?.axis === 'row' || menu?.axis === 'row' ? ' is-active' : ''}`}
-          style={{ left, top: rows[rowLines[0]], height: rows[rowLines[1]] - rows[rowLines[0]] }}
+          className={`c-table-grip is-row${rowRight ? ' is-right' : ''}${moving?.axis === 'row' || menu?.axis === 'row' ? ' is-active' : ''}`}
+          style={{ left: rowRight ? right : left, top: rows[rowLines[0]], height: rows[rowLines[1]] - rows[rowLines[0]] }}
           aria-label="Zeile: tippen für Menü, ziehen zum Verschieben"
           title="Klicken für Menü, ziehen zum Verschieben"
           onPointerDown={(e) => startMove(e, 'row')}
+          onContextMenu={(e) => openMenu(e, 'row')}
         >
           <span>
             <Icon name="grip" />
@@ -556,8 +658,8 @@ export function TableControls({ editor }: { editor: Editor }) {
       )}
 
       {preview?.kind === 'width' && (
-        <div className="c-table-guide is-col" style={{ left: cols[preview.col + 1], top, height: bottom - top }}>
-          <span>{preview.size}</span>
+        <div className={`c-table-guide is-col${preview.snapped ? ' is-snapped' : ''}`} style={{ left: cols[preview.col + 1], top, height: bottom - top }}>
+          <span>{preview.snapped ? 'Seitenbreite' : preview.size}</span>
         </div>
       )}
       {preview?.kind === 'height' && (
@@ -584,7 +686,7 @@ export function TableControls({ editor }: { editor: Editor }) {
         </>
       )}
 
-      {menu && <LineMenu editor={editor} axis={menu.axis} anchor={menu.anchor} onClose={() => setMenu(null)} />}
+      {menu && <LineMenu editor={editor} axis={menu.axis} anchor={menu.anchor} beside={menu.beside} onClose={() => setMenu(null)} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/react';
 import { Icon } from '@/ui/Icon';
 import { pixelScale } from '@/app/docZoom';
+import { setBlockSelection } from './BlockSelection';
 import { moveUnits, unitAt, unitRect } from './blockUnits';
 import { haptic } from '@/platform/haptic';
 
@@ -52,6 +53,7 @@ export function DragHandle({ editor }: DragHandleProps) {
 
     function hide() {
       handleRef.current?.classList.remove('is-visible');
+      unpeek();
     }
 
     // Auf dem ganzen Fenster lauschen: Der Griff liegt links außerhalb des
@@ -67,7 +69,9 @@ export function DragHandle({ editor }: DragHandleProps) {
       if (!block) return;
       const blockRect = block.rect;
       const lineHeight = parseFloat(getComputedStyle(block.el).lineHeight) || 28;
-      const centered = CENTERED.has(editor.state.doc.nodeAt(block.pos)?.type.name ?? '');
+      const type = editor.state.doc.nodeAt(block.pos)?.type.name ?? '';
+      const centered = CENTERED.has(type);
+      handle.classList.toggle('is-table', type === 'table');
       const offset = Math.max(0, (centered ? blockRect.height : Math.min(lineHeight, blockRect.height)) / 2 - 14);
       handle.style.top = `${(blockRect.top - c.top) / pixelScale(container!) + offset}px`;
       handle.classList.add('is-visible');
@@ -137,7 +141,24 @@ export function DragHandle({ editor }: DragHandleProps) {
     };
   }, [editor]);
 
+  /** Über dem Griff einer Tabelle: Passt sie nicht in den Text, klappt sie ganz auf (tableReveal.ts). */
+  function peek() {
+    const pos = hoverPos.current;
+    const el = pos === null ? null : editor.view.nodeDOM(pos);
+    if (el instanceof HTMLElement && el.classList.contains('tableWrapper')) el.classList.add('is-peek');
+  }
+
+  function unpeek() {
+    (editor.view.dom as HTMLElement).querySelectorAll('.is-peek').forEach((el) => el.classList.remove('is-peek'));
+  }
+
+  /** Klick auf den Griff (ohne Ziehen): den ganzen Block markieren. */
+  function select() {
+    if (hoverPos.current !== null) setBlockSelection(editor, [hoverPos.current]);
+  }
+
   function onDragStart(e: React.DragEvent) {
+    unpeek();
     const pos = hoverPos.current;
     if (pos === null) return;
     const el = editor.view.nodeDOM(pos);
@@ -153,8 +174,8 @@ export function DragHandle({ editor }: DragHandleProps) {
 
   return (
     <>
-      <div ref={handleRef} className="c-editor-draghandle">
-        <span className="c-editor-draghandle-grip" draggable onDragStart={onDragStart} aria-label="Block verschieben">
+      <div ref={handleRef} className="c-editor-draghandle" onMouseEnter={peek} onMouseLeave={unpeek}>
+        <span className="c-editor-draghandle-grip" draggable onClick={select} onDragStart={onDragStart} aria-label="Block verschieben">
           <Icon name="grip" />
         </span>
       </div>

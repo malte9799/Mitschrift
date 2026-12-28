@@ -5,9 +5,10 @@ import { useEditorTick } from '@/editor/useEditable';
 import { BarButton, BarSep } from '@/editor/BlockBar';
 import { getBlockSelection, setBlockSelection } from '@/editor/BlockSelection';
 import { Popover } from '@/blocks/collection/Popover';
+import type { Beside } from '@/blocks/collection/placeBeside';
 import { useIsMobile } from '@/hooks/useMedia';
 import { Icon } from '@/ui/Icon';
-import { appendLine, cellActions, insertAfterSelection, lineActions, mergeSelection, selectionCanMerge, tableActions, type TableActions } from './tableActions';
+import { appendLine, cellActions, insertAfterSelection, lineActions, tableActions, type TableActions } from './tableActions';
 import { keepTableActive, measuredWidths, measureTable, selectLines } from './tableDom';
 import { lineRange, MAX_COL_WIDTH, MAX_ROW_HEIGHT, MIN_COL_WIDTH, MIN_ROW_HEIGHT, selectedTable, setColumnWidths, setRowHeight, tableRef, type Axis } from './tableModel';
 
@@ -17,11 +18,11 @@ import { lineRange, MAX_COL_WIDTH, MAX_ROW_HEIGHT, MIN_COL_WIDTH, MIN_ROW_HEIGHT
  * Menü der Tabelle: am Computer ein Popover am Anker, am Handy ein Blatt von unten. Das Popover taugt dort nicht –
  * es schließt beim Scrollen, und genau das passiert, wenn die Bildschirmtastatur zugeht.
  */
-export function TableMenuSurface({ anchor, title, onClose, children }: { anchor: HTMLElement; title: string; onClose: () => void; children: ReactNode }) {
+export function TableMenuSurface({ anchor, beside, title, onClose, children }: { anchor: HTMLElement; beside?: Beside; title: string; onClose: () => void; children: ReactNode }) {
   const mobile = useIsMobile();
   if (!mobile)
     return (
-      <Popover anchor={anchor} onClose={onClose} label={title}>
+      <Popover anchor={anchor} beside={beside} onClose={onClose} label={title}>
         {children}
       </Popover>
     );
@@ -139,10 +140,10 @@ function SizeStepper({ editor, axis }: { editor: Editor; axis: Axis }) {
 }
 
 /** Menü der markierten Zeile(n) bzw. Spalte(n). */
-export function LineMenu({ editor, axis, anchor, onClose }: { editor: Editor; axis: Axis; anchor: HTMLElement; onClose: () => void }) {
+export function LineMenu({ editor, axis, anchor, beside, onClose }: { editor: Editor; axis: Axis; anchor: HTMLElement; beside?: Beside; onClose: () => void }) {
   useEditorTick(editor);
   return (
-    <TableMenuSurface anchor={anchor} title={axis === 'row' ? 'Zeile' : 'Spalte'} onClose={onClose}>
+    <TableMenuSurface anchor={anchor} beside={beside} title={axis === 'row' ? 'Zeile' : 'Spalte'} onClose={onClose}>
       <SizeStepper editor={editor} axis={axis} />
       <ActionList actions={lineActions(editor, axis)} onClose={onClose} />
     </TableMenuSurface>
@@ -159,7 +160,7 @@ interface TableOptionsProps {
   inCell: boolean;
 }
 
-type OpenMenu = { kind: Axis | 'cell' | 'table'; anchor: HTMLElement };
+type OpenMenu = { kind: Axis | 'table'; anchor: HTMLElement };
 
 /** Optionen der Tabelle in der Block-Leiste: je nachdem, ob die Tabelle markiert ist oder der Cursor in einer Zelle steht. */
 export function TableOptions({ editor, pos, inCell }: TableOptionsProps) {
@@ -186,11 +187,6 @@ export function TableOptions({ editor, pos, inCell }: TableOptionsProps) {
   const menus = menu && (
     <>
       {(menu.kind === 'row' || menu.kind === 'col') && <LineMenu editor={editor} axis={menu.kind} anchor={menu.anchor} onClose={close} />}
-      {menu.kind === 'cell' && (
-        <TableMenuSurface anchor={menu.anchor} title="Zellen" onClose={close}>
-          <ActionList actions={cellActions(editor)} onClose={close} />
-        </TableMenuSurface>
-      )}
       {menu.kind === 'table' && tableRef(editor.state.doc, pos) && (
         <TableMenuSurface anchor={menu.anchor} title="Tabelle" onClose={close}>
           <ActionList actions={tableActions(editor, pos).map((a) => a && (inCell ? a : { ...a, run: marked(a.run) }))} onClose={close} />
@@ -222,11 +218,7 @@ export function TableOptions({ editor, pos, inCell }: TableOptionsProps) {
       )}
       <BarButton icon="tableRows" label="Zeile bearbeiten" text="Zeile" chevron active={menu?.kind === 'row'} onClick={toggle('row')} />
       <BarButton icon="tableCols" label="Spalte bearbeiten" text="Spalte" chevron active={menu?.kind === 'col'} onClick={toggle('col')} />
-      {selectionCanMerge(editor) ? (
-        <BarButton icon="cellMerge" label="Zellen verbinden" text="Verbinden" onClick={() => mergeSelection(editor)} />
-      ) : (
-        <BarButton icon="cellMerge" label="Zellen verbinden und teilen" text="Zellen" chevron active={menu?.kind === 'cell'} onClick={toggle('cell')} />
-      )}
+      {cellActions(editor).map((action) => action && <BarButton key={action.label} icon={action.icon} label={action.label} text={action.label === 'Zelle teilen' ? 'Teilen' : 'Verbinden'} onClick={action.run} />)}
       {tableButton}
       {menus}
     </div>

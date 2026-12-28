@@ -43,7 +43,7 @@ const page: HandbuchPage = {
       p('Um mehrere Blöcke auf einmal zu bearbeiten, markierst du sie als Ganzes – statt nur ihren Text:'),
       ul(
         [b('Rechteck aufziehen:'), ' Klicke in einen leeren Bereich – den Rand neben dem Text oder unter der Notiz – und ziehe mit gedrückter Maustaste über die Blöcke. Alle überstrichenen Blöcke werden markiert.'],
-        [b('Klicken:'), ' Bei Blöcken wie Bildern, Tabellen oder Diagrammen markiert der erste Klick den ganzen Block, erst der zweite geht hinein. Mit ', kbd('⌘'), '-Klick nimmst du weitere Blöcke dazu, mit ', kbd('⇧'), '-Klick markierst du alles bis zur angeklickten Stelle.'],
+        [b('Klicken:'), ' Bei Blöcken wie Bildern oder Diagrammen markiert der erste Klick den ganzen Block, erst der zweite geht hinein. In Tabellenzellen geht es direkt hinein; die ganze Tabelle markiert ein Klick auf den Block-Griff (sechs Punkte) links. Mit ', kbd('⌘'), '-Klick nimmst du weitere Blöcke dazu, mit ', kbd('⇧'), '-Klick markierst du alles bis zur angeklickten Stelle.'],
         [b('Alles:'), ' ', kbd('⌘A'), ' markiert alle Blöcke der Notiz. (Im Codeblock markiert das erste ', kbd('⌘A'), ' nur den Code, ein zweites dann alles.)'],
       ),
       p('Mit markierten Blöcken kannst du:'),
