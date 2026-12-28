@@ -126,8 +126,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
 
-      # Ohne Zertifikat würde ad hoc signiert: macOS hielte jedes Update für eine neue App und fragte Schlüsselbund
-      # und Ordner erneut ab. Lieber abbrechen.
+      # Ohne Zertifikat würde ad hoc signiert: macOS hielte jedes Update für eine neue App und fragte die Ordner
+      # erneut ab. Lieber abbrechen.
       - name: Zertifikat vorhanden?
         if: matrix.system == 'mac'
         env:

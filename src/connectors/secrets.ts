@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
-/** Zugangsdaten liegen im Schlüsselbund des Systems, nie im Notiz-Ordner oder in `localStorage`. */
+/** Zugangsdaten liegen im Schlüsselbund des Systems (macOS: in einer nur für dich lesbaren Datei), nie im Notiz-Ordner oder in `localStorage`. */
 export type SecretName = 'anthropic' | 'openai' | 'github' | 'ical';
 
 export const getSecret = (name: SecretName) => invoke<string | null>('secret_get', { name });

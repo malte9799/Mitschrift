@@ -9,6 +9,8 @@ mod agents;
 pub mod connectors;
 #[cfg(desktop)]
 mod print;
+#[cfg(target_os = "macos")]
+mod secret_file;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_fs::FsExt;
