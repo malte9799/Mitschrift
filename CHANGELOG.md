@@ -2,6 +2,11 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Behoben
+- **Lösch-Nachfrage beim Sync:** Wurde eine Tabelle, ein Whiteboard oder ein anderer geschützter Block auf einem Gerät gelöscht, fragte auch jedes andere Gerät mit derselben Notiz nach – und „Abbrechen“ holte den Block dort zurück. Jetzt fragt nur das Gerät, auf dem du löschst; überall sonst verschwindet der Block still.
+
 ## 1.4.0
 
 Zwei neue Notizarten: Präsentationen mit frei gestalteten Folien und Handschrift für Stift und Tablet. Beide sind gleich aufgebaut – Werkzeuge oben, Folien oder Seiten links, Einstellungen in der rechten Seitenleiste – und lassen sich auch als Block in normale Notizen setzen.

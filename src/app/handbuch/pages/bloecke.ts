@@ -63,7 +63,7 @@ const page: HandbuchPage = {
       tip('Markierst du mehrere Blöcke desselben Typs – zum Beispiel drei Bilder – zeigt die Leiste die Optionen des ersten. Was du dort änderst, gilt dann für alle markierten. Mehrere markierte Bilder kannst du außerdem mit einem Klick zu einer Galerie zusammenfassen.'),
 
       h2('Schutz vor versehentlichem Löschen'),
-      p('Normaler Text verschwindet beim Löschen sofort. Bei aufwendigen Blöcken – Whiteboards, Tabellen, Sammlungen, Karteikarten und ähnlichen – fragt Mitschrift vorher nach, egal ob du per Taste, Ausschneiden oder Markierung löschst. Leere Whiteboards und Codeblöcke dürfen ohne Nachfrage weg.'),
+      p('Normaler Text verschwindet beim Löschen sofort. Bei aufwendigen Blöcken – Whiteboards, Tabellen, Sammlungen, Karteikarten und ähnlichen – fragt Mitschrift vorher nach, egal ob du per Taste, Ausschneiden oder Markierung löschst. Leere Whiteboards und Codeblöcke dürfen ohne Nachfrage weg. Gefragt wird nur dort, wo du löschst: Auf deinen anderen Geräten und bei Mitschreibenden verschwindet der Block einfach.'),
       warning('Hast du doch etwas zu viel gelöscht? ', kbd('⌘Z'), ' holt es zurück – auch ganze Blöcke.'),
 
       h2('Layout: Spalten und Inhaltsverzeichnis'),
