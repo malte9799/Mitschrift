@@ -81,8 +81,10 @@ export function TaskDueItemView({ node, editor, getPos, updateAttributes }: Node
           <button
             type="button"
             ref={badgeRef}
-            className={`b-task-due-badge${dueDate ? ' is-set' : ''}`}
+            className={`b-task-due-badge${dueDate ? ' is-set' : ''}${pickerAnchor ? ' is-open' : ''}`}
             contentEditable={false}
+            // Fokus im Text lassen: Sonst verschwindet der Knopf der Cursor-Zeile noch vor dem Klick.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setPickerAnchor(badgeRef.current)}
           >
             <Icon name={dueDate ? 'calendar' : 'clock'} />
