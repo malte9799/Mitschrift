@@ -137,18 +137,11 @@ export function selectionCanMerge(editor: Editor): boolean {
   return !!sel && canMerge(sel.table.map, sel.rect);
 }
 
-/** Einzelne Zelle: mit Nachbarn verbinden geht auch ohne vorher mehrere auszuwählen. */
+/** Was mit der Auswahl geht: mehrere Zellen verbinden, eine verbundene teilen – bei einer einfachen Zelle nichts. */
 export function cellActions(editor: Editor): TableActions {
-  const sel = selectedTable(editor.state);
-  if (!sel) return [];
-  const { rect, table } = sel;
-  const merge: TableAction[] = canMerge(table.map, rect)
-    ? [{ label: 'Zellen verbinden', icon: 'cellMerge', run: () => mergeSelection(editor) }]
-    : [
-        { label: 'Mit rechter Zelle verbinden', icon: 'cellMerge', disabled: rect.right >= table.map.width, run: () => mergeSelection(editor, { right: rect.right + 1 }) },
-        { label: 'Mit unterer Zelle verbinden', icon: 'cellMerge', disabled: rect.bottom >= table.map.height, run: () => mergeSelection(editor, { bottom: rect.bottom + 1 }) },
-      ];
-  return [...merge, { label: 'Zelle teilen', icon: 'cellSplit', disabled: !canSplit(editor.state), run: () => splitSelection(editor) }];
+  if (selectionCanMerge(editor)) return [{ label: 'Zellen verbinden', icon: 'cellMerge', run: () => mergeSelection(editor) }];
+  if (canSplit(editor.state)) return [{ label: 'Zelle teilen', icon: 'cellSplit', run: () => splitSelection(editor) }];
+  return [];
 }
 
 /** Einstellungen der ganzen Tabelle. */
@@ -186,10 +179,11 @@ export function tableContextEntries(editor: Editor): CtxEntry[] {
   if (!sel) return [];
   const entries = (list: TableActions): CtxEntry[] =>
     list.map((a) => (a ? { label: a.label, disabled: a.disabled, danger: a.danger, checked: a.checked, action: a.run } : CTX_SEP));
+  const cells = cellActions(editor);
   return [
     { label: 'Zeile', submenu: entries(lineActions(editor, 'row')) },
     { label: 'Spalte', submenu: entries(lineActions(editor, 'col')) },
-    { label: 'Zellen', submenu: entries(cellActions(editor)) },
+    ...(cells.length ? [{ label: 'Zellen', submenu: entries(cells) }] : []),
     { label: 'Tabelle', submenu: entries(tableActions(editor, sel.table.pos)) },
   ];
 }

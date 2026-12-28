@@ -14,6 +14,8 @@ export interface TableGeo {
   /** Sichtbarer Ausschnitt: Breite Tabellen scrollen in ihrem Rahmen. */
   viewLeft: number;
   viewRight: number;
+  /** Unterkante des Rahmens – unter einer breiten Tabelle liegt noch ihr Scrollbalken. */
+  viewBottom: number;
 }
 
 export function wrapperOf(view: EditorView, tablePos: number): HTMLElement | null {
@@ -64,7 +66,7 @@ export function measureTable(view: EditorView, table: TableRef): TableGeo | null
   });
   if (rows.length !== table.map.height + 1) return null;
   const w = wrapper.getBoundingClientRect();
-  return { cols: fill(cols), rows: fill(rows), viewLeft: x(w.left), viewRight: x(w.right) };
+  return { cols: fill(cols), rows: fill(rows), viewLeft: x(w.left), viewRight: x(w.right), viewBottom: y(w.bottom) };
 }
 
 /** Gezeichnete Breite jeder Spalte. */

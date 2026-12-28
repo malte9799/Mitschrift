@@ -214,6 +214,10 @@
   opacity:0;transition:opacity .15s,top .12s var(--ease);pointer-events:none;
 }
 .c-editor-draghandle.is-visible{opacity:1;pointer-events:auto}
+/* Neben Tabellen sitzt an der Kante der Zeilen-Griff – der Block-Griff rückt ihm aus dem Weg. */
+.c-editor-draghandle.is-table{margin-left:-14px}
+/* Beim Aufklappen rutscht die Tabelle unter den Griff – dann braucht er eine Fläche. */
+.c-editor-draghandle.is-table .c-editor-draghandle-grip:hover{background:var(--card);box-shadow:var(--shadow-sm)}
 @media (max-width:860px){.c-editor-draghandle{display:none}}
 .c-editor-draghandle-grip{
   display:flex;align-items:center;justify-content:center;width:28px;height:28px;
@@ -554,6 +558,18 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
   content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--accent) 14%,transparent);pointer-events:none;
 }
 .c-editor-body .tiptap .tableWrapper{overscroll-behavior-x:contain}
+/* Breite Tabellen: weiche Kante, wo noch etwas außerhalb liegt, und sanftes Aufklappen (tableReveal.ts). */
+@property --tbl-fade-l{syntax:"<length>";inherits:false;initial-value:0px}
+@property --tbl-fade-r{syntax:"<length>";inherits:false;initial-value:0px}
+@media screen and (min-width:861px){
+  .c-editor-body .tiptap .tableWrapper{
+    -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--tbl-fade-l),#000 calc(100% - var(--tbl-fade-r)),transparent);
+    mask-image:linear-gradient(to right,transparent,#000 var(--tbl-fade-l),#000 calc(100% - var(--tbl-fade-r)),transparent);
+    transition:margin .32s var(--ease),--tbl-fade-l .32s var(--ease),--tbl-fade-r .32s var(--ease);
+  }
+  .c-editor-body .tiptap .tableWrapper.has-more-left{--tbl-fade-l:44px}
+  .c-editor-body .tiptap .tableWrapper.has-more-right{--tbl-fade-r:44px}
+}
 
 /* Griffe an der Tabelle: liegen neben ihr im Editor-Körper, ihr Rahmen schneidet Überstehendes ab (TableControls.tsx) */
 .c-table-ui{position:absolute;left:0;top:0;width:0;height:0;z-index:6;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -570,6 +586,18 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
 .c-table-grip svg{width:12px;height:12px;flex:none}
 .c-table-grip.is-col svg{transform:rotate(90deg)}
 .c-table-grip:hover > span{color:var(--ink);background:var(--paper-2)}
+/* Maus: unsichtbar größere Trefferfläche, damit ein knapper Klick nicht auf der Seite oder in der Zelle landet.
+   Großzügig nach außen, nach innen nur wenig – dort liegt Text. */
+.c-table-ui:not(.is-touch) .c-table-grip > span{position:relative}
+.c-table-ui:not(.is-touch) .c-table-grip > span::before{content:"";position:absolute}
+.c-table-ui:not(.is-touch) .c-table-grip.is-col > span::before{inset:-9px -12px -3px}
+.c-table-ui:not(.is-touch) .c-table-grip.is-row > span::before{inset:-8px -3px -8px -10px}
+/* Rechts sitzt der Griff ganz außerhalb: Auf der Kante liegt das Ziehen der letzten Spaltenbreite. */
+.c-table-grip.is-row.is-right{transform:translateX(3px)}
+.c-table-ui:not(.is-touch) .c-table-grip.is-row.is-right > span::before{inset:-8px -10px -8px -1px}
+/* Unten ebenso: außerhalb, unter der Kante für die letzte Zeilenhöhe. */
+.c-table-grip.is-col.is-bottom{transform:translateY(2px)}
+.c-table-ui:not(.is-touch) .c-table-grip.is-col.is-bottom > span::before{inset:-1px -12px -9px}
 .c-table-grip.is-active > span{color:#fff;background:var(--accent);border-color:var(--accent)}
 .c-table-edge{touch-action:none}
 .c-table-edge.is-col{width:9px;transform:translateX(-50%);cursor:col-resize}
@@ -580,6 +608,8 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
 .c-table-ui:not(.is-touch) .c-table-edge:hover::after{opacity:1}
 .c-table-guide{pointer-events:none;background:var(--accent);border-radius:2px}
 .c-table-guide.is-col{width:3px;transform:translateX(-50%)}
+.c-table-guide.is-col.is-snapped{width:5px}
+.c-table-guide > span{white-space:nowrap}
 .c-table-guide.is-row{height:3px;transform:translateY(-50%)}
 .c-table-guide > span{
   position:absolute;right:6px;top:4px;padding:1px 6px;border-radius:5px;background:var(--accent);color:#fff;

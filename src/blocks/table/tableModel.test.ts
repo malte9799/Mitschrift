@@ -4,7 +4,7 @@ import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import { tableExtensions } from './tableExtensions';
-import { columnWidths, duplicateLines, insertLine, lineRange, mergeRect, moveLines, selectRect, setColumnWidths, setRowHeight, splitSelected, stepTarget, toggleHeader } from './tableModel';
+import { columnWidths, duplicateLines, insertLine, lineRange, mergeRect, moveLines, selectRect, setColumnWidths, setRowHeight, splitSelected, stepTarget, toggleHeader, resizeWidths } from './tableModel';
 
 const schema = getSchema([
   Node.create({ name: 'doc', topNode: true, content: 'block+' }),
@@ -198,5 +198,25 @@ describe('Verbinden und teilen', () => {
     let s = make('A:2x1', 'B C');
     s = s.apply(s.tr.setSelection(TextSelection.create(s.doc, 4)));
     expect(grid(s.apply(splitSelected(s)!).doc)).toEqual(['A _', 'B C']);
+  });
+});
+
+describe('resizeWidths', () => {
+  const full = [200, 200, 200];
+  it('Linie mitten in voller Tabelle: erst die Nachbarn, dann wird sie breiter', () => {
+    expect(resizeWidths(full, 0, 300, 600)).toEqual([300, 100, 200]);
+    expect(resizeWidths(full, 0, 450, 600)).toEqual([450, 48, 102]);
+    expect(resizeWidths(full, 0, 600, 600)).toEqual([600, 48, 48]);
+  });
+  it('schmaler ziehen gibt den Platz an die Nachbarspalte', () => {
+    expect(resizeWidths(full, 0, 150, 600)).toEqual([150, 250, 200]);
+  });
+  it('schmale Tabelle wächst erst bis zur Seitenbreite', () => {
+    expect(resizeWidths([100, 100, 100], 0, 250, 600)).toEqual([250, 100, 100]);
+    expect(resizeWidths([100, 100, 100], 0, 450, 600)).toEqual([450, 50, 100]);
+  });
+  it('letzte Spalte und überbreite Tabellen ändern nur eine Spalte', () => {
+    expect(resizeWidths(full, 2, 300, 600)).toEqual([200, 200, 300]);
+    expect(resizeWidths([400, 400], 0, 300, 600)).toEqual([300, 400]);
   });
 });

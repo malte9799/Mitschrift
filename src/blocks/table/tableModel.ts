@@ -349,3 +349,28 @@ export const canSplit = (state: EditorState) => splitCell(state);
 
 /** Mehr als eine Zelle im Bereich? */
 export const canMerge = (map: TableMap, rect: Rect) => map.cellsInRect(expandRect(map, rect)).length > 1;
+
+/**
+ * Breiten, nachdem Spalte `col` auf `size` gezogen wurde. Die letzte Spalte ändert nur sich selbst. Bei einer
+ * Linie dazwischen bleibt eine Tabelle, die auf die Seite (`page`) passt, so lange wie möglich dort: Die Spalten
+ * rechts geben Platz ab, die nächste zuerst, und erst wenn alle am Minimum sind, wird die Tabelle breiter. Füllt
+ * sie die Seite, bekommt beim Schmalerziehen die Nachbarspalte den frei werdenden Platz.
+ */
+export function resizeWidths(before: number[], col: number, size: number, page: number): number[] {
+  const widths = before.map((w, i) => (i === col ? size : w));
+  const total = before.reduce((sum, w) => sum + w, 0);
+  // 1 px Spiel für gerundete Messwerte. Breitere Tabellen scrollen ohnehin, dort ändert sich nur die gezogene Spalte.
+  if (col === before.length - 1 || total > page + 1) return widths;
+  const change = size - before[col];
+  if (change < 0) {
+    if (total >= page - 1) widths[col + 1] = Math.min(MAX_COL_WIDTH, before[col + 1] - change);
+    return widths;
+  }
+  let over = total + change - Math.max(page, total);
+  for (let i = col + 1; i < widths.length && over > 0; i++) {
+    const give = Math.min(over, Math.max(0, widths[i] - MIN_COL_WIDTH));
+    widths[i] -= give;
+    over -= give;
+  }
+  return widths;
+}
