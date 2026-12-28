@@ -2,7 +2,9 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
-## Unveröffentlicht
+## 1.5.0
+
+Tabellen lassen sich frei anpassen, Aufgaben in einem Zug abhaken, und beim Ziehen spürst du, wo etwas einrastet.
 
 ### Aufgaben
 - **Ruhigere Aufgabenlisten:** „Fällig …“ steht nicht mehr hinter jeder Aufgabe. Es erscheint unter der Maus oder in der Zeile, in der du gerade schreibst (am Handy: antippen). Gesetzte Daten bleiben immer sichtbar. Auch bei Unteraufgaben steht das Feld jetzt am rechten Rand statt eingerückt.
