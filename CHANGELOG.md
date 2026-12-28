@@ -2,6 +2,18 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Tabellen
+- **Spalten und Zeilen verschieben:** Über jeder Spalte und neben jeder Zeile sitzt jetzt ein Griff. Ziehen verschiebt die ganze Spalte oder Zeile, ein Klick darauf öffnet ein Menü zum Einfügen, Duplizieren, Leeren und Löschen. Dieselben Befehle stehen in der Optionsleiste und im Rechtsklick-Menü.
+- **Breite und Höhe einzeln einstellen:** Ziehst du an einer Spaltenkante, ändert sich nur diese Spalte; die Nachbarn bleiben, wie sie sind. Passt die Tabelle nicht mehr auf die Seite, scrollt sie seitlich. Neu sind eine einstellbare Zeilenhöhe sowie „Spalten gleich breit“ und „An Seitenbreite anpassen“ unter „Tabelle“.
+- **Zellen verbinden:** Mehrere markierte Zellen fasst „Verbinden“ in der Optionsleiste zusammen, „Zelle teilen“ trennt sie wieder. Eine einzelne Zelle lässt sich unter „Zellen“ direkt mit der rechten oder unteren verbinden. Neu ist auch eine Kopfspalte.
+- **Bedienung am Handy und Tablet:** Ein Tipp setzt den Cursor direkt in die Zelle. Verschieben, Breite ändern und Zellen auswählen (am runden Punkt an der Zellecke) gehen mit dem Finger, die Menüs öffnen sich als Blatt von unten.
+
+### Behoben
+- Am Handy lag die Optionsleiste hinter der Bildschirmtastatur, bei Tabellen und allen anderen Blöcken. Sie bleibt jetzt sichtbar.
+- Beim Export als Markdown, Text oder RTF rutschten Zellen neben einer verbundenen Zelle in die falsche Spalte. HTML und PDF übernehmen jetzt außerdem die eingestellten Spaltenbreiten.
+
 ## 1.4.0
 
 Zwei neue Notizarten: Präsentationen mit frei gestalteten Folien und Handschrift für Stift und Tablet. Beide sind gleich aufgebaut – Werkzeuge oben, Folien oder Seiten links, Einstellungen in der rechten Seitenleiste – und lassen sich auch als Block in normale Notizen setzen.

@@ -8,7 +8,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { applyStyle, contentStyleOf, svgDataUrl } from '@/blocks/svg/model';
 import { glossaryRows, plotSummary, plotSvg, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode, inkDoc } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableColumnShares, tableRows, untitled, type Assets, type ExportDoc, type PMMark, type PMNode, inkDoc } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 import { gradientStyle, safeGradient } from '@/editor/highlight';
 
@@ -281,7 +281,9 @@ function block(n: PMNode, assets: Assets): string {
     }
     case 'table': {
       const rows = tableRows(n);
-      return `<table>${rows
+      const shares = tableColumnShares(n);
+      const cols = shares ? `<colgroup>${shares.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>` : '';
+      return `<table>${cols}${rows
         .map(
           (r) =>
             `<tr>${r

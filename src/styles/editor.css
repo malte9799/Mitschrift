@@ -549,15 +549,86 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
 .c-editor-body .tiptap .tableWrapper tr:last-child > *{border-bottom:0}
 .c-editor-body .tiptap .tableWrapper th{background:var(--paper-2);font-weight:600;font-size:14px;color:var(--ink)}
 .c-editor-body .tiptap .tableWrapper td > * + *,.c-editor-body .tiptap .tableWrapper th > * + *{margin-top:.4em}
-.c-editor-body .tiptap .tableWrapper tr{animation:block-in .25s var(--ease) both}
 .c-editor-body .tiptap .tableWrapper tbody tr:hover td{background:color-mix(in srgb,var(--accent) 3%,transparent)}
 .c-editor-body .tiptap .selectedCell::after{
   content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--accent) 14%,transparent);pointer-events:none;
 }
-.c-editor-body .tiptap .column-resize-handle{
-  position:absolute;right:-2px;top:0;bottom:0;width:4px;background:var(--accent);pointer-events:none;z-index:2;
+.c-editor-body .tiptap .tableWrapper{overscroll-behavior-x:contain}
+
+/* Griffe an der Tabelle: liegen neben ihr im Editor-Körper, ihr Rahmen schneidet Überstehendes ab (TableControls.tsx) */
+.c-table-ui{position:absolute;left:0;top:0;width:0;height:0;z-index:6;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.c-table-ui > *{position:absolute}
+.c-table-grip{display:flex;align-items:center;justify-content:center;padding:0;border:0;background:none;cursor:grab;touch-action:none;pointer-events:none;-webkit-tap-highlight-color:transparent}
+.c-table-grip.is-col{height:16px;transform:translateY(-50%)}
+.c-table-grip.is-row{width:16px;transform:translateX(-50%)}
+/* Greifbar ist nur der Griff selbst, nicht die ganze Kante – dort liegt Text. */
+.c-table-grip > span{
+  display:flex;align-items:center;justify-content:center;width:26px;max-width:100%;height:14px;pointer-events:auto;
+  border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--ink-faint);box-shadow:var(--shadow-sm);
 }
-.c-editor-body .tiptap.resize-cursor{cursor:col-resize}
+.c-table-grip.is-row > span{width:14px;height:26px;max-height:100%}
+.c-table-grip svg{width:12px;height:12px;flex:none}
+.c-table-grip.is-col svg{transform:rotate(90deg)}
+.c-table-grip:hover > span{color:var(--ink);background:var(--paper-2)}
+.c-table-grip.is-active > span{color:#fff;background:var(--accent);border-color:var(--accent)}
+.c-table-edge{touch-action:none}
+.c-table-edge.is-col{width:9px;transform:translateX(-50%);cursor:col-resize}
+.c-table-edge.is-row{height:7px;transform:translateY(-50%);cursor:row-resize}
+.c-table-ui:not(.is-touch) .c-table-edge::after{content:"";position:absolute;background:var(--accent);opacity:0;transition:opacity .12s}
+.c-table-ui:not(.is-touch) .c-table-edge.is-col::after{left:3px;width:3px;top:0;bottom:0}
+.c-table-ui:not(.is-touch) .c-table-edge.is-row::after{top:2px;height:3px;left:0;right:0}
+.c-table-ui:not(.is-touch) .c-table-edge:hover::after{opacity:1}
+.c-table-guide{pointer-events:none;background:var(--accent);border-radius:2px}
+.c-table-guide.is-col{width:3px;transform:translateX(-50%)}
+.c-table-guide.is-row{height:3px;transform:translateY(-50%)}
+.c-table-guide > span{
+  position:absolute;right:6px;top:4px;padding:1px 6px;border-radius:5px;background:var(--accent);color:#fff;
+  font:600 11px/1.5 var(--sans);font-variant-numeric:tabular-nums;
+}
+.c-table-ghost{pointer-events:none;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:0 0 0 1.5px var(--accent)}
+body.is-table-dragging,body.is-table-dragging *{user-select:none;-webkit-user-select:none}
+/* Die Text-Leiste läge beim Ziehen über den Zeilen darüber. */
+body.is-table-dragging .c-editor-toolbar{visibility:hidden !important}
+
+/* Finger: gleiche Griffe, aber mit Fläche. Hängt an der Eingabeart, nicht an der Breite – auch das iPad braucht sie. */
+.c-table-ui.is-touch .c-table-grip.is-col{height:34px;transform:translateY(-72%)}
+.c-table-ui.is-touch .c-table-grip.is-row{width:34px;transform:translateX(-60%)}
+.c-table-ui.is-touch .c-table-grip > span{position:relative;width:34px;height:20px;border-radius:7px}
+.c-table-ui.is-touch .c-table-grip.is-row > span{width:18px;height:32px}
+.c-table-ui.is-touch .c-table-grip > span::before{content:"";position:absolute;inset:-8px}
+.c-table-ui.is-touch .c-table-edge.is-col{display:flex;align-items:center;justify-content:center;width:32px;height:36px;transform:translate(-50%,-70%)}
+.c-table-ui.is-touch .c-table-edge.is-col > span{width:6px;height:22px;border-radius:3px;background:var(--accent);box-shadow:0 0 0 2px var(--card)}
+.c-table-dot{width:36px;height:36px;transform:translate(-50%,-50%);touch-action:none}
+.c-table-dot::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2.5px var(--card),var(--shadow-sm)}
+
+/* Breite/Höhe im Zeilen- und Spalten-Menü */
+.c-table-size{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 4px 4px 10px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:14px}
+.c-table-size > span{flex:1;color:var(--ink-soft)}
+.c-table-size-auto{padding:4px 6px;border:0;border-radius:var(--radius-xs);background:none;color:var(--accent);font:500 13px var(--sans);cursor:pointer}
+.c-table-stepper{display:flex;align-items:center}
+.c-table-stepper button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:var(--radius-xs);background:none;color:var(--ink);cursor:pointer}
+.c-table-stepper button:hover:not(:disabled){background:var(--hover)}
+.c-table-stepper button:disabled{opacity:.35;cursor:default}
+.c-table-stepper svg{width:14px;height:14px}
+.c-table-stepper output{min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
+
+@media (max-width:760px){
+  /* Unter 16 px zoomt Safari beim Antippen die ganze Seite heran. */
+  .c-editor-body .tiptap .tableWrapper td,.c-editor-body .tiptap .tableWrapper th{font-size:16px}
+  /* Tabelle: Wörter statt Symbole – vier ähnliche Raster-Symbole nebeneinander erklären sich nicht. */
+  .c-table-bar .c-bar-btn.has-text{padding:0 8px}
+  .c-table-bar .c-bar-btn.has-text span{display:inline}
+  .c-table-bar .c-bar-btn.has-text > svg:first-child{display:none}
+  /* Blatt nur so hoch wie nötig und ohne Abdunkeln, damit man sieht, was sich an der Tabelle ändert. */
+  .c-table-sheet{height:auto;max-height:56dvh;animation:c-table-sheet-in .28s var(--ease)}
+  .c-table-sheet-backdrop.sheet-backdrop{background:transparent}
+  .c-table-sheet .b-pop-item{min-height:46px;font-size:16px;gap:12px}
+  .c-table-sheet .b-pop-icon{width:19px;height:19px}
+  .c-table-sheet .c-table-size{min-height:52px;font-size:16px}
+  .c-table-sheet .c-table-stepper button{width:44px;height:44px;background:var(--hover)}
+  .c-table-sheet .c-table-stepper output{min-width:52px}
+}
+@keyframes c-table-sheet-in{from{transform:translateY(100%)}}
 
 /* ---------- Optionsleiste markierter Blöcke ---------- */
 .c-block-bar{
@@ -606,6 +677,10 @@ button.c-ba-card:focus-visible,.c-ba-mini:focus-visible{outline:2px solid var(--
 .c-bar-select select{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:14px}
 .c-bar-select svg{width:12px;height:12px;opacity:.7}
 @media (max-width:560px){.c-bar-btn.has-text span{display:none}}
+@media (max-width:760px){
+  .c-block-bar{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .c-block-bar .c-bar-btn{min-width:40px;height:40px}
+}
 
 /* ---------- Randnotizen ---------- */
 .c-side-notes{position:absolute;left:0;top:0;width:0;height:0;z-index:5}

@@ -4,7 +4,7 @@ import type { QuizQuestion } from '@/blocks/quiz/QuizNode';
 import { slideTexts } from '@/blocks/presentation/model';
 import { resolveCallout, type CalloutColor } from '@/editor/CalloutNode';
 import { glossaryRows, plotSummary, timelineRows } from './extraBlocks';
-import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableRows, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode, inkPlaceholder } from './model';
+import { collectCollections, collectionTables, imageAsset, noteBlockAsParagraph, presentationLinkAsParagraph, presentationDeck, smartLinkAsParagraph, tableGrid, textOf, untitled, whiteboardTexts, type Assets, type ExportDoc, type PMMark, type PMNode, inkPlaceholder } from './model';
 import type { CollectionData } from '@/blocks/collection/model';
 
 /** A4 mit 2 cm Rand: nutzbare Breite in Twips (1/1440 Zoll). */
@@ -310,7 +310,7 @@ class RtfWriter {
         return this.para('Whiteboard', box, `\\b\\fs20\\cf${C.soft}\\keepn`, 60) + texts.map((t) => this.para(esc(t), { indent: box.indent + 240 }, '', 40)).join('');
       }
       case 'table': {
-        const rows = tableRows(n);
+        const rows = tableGrid(n);
         const header = rows[0]?.every((c) => c.type === 'tableHeader') ?? false;
         return this.table(
           rows.map((r) => r.map((c) => (c.content ?? []).map((p) => this.inline(p.content)).join('\\line '))),

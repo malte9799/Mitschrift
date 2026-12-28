@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@/ui/Icon';
 import { Popover } from '@/blocks/collection/Popover';
 import { TableOptions } from '@/blocks/table/TableMenu';
 import { useBarMode } from '@/debug/barMode';
+import { isTouchInput } from '@/ui/lastPointer';
 import { getBlockSelection, setBlockSelection } from './BlockSelection';
 import { deleteUnits, outermost } from './blockUnits';
 import { convertToGallery, mergeGalleries } from './convertToGallery';
@@ -70,7 +71,19 @@ class BarStore {
 const stores = new WeakMap<Editor, BarStore>();
 function barStore(editor: Editor): BarStore {
   let s = stores.get(editor);
-  if (!s) stores.set(editor, (s = new BarStore()));
+  if (!s) {
+    const store = (s = new BarStore());
+    stores.set(editor, store);
+    // Hier statt in der Leiste: Geteilte Seiten haben keine, merken sich die aktive Tabelle aber auch.
+    editor.on('transaction', ({ transaction: tr }) => {
+      if (!tr.docChanged || store.sticky === null) return;
+      // Nicht über `deleted`: Attribut-Änderungen (setNodeMarkup – Slider, Formel …) ersetzen die
+      // Rand-Token des Blocks, er gälte sonst als gelöscht. Steht dort noch derselbe Block, bleibt er aktiv.
+      const type = tr.before.nodeAt(store.sticky)?.type;
+      const pos = tr.mapping.map(store.sticky, -1);
+      store.sticky = type && tr.doc.nodeAt(pos)?.type === type ? pos : null;
+    });
+  }
   return s;
 }
 
@@ -368,6 +381,21 @@ export function BarSep() {
   return <span className="c-bar-sep" />;
 }
 
+const IOS = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
+
+/**
+ * Die Bildschirmtastatur verkleinert nur den sichtbaren Ausschnitt, nicht das Fenster: Ohne Ausgleich läge die Leiste
+ * genau dann dahinter, wenn man tippt. Sie rückt über die Tastatur – auf iOS an den oberen Rand des Ausschnitts, denn
+ * dort legt Safari über die Tastatur noch eine eigene Leiste, deren Höhe es nicht verrät. Am Computer bleibt alles beim CSS.
+ */
+function placeAboveKeyboard(bar: HTMLElement) {
+  const vv = window.visualViewport;
+  const full = document.documentElement.clientHeight;
+  const open = !!vv && isTouchInput() && vv.scale < 1.05 && full - vv.height > 120;
+  bar.style.top = open && IOS ? `${Math.round(vv.offsetTop + 8)}px` : '';
+  bar.style.bottom = !open ? '' : IOS ? 'auto' : `${Math.round(full - vv.height - vv.offsetTop + 8)}px`;
+}
+
 /** Die Leiste selbst – einmal pro Editor. */
 export function BlockBar({ editor }: { editor: Editor }) {
   const store = barStore(editor);
@@ -411,13 +439,6 @@ export function BlockBar({ editor }: { editor: Editor }) {
     };
     store.recompute = schedule;
     const onTransaction = ({ transaction: tr }: { transaction: import('@tiptap/pm/state').Transaction }) => {
-      if (tr.docChanged && store.sticky !== null) {
-        // Nicht über `deleted`: Attribut-Änderungen (setNodeMarkup – Slider, Formel …) ersetzen die
-        // Rand-Token des Blocks, er gälte sonst als gelöscht. Steht dort noch derselbe Block, bleibt er aktiv.
-        const type = tr.before.nodeAt(store.sticky)?.type;
-        const pos = tr.mapping.map(store.sticky, -1);
-        store.sticky = type && tr.doc.nodeAt(pos)?.type === type ? pos : null;
-      }
       // Cursor per Tastatur aus dem gemerkten Block bewegt: der Klick zählt nicht mehr.
       if (!tr.docChanged && tr.selectionSet && store.sticky !== null && editor.view.hasFocus()) {
         const node = editor.state.doc.nodeAt(store.sticky);
@@ -448,6 +469,7 @@ export function BlockBar({ editor }: { editor: Editor }) {
       if (bar) {
         bar.style.left = '';
         bar.style.top = '';
+        bar.style.bottom = '';
         bar.style.visibility = '';
       }
       return;
@@ -472,6 +494,7 @@ export function BlockBar({ editor }: { editor: Editor }) {
       const across = t.builtIn === 'mathInline' ? editor.view.dom.getBoundingClientRect() : r;
       const left = Math.max(8, Math.min(across.left + across.width / 2 - w / 2, window.innerWidth - w - 8));
       bar.style.left = `${Math.round(left)}px`;
+      placeAboveKeyboard(bar);
       // bar.style.top = `${Math.round(Math.min(r.bottom + 10, window.innerHeight - h - 14))}px`;
       // Block ganz aus dem Bild gescrollt: Leiste ausblenden.
       bar.style.visibility = r.bottom < 0 || r.top > window.innerHeight - h ? 'hidden' : '';

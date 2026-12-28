@@ -21,6 +21,7 @@ import { EditorContextMenu } from './EditorContextMenu';
 import { BlockSelection } from './BlockSelection';
 import { useSnippets } from '@/hooks/useSnippets';
 import { BlockBar } from './BlockBar';
+import { TableControls } from '@/blocks/table/TableControls';
 import { SideNotes, getSideNotes, parseSideNotes, sideNotesKey } from './sideNotes/model';
 import { SideNotesLayer } from './sideNotes/SideNotesLayer';
 import { SideNotesSync } from './sideNotes/sync';
@@ -264,6 +265,7 @@ export function NoteEditor({ noteId, content, onChange, learning, onEditorReady,
         <EditorContextMenu editor={editor} learning={learning} />
         {!learning && <BlockSelection editor={editor} />}
         {!learning && <BlockBar editor={editor} />}
+        {!learning && <TableControls editor={editor} />}
         {!learning && <InlineAtomEditor editor={editor} />}
       </div>
       <CodeWorkspaceHost editor={editor} />
