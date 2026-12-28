@@ -2,6 +2,11 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Behoben
+- **Mac: kein Passwort-Dialog mehr nach jedem Update.** macOS fragte nach jeder neuen Version mehrfach nach dem Passwort für den Schlüsselbund. Geräteschlüssel, Anmeldung und Zugangsdaten liegen auf dem Mac jetzt in einer Datei im App-Ordner, die nur dein Benutzerkonto lesen kann. Beim Umzug fragt macOS ein letztes Mal, einmal für jeden vorhandenen Eintrag (Geräteschlüssel, Anmeldung, GitHub …): jeweils „Immer erlauben“ wählen. Wer danach zu einer älteren Version zurückgeht, muss sich neu anmelden und Sync neu entsperren.
+
 ## 1.4.0
 
 Zwei neue Notizarten: Präsentationen mit frei gestalteten Folien und Handschrift für Stift und Tablet. Beide sind gleich aufgebaut – Werkzeuge oben, Folien oder Seiten links, Einstellungen in der rechten Seitenleiste – und lassen sich auch als Block in normale Notizen setzen.

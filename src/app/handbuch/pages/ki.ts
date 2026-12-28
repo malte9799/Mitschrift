@@ -53,7 +53,7 @@ const page: HandbuchPage = {
         [b('Anki'), 'Karten über das Menü „…“ im Assistenten an Anki übergeben (mit dem Add-on AnkiConnect).'],
         [b('GitHub'), 'Status verlinkter Issues und Pull Requests und deine offenen Aufgaben.'],
       ),
-      p('API-Schlüssel, Token und Kalender-Adressen liegen im Schlüsselbund deines Systems.'),
+      p('API-Schlüssel, Token und Kalender-Adressen liegen im Schlüsselbund deines Systems. Auf dem Mac liegen sie in einer Datei im App-Ordner, die nur dein Benutzerkonto lesen kann.'),
     ],
   }),
 };

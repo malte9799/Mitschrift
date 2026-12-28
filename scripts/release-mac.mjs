@@ -85,13 +85,13 @@ async function main() {
       if (!existsSync(keyFile)) die(`Signierschlüssel fehlt (${keyFile}). Ohne ihn nehmen installierte Apps das Update nicht an.`);
       env.TAURI_SIGNING_PRIVATE_KEY = readFileSync(keyFile, 'utf8');
     }
-    // Feste Signatur statt ad hoc: macOS merkt sich Schlüsselbund-Freigaben und Ordnerzugriffe für eine App über ihre
-    // Signatur. Ad hoc signiert ist jedes Update eine neue App und fragt alles erneut ab. Mit einem eigenen Zertifikat
-    // (selbst signiert genügt) bleiben die Freigaben über Updates hinweg erhalten.
+    // Feste Signatur statt ad hoc: macOS merkt sich Ordnerzugriffe für eine App über ihre Signatur. Ad hoc signiert ist
+    // jedes Update eine neue App und fragt alles erneut ab. Für den Schlüsselbund genügt ein selbst signiertes Zertifikat
+    // nicht (ohne Team-ID gilt die Freigabe nur für einen Build) – deshalb nutzt die Mac-App ihn nicht (secret_file.rs).
     if (!env.APPLE_SIGNING_IDENTITY) {
       const ids = sh('security', ['find-identity', '-p', 'codesigning']);
       if (ids.includes(`"${SIGNING_CERT}"`)) env.APPLE_SIGNING_IDENTITY = SIGNING_CERT;
-      else console.warn(`\n! Zertifikat „${SIGNING_CERT}“ fehlt – Build wird ad hoc signiert, macOS fragt nach dem Update erneut nach Schlüsselbund und Ordnern.`);
+      else console.warn(`\n! Zertifikat „${SIGNING_CERT}“ fehlt – Build wird ad hoc signiert, macOS fragt nach dem Update erneut nach den Ordnern.`);
     }
     if (env.APPLE_SIGNING_IDENTITY) console.log(`Signiere mit „${env.APPLE_SIGNING_IDENTITY}“.`);
     console.log('\nBaue universal (Apple Silicon + Intel) …');

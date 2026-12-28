@@ -33,7 +33,7 @@ export function DatenschutzPage() {
         <li>Deine Notizen, Einstellungen und Dateien liegen im Browser-Speicher (IndexedDB, localStorage) bzw. in dem Ordner, den du in der App wählst. Das bleibt auf deinem Gerät.</li>
         <li>Die App legt sich per Service Worker in den Browser-Cache, damit sie offline läuft.</li>
         <li>
-          <strong>Keine Cookies</strong>, außer für die Anmeldung beim Sync: ein Sitzungs-Cookie (<code>better-auth.session_token</code>), das nötig ist, um dich eingeloggt zu halten. Meldest du dich mit einem Passkey an oder legst einen an, kommt für höchstens 5 Minuten ein zweites, signiertes Cookie dazu (<code>better-auth-passkey</code>, HttpOnly); es verweist auf eine kurzlebige Anfrage auf unserem Server und verschwindet danach. In der Desktop-App (seit Version 0.8.0) liegt stattdessen ein Anmelde-Token im Schlüsselbund deines Systems, nicht im lokalen Speicher der App.
+          <strong>Keine Cookies</strong>, außer für die Anmeldung beim Sync: ein Sitzungs-Cookie (<code>better-auth.session_token</code>), das nötig ist, um dich eingeloggt zu halten. Meldest du dich mit einem Passkey an oder legst einen an, kommt für höchstens 5 Minuten ein zweites, signiertes Cookie dazu (<code>better-auth-passkey</code>, HttpOnly); es verweist auf eine kurzlebige Anfrage auf unserem Server und verschwindet danach. In der Desktop-App (seit Version 0.8.0) liegt stattdessen ein Anmelde-Token im Schlüsselbund deines Systems (auf dem Mac in einer nur für dein Benutzerkonto lesbaren Datei im App-Ordner), nicht im lokalen Speicher der App.
         </li>
         <li>
           Im lokalen Speicher steht der Eintrag <code>mitschrift:has-account</code>. Er vermerkt nur, dass auf diesem Gerät schon einmal ein Konto genutzt wurde. Ohne ihn fragt die App beim Start den Server gar nicht erst an.
@@ -86,7 +86,7 @@ export function DatenschutzPage() {
           <tr>
             <td>Desktop-App, nur wenn du es unter „Verbindungen“ einschaltest</td>
             <td>Anthropic oder OpenAI (KI), api.github.com, deine Kalender-Feeds; Ollama und Anki laufen auf deinem Rechner</td>
-            <td>Mit deinem eigenen Schlüssel bzw. Token: die Notizinhalte, die du der KI gibst (beim Assistenten: die offene Notiz mit Anhängen und passende Ausschnitte anderer Notizen), bzw. die GitHub-Abfrage. Das läuft direkt zwischen dir und dem Anbieter, nicht über uns. Die Zugangsdaten liegen im Schlüsselbund deines Systems.</td>
+            <td>Mit deinem eigenen Schlüssel bzw. Token: die Notizinhalte, die du der KI gibst (beim Assistenten: die offene Notiz mit Anhängen und passende Ausschnitte anderer Notizen), bzw. die GitHub-Abfrage. Das läuft direkt zwischen dir und dem Anbieter, nicht über uns. Die Zugangsdaten liegen im Schlüsselbund deines Systems (auf dem Mac in einer nur für dein Benutzerkonto lesbaren Datei).</td>
           </tr>
         </tbody>
       </table>

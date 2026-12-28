@@ -4,7 +4,8 @@ import { isMac } from '@/platform/openFile';
 
 /**
  * Hinweis zum Schlüsselbund-Dialog von macOS. Den Text des Systemdialogs kann die App nicht ändern; deshalb erklärt sie
- * hier, was er will: Der Geräteschlüssel für Konto und Sync liegt dort. Die Notizen selbst brauchen ihn nicht.
+ * hier, was er will: Der Geräteschlüssel für Konto und Sync zieht einmalig aus dem Schlüsselbund in eine geschützte Datei
+ * um (siehe `keystore.ts`). Die Notizen selbst brauchen ihn nicht.
  */
 export function KeychainBanner() {
   const status = useSyncExternalStore(subscribeKeychainStatus, getKeychainStatus, getKeychainStatus);
@@ -16,8 +17,8 @@ export function KeychainBanner() {
         <>
           <strong>{system} fragt nach dem Schlüsselbund</strong>
           <span>
-            Dort liegt der Schlüssel, mit dem Mitschrift dein Konto und den Sync auf diesem Gerät verschlüsselt. Bitte „Immer erlauben“ wählen. Deine
-            Notizen brauchen ihn nicht und bleiben offen.
+            Mitschrift holt dort einmalig den Schlüssel für Konto und Sync ab, damit nach Updates nicht mehr gefragt wird. Bitte „Immer erlauben“
+            wählen. Deine Notizen brauchen ihn nicht und bleiben offen.
           </span>
         </>
       ) : (
