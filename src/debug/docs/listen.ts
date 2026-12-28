@@ -4,9 +4,10 @@ import { block, debugPage, li, p } from '../kit';
 const doc: DebugDoc = {
   key: 'listen',
   title: 'Debug: Listen & Aufgaben',
+  version: 2,
   blocks: ['bulletList', 'numberedList', 'taskList'],
   doc: debugPage(
-    'Enter, ⇥ / ⇧⇥ zum Einrücken, Aufgaben abhaken (ein Klick, auch aus einer anderen Zeile heraus), über mehrere Kästchen ziehen (runter, hoch, zurück, Esc, ⌘Z) und ein Fälligkeitsdatum setzen.',
+    'Enter, ⇥ / ⇧⇥ zum Einrücken, Aufgaben abhaken (ein Klick, auch aus einer anderen Zeile heraus), über mehrere Kästchen ziehen (runter, hoch, zurück, Esc, ⌘Z; Mac-App/Android: Haptik-Tick je geändertem Haken, keiner bei schon passenden Zeilen) und ein Fälligkeitsdatum setzen.',
     block('bulletList', undefined, [li('Aufzählung'), li('Zweiter Punkt')]),
     block('orderedList', { start: 1 }, [li('Erstens'), li('Zweitens')]),
     block('taskList', undefined, [block('taskItem', { checked: false }, [p('Offen')]), block('taskItem', { checked: true }, [p('Erledigt')]), block('taskItem', { checked: false }, [p('Mit Unteraufgabe'), block('taskList', undefined, [block('taskItem', { checked: false }, [p('Unteraufgabe')])])])]),

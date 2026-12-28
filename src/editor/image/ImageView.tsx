@@ -15,6 +15,7 @@ import { imageFiles, pickImage, pickImageWithName, storeImage, storeImageFile } 
 import { canvasToBlob, loadPixels, renderEdited } from './pixels';
 import { frameLabels, isRemote, layoutLabels, outputSize, type ImageAlign, type ImageEdit, type ImageFrame, type ImageLayout } from './model';
 import { formatShortcut } from '@/ui/shortcut';
+import { haptic } from '@/platform/haptic';
 
 const layoutIcons: Record<ImageLayout, IconName> = { inline: 'wrapInline', left: 'wrapLeft', right: 'wrapRight', front: 'wrapFront', behind: 'wrapBehind' };
 const sizes = [25, 33, 50, 66, 75, 100];
@@ -111,11 +112,15 @@ export function ImageView({ node, editor, updateAttributes, getPos, deleteNode }
     const factor = layout === 'inline' && align === 'center' ? 2 : 1;
     const x0 = x;
     let last: { width: number; x?: number } = { width: (startW / total) * 100 };
+    let snapped: number | null = null;
     const move = (ev: PointerEvent) => {
       const dx = (ev.clientX - startX) * (left ? -1 : 1) * factor;
       let pct = Math.max(5, Math.min(100, ((startW + dx) / total) * 100));
       // Einrasten bei gängigen Größen (Umschalt hält die Größe frei).
-      if (!ev.shiftKey) for (const s of SNAP) if (Math.abs(pct - s) < 1.2) pct = s;
+      const snap = ev.shiftKey ? null : (SNAP.find((s) => Math.abs(pct - s) < 1.2) ?? null);
+      if (snap !== null) pct = snap;
+      if (snap !== null && snap !== snapped) haptic();
+      snapped = snap;
       pct = Math.round(pct * 10) / 10;
       last = { width: pct };
       // Frei positioniert und am linken Griff gezogen: rechte Kante bleibt stehen.

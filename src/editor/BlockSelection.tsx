@@ -10,6 +10,7 @@ import { barSticky, setBarSticky } from './BlockBar';
 import { TABLE_UI } from '@/blocks/table/tableUi';
 import { isTouchInput } from '@/ui/lastPointer';
 import { isTaskCheckPress } from './taskCheck';
+import { haptic } from '@/platform/haptic';
 
 export { getBlockSelection };
 
@@ -761,6 +762,8 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
     if (outermostCount(editor.state.doc, selectedPositions) < 2) return;
 
     let dragStarted = false;
+    /** Zuletzt angezeigte Einfügestelle. */
+    let slot = '';
     let startEl: HTMLElement | null = null;
     let startClientX = 0;
     let startClientY = 0;
@@ -786,6 +789,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       startClientX = e.clientX;
       startClientY = e.clientY;
       dragStarted = false;
+      slot = '';
       window.addEventListener('mousemove', onMouseMove);
       window.addEventListener('mouseup', onMouseUp);
     }
@@ -807,6 +811,8 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
         indicator.style.display = 'none';
         return;
       }
+      if (slot !== `${over.pos}|${over.before}`) haptic();
+      slot = `${over.pos}|${over.before}`;
       indicator.style.display = 'block';
       indicator.style.left = `${over.rect.left}px`;
       indicator.style.width = `${over.rect.width}px`;

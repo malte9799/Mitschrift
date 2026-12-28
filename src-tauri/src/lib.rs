@@ -59,6 +59,21 @@ fn create_vault_dir(app: AppHandle, parent: String, name: String) -> Result<Stri
     Ok(target.to_string_lossy().into_owned())
 }
 
+/// Ein Tick im Force-Touch-Trackpad, wenn beim Ziehen etwas einrastet (siehe src/platform/haptic.ts).
+/// Synchroner Befehl, läuft also auf dem Hauptthread. Ohne passendes Trackpad und unter Windows/Linux passiert nichts.
+#[cfg(desktop)]
+#[tauri::command]
+fn haptic() {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{
+            NSHapticFeedbackManager, NSHapticFeedbackPattern, NSHapticFeedbackPerformanceTime, NSHapticFeedbackPerformer,
+        };
+        NSHapticFeedbackManager::defaultPerformer()
+            .performFeedbackPattern_performanceTime(NSHapticFeedbackPattern::Alignment, NSHapticFeedbackPerformanceTime::Now);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -96,6 +111,7 @@ pub fn run() {
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
         .invoke_handler(tauri::generate_handler![
             create_vault_dir,
+            haptic,
             print::print_html,
             connectors::secret_get,
             connectors::secret_set,

@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core';
+import { haptic } from '@/platform/haptic';
 import { syncCompleted } from './taskDueDate';
 
 /** Klickfläche der Checkbox in einer Aufgabenzeile – sie bedient sich selbst, die Block-Auswahl hält sich heraus. */
@@ -89,8 +90,13 @@ export function startCheckDrag(editor: Editor, pos: number, e: PointerEvent) {
     const rows = column.map((b) => b.el.getBoundingClientRect());
     const inside = new Set(rowsInDrag(rows, start, y).map((i) => column[i].pos));
     for (const p of inside) if (!before.has(p)) before.set(p, !!editor.state.doc.nodeAt(p)?.attrs.checked);
-    setChecked(editor, new Map([...before].map(([p, was]) => [p, inside.has(p) ? target : was])), false);
+    return setChecked(editor, new Map([...before].map(([p, was]) => [p, inside.has(p) ? target : was])), false);
   }
+
+  /** Beim Ziehen: Tick nur, wenn sich dabei wirklich ein Haken ändert. Der Druck selbst tickt nicht. */
+  const applyDrag = () => {
+    if (apply().length) haptic();
+  };
 
   /** Am oberen/unteren Fensterrand mitscrollen. */
   function autoScroll() {
@@ -101,7 +107,7 @@ export function startCheckDrag(editor: Editor, pos: number, e: PointerEvent) {
         const { overflowY } = getComputedStyle(el);
         if ((overflowY !== 'auto' && overflowY !== 'scroll') || el.scrollHeight <= el.clientHeight) continue;
         el.scrollBy(0, dy);
-        apply();
+        applyDrag();
         break;
       }
     }
@@ -113,7 +119,7 @@ export function startCheckDrag(editor: Editor, pos: number, e: PointerEvent) {
     // Losgelassen, ohne dass wir es mitbekamen (Fensterwechsel): übernehmen.
     if (ev.pointerType === 'mouse' && ev.buttons === 0) return finish(true);
     y = ev.clientY;
-    apply();
+    applyDrag();
     // Erst beim Ziehen mitscrollen – ein Tipp am unteren Rand soll nichts verschieben.
     if (!raf && Math.abs(y - e.clientY) > 8) raf = requestAnimationFrame(autoScroll);
   }

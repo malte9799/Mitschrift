@@ -14,6 +14,9 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Zellen verbinden:** Mehrere markierte Zellen fasst „Verbinden“ in der Optionsleiste zusammen, „Zelle teilen“ trennt sie wieder. Eine einzelne Zelle lässt sich unter „Zellen“ direkt mit der rechten oder unteren verbinden. Neu ist auch eine Kopfspalte.
 - **Bedienung am Handy und Tablet:** Ein Tipp setzt den Cursor direkt in die Zelle. Verschieben, Breite ändern und Zellen auswählen (am runden Punkt an der Zellecke) gehen mit dem Finger, die Menüs öffnen sich als Blatt von unten.
 
+### Haptisches Feedback
+- **Spürbares Einrasten beim Ziehen:** Ein kurzer Tick, wenn beim Ziehen etwas Neues greift: bei Aufgaben-Kästchen, sobald sich ein Haken ändert, in Tabellen beim Verschieben und bei der Zellauswahl, beim Verschieben von Blöcken und Folien an jeder neuen Einfügestelle, an Hilfslinien und Drehwinkeln im Präsentationseditor, bei den Rastgrößen von Bildern, bei 45°-Linien in SVG-Grafiken und bei der Formerkennung in der Handschrift. Spürbar in der Mac-App (Force-Touch-Trackpad) und, wo die Stelle mit dem Finger bedienbar ist, auf Android; Browser auf dem Mac sowie iPhone und iPad lassen das nicht zu.
+
 ### Behoben
 - **Haken sprang zurück:** Ein Klick auf ein Kästchen markierte erst die Zeile, und das Häkchen verschwand sofort wieder. Jetzt wird beim ersten Klick abgehakt.
 - **Seite „Aufgaben“:** Das Kästchen sprang kurz zurück, bis gespeichert war, und bei zwei schnellen Klicks im selben Dokument konnte ein Haken verloren gehen.

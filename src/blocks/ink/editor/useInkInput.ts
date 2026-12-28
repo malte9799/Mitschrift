@@ -19,6 +19,7 @@ import { hitHandle, inBox } from './lasso';
 import type { PageCtl, Registry } from './pageCtl';
 import { recognizeShape, straightLine } from './shapes';
 import { drawIdOf, ERASER_SIZES, strokeToolOf, type ToolPrefs } from './toolState';
+import { haptic } from '@/platform/haptic';
 
 export interface Sel {
   pageId: string;
@@ -176,7 +177,7 @@ export function useInkInput(opts: InkInputOptions) {
         gs.stroke = { ...gs.stroke, pts: r.pts, shape: true };
         gs.ctl.scene.live = gs.stroke;
         gs.ctl.invalidate();
-        navigator.vibrate?.(8);
+        haptic();
       }, hi ? HOLD_HIGHLIGHTER_MS : HOLD_PEN_MS);
     }
 

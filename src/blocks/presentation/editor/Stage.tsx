@@ -10,11 +10,12 @@ import { HANDLES, LINE_HANDLES, clamp, hitElement, intersects, isLine, rectOf, r
 import { makeActions } from './actions';
 import { TextEditor } from './TextEditor';
 import { usePE } from './ui';
+import { haptic } from '@/platform/haptic';
 
 const geoOf = (e: SlideElement): Geo => ({ x: e.x, y: e.y, w: e.w, h: e.h, rotation: e.rotation });
 
 type Drag =
-  | { kind: 'move'; pointer: number; start: { x: number; y: number }; ids: string[]; origs: Map<string, Geo>; dup: boolean; moved: boolean; cur: Map<string, Geo>; hitId?: string; reduce: boolean }
+  | { kind: 'move'; pointer: number; start: { x: number; y: number }; ids: string[]; origs: Map<string, Geo>; dup: boolean; moved: boolean; cur: Map<string, Geo>; hitId?: string; reduce: boolean; snap?: string }
   | { kind: 'resize'; pointer: number; start: { x: number; y: number }; handle: Handle; ids: string[]; origs: Map<string, Geo>; moved: boolean; cur: Map<string, Geo> }
   | { kind: 'rotate'; pointer: number; start: { x: number; y: number }; id: string; orig: Geo; a0: number; moved: boolean; cur: Map<string, Geo> }
   | { kind: 'marquee'; pointer: number; start: { x: number; y: number }; base: string[]; moved: boolean };
@@ -180,6 +181,10 @@ export function Stage({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => v
         my += s.dy;
         guides = s.guides;
       }
+      // Ein Tick, sobald eine neue Hilfslinie greift – nicht beim Lösen.
+      const key = `${guides.x}|${guides.y}`;
+      if (key !== d.snap && guides.x.length + guides.y.length) haptic();
+      d.snap = key;
       d.cur = new Map([...d.origs].map(([id, g]) => [id, { ...g, x: g.x + mx, y: g.y + my }]));
       setPreview({ geos: d.cur, guides });
     } else if (d.kind === 'resize') {
@@ -206,6 +211,7 @@ export function Stage({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => v
         if (Math.abs(r - q) < 3) r = q;
       }
       r = ((Math.round(r) % 360) + 360) % 360;
+      if (r !== (d.cur.get(d.id)?.rotation ?? d.orig.rotation) && (e.shiftKey || r % 90 === 0)) haptic();
       d.cur = new Map([[d.id, { ...d.orig, rotation: r }]]);
       setPreview({ geos: d.cur, guides: { x: [], y: [] } });
     } else {
