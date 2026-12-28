@@ -32,6 +32,7 @@ const page: HandbuchPage = {
       p('Dieselben Befehle stehen in der Optionsleiste unter ', b('Zeile'), ', ', b('Spalte'), ' und ', b('Tabelle'), ' und am Mac im Rechtsklick-Menü.'),
       h3('Breite und Höhe'),
       p('Zieh die rechte Kante einer Spalte, um sie breiter oder schmaler zu machen. Bei einer Linie mitten in der Tabelle geben die Spalten rechts davon Platz ab, damit die Tabelle möglichst auf Seitenbreite bleibt; wird die Tabelle breiter als die Seite, scrollst du sie seitlich. Unter ', b('Tabelle'), ' bringst du sie mit ', b('An Seitenbreite anpassen'), ' wieder auf Seitenbreite, ', b('Spalten gleich breit'), ' gleicht alle Spalten an. Ziehst du die Tabelle auf Textbreite, rastet sie dort kurz ein. Die Zeilenhöhe ziehst du mit der Maus an der unteren Kante oder stellst sie im Zeilen-Menü ein.'),
+      p('In der Mac-App (Force-Touch-Trackpad) und auf Android tickt es kurz, wenn beim Verschieben eine neue Einfügestelle oder die Textbreite einrastet oder die Zellauswahl wächst oder schrumpft. Browser auf dem Mac sowie iPhone und iPad bieten das nicht.'),
       h3('Zellen verbinden'),
       p('Markiere mehrere Zellen und wähle ', b('Verbinden'), ' in der Optionsleiste. ', b('Zelle teilen'), ' trennt sie wieder; der Text bleibt dann in der ersten Zelle.'),
       h3('Am Handy und Tablet'),

@@ -12,9 +12,9 @@ const doc: DebugDoc = {
   key: 'tabelle',
   title: 'Debug: Tabelle',
   blocks: ['table'],
-  version: 3,
+  version: 4,
   doc: debugPage(
-    'Spalte und Zeile am Griff ziehen (verschieben) und antippen (Menü). Spaltenlinie ziehen: Die Tabelle bleibt möglichst auf Seitenbreite; die letzte Kante ändert ihre Breite. Mehrere Zellen auswählen und verbinden, wieder teilen. Am Handy alles mit dem Finger; mit offener Tastatur bleibt die Leiste sichtbar.',
+    'Spalte und Zeile am Griff ziehen (verschieben) und antippen (Menü). Spaltenlinie ziehen: Die Tabelle bleibt möglichst auf Seitenbreite; die letzte Kante ändert ihre Breite. Mehrere Zellen auswählen und verbinden, wieder teilen. Am Handy alles mit dem Finger; mit offener Tastatur bleibt die Leiste sichtbar. Mac-App/Android: Haptik-Tick beim Einrasten.',
     h('Einfach'),
     block('table', undefined, [
       row('tableHeader', 'Protokoll', 'Art', 'Port'),

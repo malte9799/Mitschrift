@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { Icon } from '@/ui/Icon';
 import { Popover } from '@/blocks/collection/Popover';
-import { syncCompleted, syncDueDate } from './taskDueDate';
+import { setChecked, startCheckDrag, syncCheckedEvents } from './taskCheck';
+import { syncDueDate } from './taskDueDate';
 
 /** „Mo., 13. Okt.“ – kurz genug für ein Badge neben dem Aufgabentext. */
 function formatDue(date: string, time: string): string {
@@ -20,10 +21,23 @@ export function TaskDueItemView({ node, editor, getPos, updateAttributes }: Node
   const dueTime = (node.attrs.dueTime as string) || '';
   const eventId = node.attrs.eventId as string | null;
 
-  function toggleChecked() {
-    const next = !checked;
-    updateAttributes({ checked: next });
-    void syncCompleted(eventId, next);
+  const checkRef = useRef<HTMLLabelElement>(null);
+
+  // Nativ statt per React: Das muss vor ProseMirrors eigenem mousedown laufen, sonst setzt der Klick
+  // den Cursor um (und öffnet am Handy die Tastatur).
+  useEffect(() => {
+    const el = checkRef.current;
+    if (!el) return;
+    const keepFocus = (e: Event) => e.preventDefault();
+    el.addEventListener('mousedown', keepFocus);
+    return () => el.removeEventListener('mousedown', keepFocus);
+  }, []);
+
+  /** Nur Leertaste und Screenreader – Zeiger laufen über `startCheckDrag`. */
+  function onKeyToggle(next: boolean) {
+    const pos = getPos();
+    if (pos === undefined) return;
+    void syncCheckedEvents(editor, setChecked(editor, new Map([[pos, next]])));
   }
 
   async function applyDue(nextDate: string | null, nextTime: string) {
@@ -43,8 +57,22 @@ export function TaskDueItemView({ node, editor, getPos, updateAttributes }: Node
 
   return (
     <NodeViewWrapper as="li" className={`b-task-due${checked ? ' is-checked' : ''}`} data-checked={checked}>
-      <label contentEditable={false}>
-        <input type="checkbox" checked={checked} onChange={toggleChecked} disabled={!editable} />
+      <label
+        ref={checkRef}
+        className="b-task-check"
+        contentEditable={false}
+        onPointerDown={(e) => {
+          const pos = getPos();
+          if (!editor.isEditable || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || pos === undefined) return;
+          if (e.pointerType !== 'mouse') e.preventDefault();
+          startCheckDrag(editor, pos, e.nativeEvent);
+        }}
+        // Der Klick nach dem Zeiger darf nicht noch einmal umschalten.
+        onClick={(e) => {
+          if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+        }}
+      >
+        <input type="checkbox" checked={checked} onChange={(e) => onKeyToggle(e.target.checked)} disabled={!editable} />
         <span />
       </label>
       <div className="b-task-due-body">

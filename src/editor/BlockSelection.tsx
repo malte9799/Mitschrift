@@ -8,6 +8,8 @@ import { pixelScale } from '@/app/docZoom';
 import { blockUnits, caretAtUnitEnd, deleteUnits, isListItem, moveUnits, outermostCount, unitAt, unitRect, withDescendants, getBlockSelection, selectionKey } from './blockUnits';
 import { barSticky, setBarSticky } from './BlockBar';
 import { TABLE_UI } from '@/blocks/table/tableUi';
+import { isTaskCheckPress } from './taskCheck';
+import { haptic } from '@/platform/haptic';
 
 export { getBlockSelection };
 
@@ -379,6 +381,11 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       // iframe – YouTube/Spotify schlucken dann das Event), hinterlässt sonst einen hängenden
       // start/active-Zustand, der den nächsten Klick verfälscht. Vor allem Weiteren bereinigen.
       if (start) onMouseUp();
+      // Checkboxen haken direkt ab, ohne dass der Block erst markiert wird.
+      if (isTaskCheckPress(e)) {
+        if (selectedRef.current.length) setBlockSelection(editor, []);
+        return;
+      }
       // Klicks in der Optionsleiste, ihren Menüs und der rechten Leiste lassen die Auswahl stehen.
       if (e.target instanceof Element && e.target.closest(KEEP_SELECTION)) return;
       if (isTableScroller(e.target)) return e.stopPropagation();
@@ -481,7 +488,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
 
     /** Pointer-Handler im Block (Ziehen, Skalieren, Verschieben …) sollen beim markierenden Klick nicht loslegen. */
     function onPointerDown(e: PointerEvent) {
-      if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest(KEEP_SELECTION)) return;
+      if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest(KEEP_SELECTION) || isTaskCheckPress(e)) return;
       const clicked = dom.contains(e.target) && e.target !== dom ? blockAtTarget(e.target) : null;
       if (!clicked) return;
       const selected = selectedRef.current;
@@ -761,6 +768,8 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
     if (outermostCount(editor.state.doc, selectedPositions) < 2) return;
 
     let dragStarted = false;
+    /** Zuletzt angezeigte Einfügestelle. */
+    let slot = '';
     let startEl: HTMLElement | null = null;
     let startClientX = 0;
     let startClientY = 0;
@@ -775,7 +784,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
     }
 
     function onMouseDown(e: MouseEvent) {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || isTaskCheckPress(e)) return;
       const block = blockAtTarget(e.target instanceof Node ? e.target : null);
       if (!block || !selectedPositions.includes(block.pos)) return;
       const blockEl = block.el;
@@ -786,6 +795,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       startClientX = e.clientX;
       startClientY = e.clientY;
       dragStarted = false;
+      slot = '';
       window.addEventListener('mousemove', onMouseMove);
       window.addEventListener('mouseup', onMouseUp);
     }
@@ -807,6 +817,8 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
         indicator.style.display = 'none';
         return;
       }
+      if (slot !== `${over.pos}|${over.before}`) haptic();
+      slot = `${over.pos}|${over.before}`;
       indicator.style.display = 'block';
       indicator.style.left = `${over.rect.left}px`;
       indicator.style.width = `${over.rect.width}px`;

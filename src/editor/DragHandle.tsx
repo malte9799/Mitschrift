@@ -4,6 +4,7 @@ import { Icon } from '@/ui/Icon';
 import { pixelScale } from '@/app/docZoom';
 import { setBlockSelection } from './BlockSelection';
 import { moveUnits, unitAt, unitRect } from './blockUnits';
+import { haptic } from '@/platform/haptic';
 
 interface DragHandleProps {
   editor: Editor;
@@ -84,6 +85,9 @@ export function DragHandle({ editor }: DragHandleProps) {
       return { ...block, before: e.clientY < block.rect.top + block.rect.height / 2 };
     }
 
+    /** Zuletzt angezeigte Einfügestelle. */
+    let slot = '';
+
     function onDragOver(e: DragEvent) {
       if (dragFrom.current === null) return;
       e.preventDefault();
@@ -93,6 +97,8 @@ export function DragHandle({ editor }: DragHandleProps) {
       const indicator = indicatorRef.current;
       if (!indicator || !target) return;
       const c = container!.getBoundingClientRect();
+      if (slot !== `${target.pos}|${target.before}`) haptic();
+      slot = `${target.pos}|${target.before}`;
       indicator.style.display = 'block';
       const k = pixelScale(container!);
       indicator.style.left = `${(target.rect.left - c.left) / k}px`;
@@ -115,6 +121,7 @@ export function DragHandle({ editor }: DragHandleProps) {
 
     function cleanup() {
       dragFrom.current = null;
+      slot = '';
       if (indicatorRef.current) indicatorRef.current.style.display = 'none';
       document.body.classList.remove('is-dragging-blocks');
       container!.querySelectorAll('.is-drag-source').forEach((el) => el.classList.remove('is-drag-source'));

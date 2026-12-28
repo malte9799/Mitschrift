@@ -31,7 +31,7 @@ const page: HandbuchPage = {
         [b('Bilder'), ': Ziehe ein Bild auf die Folie oder füge es ein.'],
         [b('Themen'), ': Hell, Dunkel, Papier, Kontrast und mehr ändern Farben und Schriften der ganzen Präsentation auf einmal.'],
       ),
-      tip('Mit Shift beim Ziehen sperrst du die Richtung, beim Skalieren bleibt das Seitenverhältnis. Hilfslinien rasten an Mitte und Rändern ein.'),
+      tip('Mit Shift beim Ziehen sperrst du die Richtung, beim Skalieren bleibt das Seitenverhältnis. Hilfslinien rasten an Mitte und Rändern ein; in der Mac-App mit Force-Touch-Trackpad spürst du das als kurzes Tippen.'),
 
       h3('Tastenkürzel im Editor'),
       table(

@@ -31,6 +31,7 @@ import {
   type Rect,
   type TableRef,
 } from './tableModel';
+import { haptic } from '@/platform/haptic';
 
 /** So weit neben der Tabelle bleiben die Griffe für die Maus sichtbar (px). */
 const HOVER_MARGIN = 28;
@@ -431,7 +432,9 @@ export function TableControls({ editor }: { editor: Editor }) {
         const edges = edgesOf(geo);
         grab ??= v - edges[from];
         const cut = snapCut(table.map, axis, nearestEdge(edges, v));
-        at = cut >= from && cut <= to ? null : cut;
+        const next = cut >= from && cut <= to ? null : cut;
+        if (next !== at) haptic();
+        at = next;
         setPreview({ kind: 'move', axis, from, to, at, delta: v - grab - edges[from] });
       },
       drop: (table) => {
@@ -495,7 +498,7 @@ export function TableControls({ editor }: { editor: Editor }) {
         const snap = canSnap && fill >= MIN_COL_WIDTH && fill <= MAX_COL_WIDTH && Math.abs(size - fill) <= SNAP;
         if (snap) size = fill;
         // Kurzes Ticken beim Einrasten – nur wo das Gerät es kann (Android; Apple-Geräte nicht).
-        if (snap && !snapped) navigator.vibrate?.(8);
+        if (snap && !snapped) haptic();
         snapped = snap;
         widths = resizeWidths(before, col, size, page);
         layoutColumns(tableEl, widths);
@@ -553,6 +556,7 @@ export function TableControls({ editor }: { editor: Editor }) {
         });
         if (same(next, current)) return;
         current = next;
+        haptic();
         selectCells(editor, table.pos, next, true);
       },
       drop: (table) => keepTableActive(editor, table.pos),

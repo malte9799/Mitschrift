@@ -26,7 +26,16 @@
 .c-editor-body .tiptap ul[data-type="taskList"] li{display:flex;align-items:flex-start;gap:10px}
 .c-editor-body .tiptap ul[data-type="taskList"] li > label{flex:none;margin-top:.32em;user-select:none}
 .c-editor-body .tiptap ul[data-type="taskList"] li > div{flex:1;min-width:0}
-.c-editor-body .tiptap ul[data-type="taskList"] input[type="checkbox"]{width:16px;height:16px;margin:0;accent-color:var(--accent);cursor:pointer}
+.c-editor-body .tiptap ul[data-type="taskList"] input[type="checkbox"]{width:16px;height:16px;margin:0;accent-color:var(--accent);pointer-events:none}
+/* Klickfläche größer als das Kästchen: Innenabstand, den der negative Außenabstand wieder aufhebt.
+   `touch-action:none`, damit Ziehen mit dem Finger abhakt statt zu scrollen. */
+.c-editor-body .tiptap ul[data-type="taskList"] li > label.b-task-check{display:flex;padding:6px 8px;margin:calc(.32em - 6px) -8px -6px;cursor:pointer;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.c-editor-body .tiptap ul[data-type="taskList"] li > label.b-task-check:hover input:enabled{outline:3px solid var(--accent-bg);outline-offset:0;border-radius:3px}
+.c-editor-body .tiptap ul[data-type="taskList"] input:disabled{cursor:default}
+@media (pointer:coarse){
+  .c-editor-body .tiptap ul[data-type="taskList"] input[type="checkbox"]{width:19px;height:19px}
+  .c-editor-body .tiptap ul[data-type="taskList"] li > label.b-task-check{padding:8px 10px 8px 14px;margin:calc(.22em - 8px) -10px -8px -14px}
+}
 .c-editor-body .tiptap ul[data-type="taskList"] li[data-checked="true"] > div{color:var(--ink-faint);text-decoration:line-through}
 
 /* Aufgabenzeile mit Fälligkeitsdatum: Textbereich und Badge nebeneinander, Durchstreichen nur auf dem Text. */

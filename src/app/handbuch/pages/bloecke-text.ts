@@ -22,6 +22,7 @@ const page: HandbuchPage = {
 
       h2('Aufgabenliste'),
       p('Eine Checkliste zum Abhaken – über ', b('/aufgaben'), ', ', code('[ ]'), ' + Leerzeichen oder ', kbd('⇧⌘9'), '. Ein Klick auf das Kästchen hakt die Aufgabe ab.'),
+      p('Mehrere Aufgaben hakst du in einem Zug ab: auf ein Kästchen drücken und nach unten oder oben über die anderen ziehen – am Handy mit dem Finger. Alle bekommen den Stand des ersten. Ziehst du zurück, gehen die zu viel erfassten wieder in ihren alten Stand, ', kbd('Esc'), ' bricht ab, ', kbd('⌘Z'), ' nimmt den ganzen Zug zurück. In der Mac-App (Force-Touch-Trackpad) und auf Android spürst du beim Ziehen jeden Haken, der sich ändert, als kurzes Tippen; Zeilen, die schon so stehen, bleiben still.'),
       tasks([true, 'Arbeitsblatt Industrialisierung ausfüllen'], [false, 'Referat-Folien fertig machen'], [false, 'Vokabeln Unit 4 wiederholen']),
       h3('Aufgaben mit Fälligkeitsdatum'),
       p('Jede Aufgabe kann ein Datum (und optional eine Uhrzeit) bekommen. Klicke dazu auf das kleine Feld ', b('Fällig …'), ' hinter der Aufgabe und wähle Tag und – wenn du magst – Uhrzeit. Sobald ein Datum gesetzt ist, legt Mitschrift automatisch einen passenden Termin im ', noteLink('kalender', 'Kalender'), ' an. Hakst du die Aufgabe ab, wird auch der Termin als erledigt markiert; löschst du das Datum, verschwindet der Termin wieder.'),

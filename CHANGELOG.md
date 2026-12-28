@@ -4,6 +4,10 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
 ## Unveröffentlicht
 
+### Aufgaben
+- **Mehrere Aufgaben in einem Zug abhaken:** Auf ein Kästchen drücken und über die Zeilen darunter oder darüber ziehen, mit der Maus oder dem Finger. Alle bekommen denselben Stand wie das erste, Zurückziehen nimmt Zeilen wieder heraus, und ⌘Z macht den ganzen Zug auf einmal rückgängig.
+- **Kästchen leichter treffen:** Die Klickfläche ist jetzt deutlich größer als das Kästchen, am Handy und Tablet ist auch das Kästchen selbst größer. Ein Klick darauf setzt weder den Cursor um noch öffnet er die Bildschirmtastatur.
+
 ### Tabellen
 - **Spalten und Zeilen verschieben:** Über jeder Spalte und neben jeder Zeile sitzt jetzt ein Griff. Ziehen verschiebt die ganze Spalte oder Zeile, ein Klick darauf öffnet ein Menü zum Einfügen, Duplizieren, Leeren und Löschen. Dieselben Befehle stehen in der Optionsleiste und im Rechtsklick-Menü. Mit der Maus am rechten oder unteren Rand wechselt der Griff auf diese Seite, und das Menü öffnet sich nah am Zeiger, möglichst neben der Tabelle statt darüber. Ist eine Tabelle breiter als der Text, läuft die abgeschnittene Kante weich aus; über dem Block-Griff oder bei markiertem Block klappt sie über den Textrand hinaus ganz auf.
 - **Breite und Höhe einzeln einstellen:** Die rechte Kante der letzten Spalte macht die Tabelle breiter oder schmaler. Eine Linie dazwischen hält die Tabelle auf Seitenbreite, solange die Spalten rechts Platz abgeben können. Passt die Tabelle nicht mehr auf die Seite, scrollt sie seitlich. Neu sind eine einstellbare Zeilenhöhe sowie „Spalten gleich breit“ und „An Seitenbreite anpassen“ unter „Tabelle“. Die Breite folgt beim Ziehen gleichmäßig der Mausbewegung und rastet auf der Textbreite kurz ein.
@@ -11,7 +15,12 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Zellen direkt anklicken:** Am Computer setzt der erste Klick jetzt den Cursor in die Zelle, und Ziehen wählt sofort mehrere Zellen aus. Die ganze Tabelle markierst du mit einem Klick auf den Block-Griff (sechs Punkte) links – das geht auch bei allen anderen Blöcken.
 - **Bedienung am Handy und Tablet:** Ein Tipp setzt den Cursor direkt in die Zelle. Verschieben, Breite ändern und Zellen auswählen (am runden Punkt an der Zellecke) gehen mit dem Finger, die Menüs öffnen sich als Blatt von unten.
 
+### Haptisches Feedback
+- **Spürbares Einrasten beim Ziehen:** Ein kurzer Tick, wenn beim Ziehen etwas Neues greift: bei Aufgaben-Kästchen, sobald sich ein Haken ändert, in Tabellen beim Verschieben, bei der Zellauswahl und beim Einrasten auf Textbreite, beim Verschieben von Blöcken und Folien an jeder neuen Einfügestelle, an Hilfslinien und Drehwinkeln im Präsentationseditor, bei den Rastgrößen von Bildern, bei 45°-Linien in SVG-Grafiken und bei der Formerkennung in der Handschrift. Spürbar in der Mac-App (Force-Touch-Trackpad) und, wo die Stelle mit dem Finger bedienbar ist, auf Android; Browser auf dem Mac sowie iPhone und iPad lassen das nicht zu.
+
 ### Behoben
+- **Haken sprang zurück:** Ein Klick auf ein Kästchen markierte erst die Zeile, und das Häkchen verschwand sofort wieder. Jetzt wird beim ersten Klick abgehakt.
+- **Seite „Aufgaben“:** Das Kästchen sprang kurz zurück, bis gespeichert war, und bei zwei schnellen Klicks im selben Dokument konnte ein Haken verloren gehen.
 - **Lösch-Nachfrage beim Sync:** Wurde eine Tabelle, ein Whiteboard oder ein anderer geschützter Block auf einem Gerät gelöscht, fragte auch jedes andere Gerät mit derselben Notiz nach – und „Abbrechen“ holte den Block dort zurück. Jetzt fragt nur das Gerät, auf dem du löschst; überall sonst verschwindet der Block still.
 - **Mac: kein Passwort-Dialog mehr nach jedem Update.** macOS fragte nach jeder neuen Version mehrfach nach dem Passwort für den Schlüsselbund. Geräteschlüssel, Anmeldung und Zugangsdaten liegen auf dem Mac jetzt in einer Datei im App-Ordner, die nur dein Benutzerkonto lesen kann. Beim Umzug fragt macOS ein letztes Mal, einmal für jeden vorhandenen Eintrag (Geräteschlüssel, Anmeldung, GitHub …): jeweils „Immer erlauben“ wählen. Wer danach zu einer älteren Version zurückgeht, muss sich neu anmelden und Sync neu entsperren.
 - Am Handy lag die Optionsleiste hinter der Bildschirmtastatur, bei Tabellen und allen anderen Blöcken. Sie bleibt jetzt sichtbar.

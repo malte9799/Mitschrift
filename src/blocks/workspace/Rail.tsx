@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { showContextMenu, CTX_SEP, type CtxEntry } from '@/ui/contextMenu';
 import { Icon } from '@/ui/Icon';
+import { haptic } from '@/platform/haptic';
 
 export interface RailItem {
   id: string;
@@ -159,7 +160,9 @@ export function Rail({ items, index, editable, mobile, noun: [one, many], thumb,
               if (!dragging.current) return;
               e.preventDefault();
               const r = e.currentTarget.getBoundingClientRect();
-              setDrop(e.clientY < r.top + r.height / 2 ? i : i + 1);
+              const next = e.clientY < r.top + r.height / 2 ? i : i + 1;
+              if (next !== drop) haptic();
+              setDrop(next);
             }}
             onDrop={(e) => {
               if (!dragging.current || drop === null) return;

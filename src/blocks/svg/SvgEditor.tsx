@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type
 import { Icon, type IconName } from '@/ui/Icon';
 import { cleanSvg, paletteOfElement, recolorElement, serialize, toHex } from './model';
 import { formatShortcut } from '@/ui/shortcut';
+import { haptic } from '@/platform/haptic';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -310,6 +311,8 @@ export default function SvgEditor({ initial, onSave, onClose }: Props) {
       const pts: { x: number; y: number }[] = [p0];
       svg.append(el);
 
+      /** Zuletzt eingerasteter 45°-Winkel einer Linie. */
+      let angle = 0;
       const shape = (p: { x: number; y: number }, shift: boolean) => {
         let w = p.x - p0.x;
         let h = p.y - p0.y;
@@ -333,6 +336,8 @@ export default function SvgEditor({ initial, onSave, onClose }: Props) {
             // Auf 45°-Schritte einrasten.
             const a = Math.round(Math.atan2(h, w) / (Math.PI / 4)) * (Math.PI / 4);
             const len = Math.hypot(w, h);
+            if (a !== angle) haptic();
+            angle = a;
             w = Math.cos(a) * len;
             h = Math.sin(a) * len;
           }
