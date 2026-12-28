@@ -14,6 +14,19 @@ export function TasksPage() {
   const { toggleSidebar } = useOutletContext<LayoutContext>();
   const notes = useNotes();
   const [showDone, setShowDone] = useState(false);
+  /** Angeklickte Haken, die noch nicht gespeichert sind – sonst spränge das Kästchen bis dahin zurück. */
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const forget = (key: string) => setPending(({ [key]: _, ...rest }) => rest);
+  useEffect(() => {
+    setPending((cur) => {
+      const open = Object.entries(cur).filter(([key, checked]) => {
+        const [noteId, index] = key.split('/');
+        const note = notes?.find((n) => n.id === noteId);
+        return note && tasksOf(note).some((t) => t.index === Number(index) && t.checked !== checked);
+      });
+      return open.length === Object.keys(cur).length ? cur : Object.fromEntries(open);
+    });
+  }, [notes]);
   useEffect(() => {
     document.title = 'Aufgaben – Mitschrift';
   }, []);
@@ -45,20 +58,34 @@ export function TasksPage() {
             <Link to={noteHref(note.id)}>{note.title || 'Ohne Titel'}</Link>
           </h2>
           <ul>
-            {tasks.map((t) => (
-              <li key={t.index}>
-                <label className={t.checked ? 'is-done' : undefined}>
-                  <input type="checkbox" checked={t.checked} onChange={(e) => void setTaskChecked(t, e.target.checked)} />
-                  <span>{t.text}</span>
-                </label>
-                {t.dueDate && (
-                  <span className={`tasks-due${!t.checked && t.dueDate < today() ? ' is-late' : ''}`}>
-                    {formatDue(t.dueDate)}
-                    {t.dueTime && `, ${t.dueTime}`}
-                  </span>
-                )}
-              </li>
-            ))}
+            {tasks.map((t) => {
+              const key = `${note.id}/${t.index}`;
+              const checked = pending[key] ?? t.checked;
+              return (
+                <li key={t.index}>
+                  <label className={checked ? 'is-done' : undefined}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        setPending((cur) => ({ ...cur, [key]: e.target.checked }));
+                        setTaskChecked(t, e.target.checked).then(
+                          (written) => written || forget(key),
+                          () => forget(key),
+                        );
+                      }}
+                    />
+                    <span>{t.text}</span>
+                  </label>
+                  {t.dueDate && (
+                    <span className={`tasks-due${!checked && t.dueDate < today() ? ' is-late' : ''}`}>
+                      {formatDue(t.dueDate)}
+                      {t.dueTime && `, ${t.dueTime}`}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}

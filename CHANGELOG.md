@@ -4,6 +4,10 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
 ## Unveröffentlicht
 
+### Aufgaben
+- **Mehrere Aufgaben in einem Zug abhaken:** Auf ein Kästchen drücken und über die Zeilen darunter oder darüber ziehen, mit der Maus oder dem Finger. Alle bekommen denselben Stand wie das erste, Zurückziehen nimmt Zeilen wieder heraus, und ⌘Z macht den ganzen Zug auf einmal rückgängig.
+- **Kästchen leichter treffen:** Die Klickfläche ist jetzt deutlich größer als das Kästchen, am Handy und Tablet ist auch das Kästchen selbst größer. Ein Klick darauf setzt weder den Cursor um noch öffnet er die Bildschirmtastatur.
+
 ### Tabellen
 - **Spalten und Zeilen verschieben:** Über jeder Spalte und neben jeder Zeile sitzt jetzt ein Griff. Ziehen verschiebt die ganze Spalte oder Zeile, ein Klick darauf öffnet ein Menü zum Einfügen, Duplizieren, Leeren und Löschen. Dieselben Befehle stehen in der Optionsleiste und im Rechtsklick-Menü.
 - **Breite und Höhe einzeln einstellen:** Ziehst du an einer Spaltenkante, ändert sich nur diese Spalte; die Nachbarn bleiben, wie sie sind. Passt die Tabelle nicht mehr auf die Seite, scrollt sie seitlich. Neu sind eine einstellbare Zeilenhöhe sowie „Spalten gleich breit“ und „An Seitenbreite anpassen“ unter „Tabelle“.
@@ -11,6 +15,8 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Bedienung am Handy und Tablet:** Ein Tipp setzt den Cursor direkt in die Zelle. Verschieben, Breite ändern und Zellen auswählen (am runden Punkt an der Zellecke) gehen mit dem Finger, die Menüs öffnen sich als Blatt von unten.
 
 ### Behoben
+- **Haken sprang zurück:** Ein Klick auf ein Kästchen markierte erst die Zeile, und das Häkchen verschwand sofort wieder. Jetzt wird beim ersten Klick abgehakt.
+- **Seite „Aufgaben“:** Das Kästchen sprang kurz zurück, bis gespeichert war, und bei zwei schnellen Klicks im selben Dokument konnte ein Haken verloren gehen.
 - **Lösch-Nachfrage beim Sync:** Wurde eine Tabelle, ein Whiteboard oder ein anderer geschützter Block auf einem Gerät gelöscht, fragte auch jedes andere Gerät mit derselben Notiz nach – und „Abbrechen“ holte den Block dort zurück. Jetzt fragt nur das Gerät, auf dem du löschst; überall sonst verschwindet der Block still.
 - **Mac: kein Passwort-Dialog mehr nach jedem Update.** macOS fragte nach jeder neuen Version mehrfach nach dem Passwort für den Schlüsselbund. Geräteschlüssel, Anmeldung und Zugangsdaten liegen auf dem Mac jetzt in einer Datei im App-Ordner, die nur dein Benutzerkonto lesen kann. Beim Umzug fragt macOS ein letztes Mal, einmal für jeden vorhandenen Eintrag (Geräteschlüssel, Anmeldung, GitHub …): jeweils „Immer erlauben“ wählen. Wer danach zu einer älteren Version zurückgeht, muss sich neu anmelden und Sync neu entsperren.
 - Am Handy lag die Optionsleiste hinter der Bildschirmtastatur, bei Tabellen und allen anderen Blöcken. Sie bleibt jetzt sichtbar.

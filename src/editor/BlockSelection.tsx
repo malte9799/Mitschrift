@@ -9,6 +9,7 @@ import { blockUnits, caretAtUnitEnd, deleteUnits, isListItem, moveUnits, outermo
 import { barSticky, setBarSticky } from './BlockBar';
 import { TABLE_UI } from '@/blocks/table/tableUi';
 import { isTouchInput } from '@/ui/lastPointer';
+import { isTaskCheckPress } from './taskCheck';
 
 export { getBlockSelection };
 
@@ -374,6 +375,11 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       // iframe – YouTube/Spotify schlucken dann das Event), hinterlässt sonst einen hängenden
       // start/active-Zustand, der den nächsten Klick verfälscht. Vor allem Weiteren bereinigen.
       if (start) onMouseUp();
+      // Checkboxen haken direkt ab, ohne dass der Block erst markiert wird.
+      if (isTaskCheckPress(e)) {
+        if (selectedRef.current.length) setBlockSelection(editor, []);
+        return;
+      }
       // Klicks in der Optionsleiste, ihren Menüs und der rechten Leiste lassen die Auswahl stehen.
       if (e.target instanceof Element && e.target.closest(KEEP_SELECTION)) return;
       const selected = selectedRef.current;
@@ -475,7 +481,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
 
     /** Pointer-Handler im Block (Ziehen, Skalieren, Verschieben …) sollen beim markierenden Klick nicht loslegen. */
     function onPointerDown(e: PointerEvent) {
-      if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest(KEEP_SELECTION)) return;
+      if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest(KEEP_SELECTION) || isTaskCheckPress(e)) return;
       const clicked = dom.contains(e.target) && e.target !== dom ? blockAtTarget(e.target) : null;
       if (!clicked) return;
       const selected = selectedRef.current;
@@ -769,7 +775,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
     }
 
     function onMouseDown(e: MouseEvent) {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || isTaskCheckPress(e)) return;
       const block = blockAtTarget(e.target instanceof Node ? e.target : null);
       if (!block || !selectedPositions.includes(block.pos)) return;
       const blockEl = block.el;

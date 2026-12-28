@@ -54,15 +54,28 @@ export function tasksOf(note: Note): Task[] {
     .filter((t) => t.text);
 }
 
-/** Hakt eine Aufgabe im Dokument ab (oder wieder auf) und zieht den verknüpften Termin mit. */
-export async function setTaskChecked(task: Task, checked: boolean) {
+let writing: Promise<unknown> = Promise.resolve();
+
+/**
+ * Hakt eine Aufgabe im Dokument ab (oder wieder auf) und zieht den verknüpften Termin mit. Nacheinander:
+ * Zwei schnelle Klicks in dasselbe Dokument läsen sonst beide den alten Stand, und ein Haken ginge verloren.
+ * `false`, wenn nichts geschrieben wurde.
+ */
+export function setTaskChecked(task: Task, checked: boolean): Promise<boolean> {
+  const run = writing.then(() => writeChecked(task, checked));
+  writing = run.catch(() => undefined);
+  return run;
+}
+
+async function writeChecked(task: Task, checked: boolean) {
   const note = await storage.getNote(task.noteId);
   const doc = note && parse(note.content);
   const node = doc && taskNodes(doc)[task.index];
   // Das Dokument hat sich inzwischen geändert: lieber nichts tun als die falsche Zeile abhaken.
-  if (!doc || !node || ownText(node).trim() !== task.text) return;
+  if (!doc || !node || ownText(node).trim() !== task.text) return false;
   node.attrs = { ...node.attrs, checked };
   await storage.updateNote(task.noteId, { content: JSON.stringify(doc) });
   await syncCompleted((node.attrs.eventId as string | null) ?? null, checked);
   notifyNotesChanged();
+  return true;
 }
