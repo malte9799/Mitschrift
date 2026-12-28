@@ -8,7 +8,6 @@ import { pixelScale } from '@/app/docZoom';
 import { blockUnits, caretAtUnitEnd, deleteUnits, isListItem, moveUnits, outermostCount, unitAt, unitRect, withDescendants, getBlockSelection, selectionKey } from './blockUnits';
 import { barSticky, setBarSticky } from './BlockBar';
 import { TABLE_UI } from '@/blocks/table/tableUi';
-import { isTouchInput } from '@/ui/lastPointer';
 
 export { getBlockSelection };
 
@@ -269,13 +268,16 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       }
       const block = blockAtTarget(t);
       if (!block) return { kind: 'box' };
+      // Leerer Platz neben einer schmalen Tabelle ist Rand, nicht die Tabelle.
+      if (t.classList.contains('tableWrapper')) return { kind: 'box' };
       // Toggle-Pfeil klappt direkt auf/zu – wie das Aufzählungszeichen einer Liste.
       if (t.closest('.b-toggle-chevron')) return null;
       // Fußnoten, Formeln & Co. im Fließtext öffnen direkt ihren Editor.
       if (t.closest('[data-interactive]') && editor.state.doc.nodeAt(block.pos)?.isTextblock) return null;
-      // Mit dem Finger geht es direkt in die Tabellenzelle: Der Umweg über „erst markieren, dann noch mal tippen“ kostet
-      // dort jeden Zellwechsel nach einer Pause, und die Optionsleiste hat Duplizieren und Löschen ohnehin.
-      if (isTouchInput() && t.closest('.tableWrapper td,.tableWrapper th')) return null;
+      // In Tabellenzellen geht es direkt hinein, mit Maus wie Finger: „Erst markieren, dann hinein“ kostete jeden Zellwechsel
+      // nach einer Pause einen Klick und machte das Aufziehen über mehrere Zellen unmöglich. Die ganze Tabelle markiert
+      // der Block-Griff.
+      if (t.closest('.tableWrapper td,.tableWrapper th')) return null;
       if (isContext(block)) return null;
       return { kind: 'block', pos: block.pos };
     }
@@ -368,6 +370,9 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       raf = requestAnimationFrame(autoScroll);
     }
 
+    /** Rahmen einer breiten Tabelle selbst, also ihr Scrollbalken: nur scrollen, nichts markieren oder abwählen. */
+    const isTableScroller = (t: EventTarget | null) => t instanceof Element && t.classList.contains('tableWrapper') && t.scrollWidth > t.clientWidth;
+
     function onMouseDown(e: MouseEvent) {
       if (e.button !== 0) return;
       // Ein vorheriger Drag, dessen mouseup nie ankam (Zeiger blieb beim Loslassen über einem
@@ -376,6 +381,7 @@ export function BlockSelection({ editor }: BlockSelectionProps) {
       if (start) onMouseUp();
       // Klicks in der Optionsleiste, ihren Menüs und der rechten Leiste lassen die Auswahl stehen.
       if (e.target instanceof Element && e.target.closest(KEEP_SELECTION)) return;
+      if (isTableScroller(e.target)) return e.stopPropagation();
       const selected = selectedRef.current;
       const clicked = e.target instanceof Node && dom.contains(e.target) && e.target !== dom ? blockAtTarget(e.target) : null;
       if (clicked && (e.metaKey || e.ctrlKey || e.shiftKey) && modifierSelect(e, clicked.pos)) {

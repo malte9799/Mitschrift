@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { placeBeside, type Beside } from './placeBeside';
 
 interface PopoverProps {
   anchor: HTMLElement;
@@ -13,6 +14,8 @@ interface PopoverProps {
   role?: 'dialog' | 'menu';
   /** Zugänglicher Name; Standard: aria-label des Ankers. */
   label?: string;
+  /** Statt am Anker: nah an diesem Punkt und möglichst neben der genannten Fläche. */
+  beside?: Beside;
 }
 
 /** Fokussierbare Elemente im Popover selbst (nicht in darin geöffneten Popovern). */
@@ -28,7 +31,7 @@ function ownFocusables(pop: HTMLElement, selector = FOCUSABLE) {
  * Scrollen in einem später geöffneten (inneren) Popover schließen das äußere nicht,
  * Escape schließt nur das oberste.
  */
-export function Popover({ anchor, onClose, children, className = '', align = 'start', matchWidth = false, role = 'dialog', label }: PopoverProps) {
+export function Popover({ anchor, onClose, children, className = '', align = 'start', matchWidth = false, role = 'dialog', label, beside }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -38,6 +41,7 @@ export function Popover({ anchor, onClose, children, className = '', align = 'st
     const r = anchor.getBoundingClientRect();
     const w = Math.max(ref.current?.offsetWidth ?? 240, matchWidth ? r.width : 0);
     const h = ref.current?.offsetHeight ?? 200;
+    if (beside) return setPos(placeBeside(beside, w, h, window.innerWidth, window.innerHeight));
     let left = align === 'end' ? r.right - w : r.left;
     left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
     // Unten zu wenig Platz: über dem Anker öffnen; passt beides nicht, so weit nach oben schieben, dass es ins Fenster passt.
@@ -45,7 +49,7 @@ export function Popover({ anchor, onClose, children, className = '', align = 'st
     const fitsAbove = r.top - 6 - h >= 8;
     const top = fitsBelow ? r.bottom + 6 : fitsAbove ? r.top - 6 - h : Math.max(8, window.innerHeight - 8 - h);
     setPos({ top, left, minWidth: matchWidth ? r.width : undefined });
-  }, [anchor, align, matchWidth]);
+  }, [anchor, align, matchWidth, beside]);
 
   useEffect(() => {
     /** Liegt das Ziel in diesem oder einem darin geöffneten Popover? */

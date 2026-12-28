@@ -2,6 +2,7 @@ import { TableKit, TableRow, TableView } from '@tiptap/extension-table';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { AUTO_COL_WIDTH, columnWidths } from './tableModel';
+import { watchTableReveal } from './tableReveal';
 
 /**
  * Spaltenbreiten auf `<colgroup>` und Tabelle übertragen. Haben alle Spalten eine Breite, ist die Tabelle genau
@@ -27,9 +28,14 @@ export function layoutColumns(table: HTMLTableElement, widths: number[]) {
  * Spalte wieder automatisch wird (z. B. nach Rückgängig). Hier zählt immer der aktuelle Stand aller Zeilen.
  */
 class NoteTableView extends TableView {
+  private unwatch: () => void;
   constructor(node: PMNode, cellMinWidth: number, view?: EditorView, attrs?: Record<string, unknown>) {
     super(node, cellMinWidth, view, attrs);
     layoutColumns(this.table, columnWidths(node));
+    this.unwatch = watchTableReveal(this.dom as HTMLElement, this.table);
+  }
+  destroy() {
+    this.unwatch();
   }
   update(node: PMNode) {
     if (!node.sameMarkup(this.node)) return false;
