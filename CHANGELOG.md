@@ -14,7 +14,7 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Lösch-Nachfrage beim Sync:** Wurde eine Tabelle, ein Whiteboard oder ein anderer geschützter Block auf einem Gerät gelöscht, fragte auch jedes andere Gerät mit derselben Notiz nach – und „Abbrechen“ holte den Block dort zurück. Jetzt fragt nur das Gerät, auf dem du löschst; überall sonst verschwindet der Block still.
 - **Mac: kein Passwort-Dialog mehr nach jedem Update.** macOS fragte nach jeder neuen Version mehrfach nach dem Passwort für den Schlüsselbund. Geräteschlüssel, Anmeldung und Zugangsdaten liegen auf dem Mac jetzt in einer Datei im App-Ordner, die nur dein Benutzerkonto lesen kann. Beim Umzug fragt macOS ein letztes Mal, einmal für jeden vorhandenen Eintrag (Geräteschlüssel, Anmeldung, GitHub …): jeweils „Immer erlauben“ wählen. Wer danach zu einer älteren Version zurückgeht, muss sich neu anmelden und Sync neu entsperren.
 - Am Handy lag die Optionsleiste hinter der Bildschirmtastatur, bei Tabellen und allen anderen Blöcken. Sie bleibt jetzt sichtbar.
-- Beim Export als Markdown, Text oder RTF rutschten Zellen neben einer verbundenen Zelle in die falsche Spalte. HTML und PDF übernehmen jetzt außerdem die eingestellten Spaltenbreiten.
+- Beim Export als Markdown, Text oder RTF rutschten Zellen neben einer verbundenen Zelle in die falsche Spalte. HTML und PDF übernehmen jetzt außerdem die eingestellten Spaltenbreiten und Zeilenhöhen.
 
 ## 1.4.0
 
