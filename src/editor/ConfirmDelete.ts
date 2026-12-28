@@ -3,6 +3,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { ReplaceStep } from '@tiptap/pm/transform';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { confirmDialog } from '@/ui/Dialog';
 import { deckText } from '@/blocks/presentation/model';
 import { deckOfNode } from '@/blocks/presentation/ops';
@@ -100,6 +101,7 @@ function replacesWholeDoc(tr: Transaction): boolean {
 /**
  * Fragt nach, bevor ein aufwendiger Block (Whiteboard, Tabelle, Sammlung …) gelöscht wird –
  * egal ob per Taste, Ausschneiden oder Block-Auswahl. Rückgängig/Wiederholen fragen nicht.
+ * Gefragt wird nur dort, wo gelöscht wird: Änderungen aus dem Sync (anderes Gerät, Mitschreibende) gehen durch.
  */
 export const ConfirmDelete = Extension.create({
   name: 'confirmDelete',
@@ -116,6 +118,9 @@ export const ConfirmDelete = Extension.create({
           return { destroy: () => (view = null) };
         },
         filterTransaction(tr, state) {
+          // Was aus dem Y.Doc kommt, ist dort schon passiert – ablehnen ließe Editor und Y.Doc auseinanderlaufen,
+          // und die nächste Eingabe brächte den gelöschten Block zurück.
+          if ((tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin) return true;
           if (!tr.docChanged || tr.getMeta(CONFIRMED) || tr.getMeta('history$') || tr.getMeta('preventUpdate') || replacesWholeDoc(tr)) return true;
           // Nur Löschungen durch Bearbeiten – im Lernmodus ändern Blöcke nur ihre Daten.
           if (!view?.editable) return true;
