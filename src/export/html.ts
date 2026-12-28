@@ -280,13 +280,14 @@ function block(n: PMNode, assets: Assets): string {
       return `<figure class="svg"${align}><div style="${w}${bg}${pad}${border}${opacity}"><img src="${svgDataUrl(svg)}" alt="${alt}"></div>${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ''}</figure>`;
     }
     case 'table': {
+      const rowStyle = (row?: PMNode) => (Number(row?.attrs?.height) ? ` style="height:${Number(row!.attrs!.height)}px"` : '');
       const rows = tableRows(n);
       const shares = tableColumnShares(n);
       const cols = shares ? `<colgroup>${shares.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>` : '';
       return `<table>${cols}${rows
         .map(
-          (r) =>
-            `<tr>${r
+          (r, i) =>
+            `<tr${rowStyle(n.content?.[i])}>${r
               .map((c) => {
                 const tag = c.type === 'tableHeader' ? 'th' : 'td';
                 const { colspan = 1, rowspan = 1 } = c.attrs ?? {};

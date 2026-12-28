@@ -158,6 +158,20 @@ describe('Kopfzeile und Kopfspalte', () => {
   });
 });
 
+describe('Kopf in Sonderfällen', () => {
+  it('lässt sich bei nur einer Zeile auch wieder abschalten', () => {
+    const tr = toggleHeader(make('A B').tr, 0, 'col');
+    expect(grid(tr.doc)).toEqual(['#A B']);
+    toggleHeader(tr, 0, 'col');
+    expect(grid(tr.doc)).toEqual(['A B']);
+  });
+
+  it('lässt Kopfzellen an anderer Stelle stehen', () => {
+    const tr = toggleHeader(make('#A #B', 'C D', '#E #F').tr, 0, 'row');
+    expect(grid(tr.doc)).toEqual(['A B', 'C D', '#E #F']);
+  });
+});
+
 describe('Verbinden und teilen', () => {
   it('behält Breiten beim Verbinden und stellt beim Teilen alles wieder her', () => {
     let s = make('#A #B #C', 'D E F');

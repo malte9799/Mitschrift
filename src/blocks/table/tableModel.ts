@@ -133,7 +133,9 @@ interface Headers {
 function currentHeaders(node: PMNode, map: TableMap): Headers {
   // Eine Kopfzelle über die ganze Höhe gehört zur Kopfzeile – für eine Kopfspalte muss darunter noch eine beginnen.
   const startsBelow = map.map.some((pos, i) => i % map.width === 0 && map.findCell(pos).top > 0);
-  return { row: rowIsHeader(map, node, 0), col: startsBelow && columnIsHeader(map, node, 0) };
+  const row = rowIsHeader(map, node, 0);
+  // Bei nur einer Zeile beginnt darunter nichts: Dort zählt die erste Zelle, sofern sie nicht zur Kopfzeile gehört.
+  return { row, col: (startsBelow || (map.height === 1 && !row)) && columnIsHeader(map, node, 0) };
 }
 
 /** Kopfzeile bzw. Kopfspalte an? */
@@ -144,7 +146,8 @@ export function toggleHeader(tr: Transaction, tablePos: number, axis: Axis): Tra
   const table = tableRef(tr.doc, tablePos);
   if (!table) return tr;
   const h = currentHeaders(table.node, table.map);
-  applyHeaders(tr, tablePos, { ...h, [axis]: !h[axis] });
+  // Nur die erste Zeile bzw. Spalte anfassen – Kopfzellen anderswo (eingefügtes HTML) bleiben.
+  applyHeaders(tr, tablePos, { ...h, [axis]: !h[axis] }, axis);
   return tr;
 }
 
@@ -159,12 +162,13 @@ function headersOf({ node, map }: TableRef): Headers | null {
   return h;
 }
 
-function applyHeaders(tr: Transaction, tablePos: number, h: Headers | null) {
+function applyHeaders(tr: Transaction, tablePos: number, h: Headers | null, only?: Axis) {
   const table = h && tableRef(tr.doc, tablePos);
   if (!h || !table) return;
   const types = tableNodeTypes(table.node.type.schema);
   for (const pos of new Set(table.map.map)) {
     const c = table.map.findCell(pos);
+    if (only && (only === 'row' ? c.top : c.left) > 0) continue;
     const cell = table.node.nodeAt(pos)!;
     const type = (h.row && c.top === 0) || (h.col && c.left === 0) ? types.header_cell : types.cell;
     if (cell.type !== type) tr.setNodeMarkup(table.start + pos, type, cell.attrs);

@@ -35,6 +35,11 @@ describe('Tabellen im Export', () => {
     expect(html).toContain('<col style="width:50%">');
   });
 
+  it('HTML: Zeilenhöhe', () => {
+    const tall = { type: 'table', content: [{ ...row(cell('a')), attrs: { height: 120 } }] };
+    expect(blockHtml(tall)).toContain('<tr style="height:120px">');
+  });
+
   it('ohne vollständige Breiten kein colgroup', () => {
     expect(tableColumnShares({ type: 'table', content: [row(cell('a', { colwidth: [90] }), cell('b'))] })).toBeNull();
   });
