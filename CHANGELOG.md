@@ -5,6 +5,7 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 ## Unveröffentlicht
 
 ### Aufgaben
+- **Ruhigere Aufgabenlisten:** „Fällig …“ steht nicht mehr hinter jeder Aufgabe. Es erscheint unter der Maus oder in der Zeile, in der du gerade schreibst (am Handy: antippen). Gesetzte Daten bleiben immer sichtbar. Auch bei Unteraufgaben steht das Feld jetzt am rechten Rand statt eingerückt.
 - **Mehrere Aufgaben in einem Zug abhaken:** Auf ein Kästchen drücken und über die Zeilen darunter oder darüber ziehen, mit der Maus oder dem Finger. Alle bekommen denselben Stand wie das erste, Zurückziehen nimmt Zeilen wieder heraus, und ⌘Z macht den ganzen Zug auf einmal rückgängig.
 - **Kästchen leichter treffen:** Die Klickfläche ist jetzt deutlich größer als das Kästchen, am Handy und Tablet ist auch das Kästchen selbst größer. Ein Klick darauf setzt weder den Cursor um noch öffnet er die Bildschirmtastatur.
 

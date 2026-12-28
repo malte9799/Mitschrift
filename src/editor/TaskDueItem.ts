@@ -1,4 +1,6 @@
 import { TaskItem } from '@tiptap/extension-list';
+import { Plugin } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { TaskDueItemView } from './TaskDueItemView';
 
@@ -30,6 +32,26 @@ export const TaskDueItem = TaskItem.extend({
       // Verknüpfter Kalendertermin, damit Änderungen denselben Termin treffen statt neue anzulegen.
       eventId: str('event-id'),
     };
+  },
+
+  // Markiert die Aufgabe mit dem Cursor: Nur dort (und unter der Maus) zeigt sich „Fällig …“.
+  addProseMirrorPlugins() {
+    const name = this.name;
+    return [
+      ...(this.parent?.() ?? []),
+      new Plugin({
+        props: {
+          decorations({ doc, selection }) {
+            const { $head } = selection;
+            for (let d = $head.depth; d > 0; d--) {
+              if ($head.node(d).type.name !== name) continue;
+              return DecorationSet.create(doc, [Decoration.node($head.before(d), $head.after(d), { class: 'has-cursor' })]);
+            }
+            return null;
+          },
+        },
+      }),
+    ];
   },
 
   addNodeView() {

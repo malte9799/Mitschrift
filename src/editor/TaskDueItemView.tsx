@@ -76,13 +76,15 @@ export function TaskDueItemView({ node, editor, getPos, updateAttributes }: Node
         <span />
       </label>
       <div className="b-task-due-body">
-        <NodeViewContent as="div" />
+        {/* Vor dem Text: schwebt rechts neben der ersten Zeile, Unteraufgaben behalten die volle Breite. */}
         {editable ? (
           <button
             type="button"
             ref={badgeRef}
-            className={`b-task-due-badge${dueDate ? ' is-set' : ''}`}
+            className={`b-task-due-badge${dueDate ? ' is-set' : ''}${pickerAnchor ? ' is-open' : ''}`}
             contentEditable={false}
+            // Fokus im Text lassen: Sonst verschwindet der Knopf der Cursor-Zeile noch vor dem Klick.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setPickerAnchor(badgeRef.current)}
           >
             <Icon name={dueDate ? 'calendar' : 'clock'} />
@@ -96,6 +98,7 @@ export function TaskDueItemView({ node, editor, getPos, updateAttributes }: Node
             </span>
           )
         )}
+        <NodeViewContent as="div" />
       </div>
       {pickerAnchor && (
         <Popover anchor={pickerAnchor} onClose={() => setPickerAnchor(null)} className="b-task-due-pop">

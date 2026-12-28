@@ -38,12 +38,11 @@
 }
 .c-editor-body .tiptap ul[data-type="taskList"] li[data-checked="true"] > div{color:var(--ink-faint);text-decoration:line-through}
 
-/* Aufgabenzeile mit Fälligkeitsdatum: Textbereich und Badge nebeneinander, Durchstreichen nur auf dem Text. */
-.c-editor-body .tiptap .b-task-due-body{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
-.c-editor-body .tiptap .b-task-due-body > [data-node-view-content]{flex:1;min-width:120px}
+/* Aufgabenzeile mit Fälligkeitsdatum: Badge rechts neben der ersten Zeile (auch bei Unteraufgaben am Rand), Durchstreichen nur auf dem Text. */
+.c-editor-body .tiptap .b-task-due-body{display:flow-root}
 .c-editor-body .tiptap li.b-task-due[data-checked="true"] .b-task-due-body > [data-node-view-content]{color:var(--ink-faint);text-decoration:line-through}
 .b-task-due-badge{
-  display:inline-flex;align-items:center;gap:5px;flex:none;margin-top:.15em;
+  display:inline-flex;align-items:center;gap:5px;float:right;margin:.15em 0 0 8px;
   padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--paper-2);
   font-size:12px;color:var(--ink-faint);cursor:pointer;white-space:nowrap;
 }
@@ -51,6 +50,12 @@
 .b-task-due-badge:hover{border-color:var(--accent);color:var(--ink)}
 .b-task-due-badge.is-set{color:var(--accent);border-color:var(--accent-bg);background:var(--accent-bg)}
 .b-task-due-badge.is-readonly{cursor:default;pointer-events:none}
+/* Ohne Datum nur bei Bedarf: unter der Maus, in der Zeile mit dem Cursor, per Tastatur. Der Platz bleibt
+   reserviert, damit der Text nicht umbricht. Unteraufgaben blenden die übergeordnete nicht mit ein. */
+.b-task-due-badge:not(.is-set){opacity:0;pointer-events:none}
+li.b-task-due:hover:not(:has(li.b-task-due:hover)) > .b-task-due-body > .b-task-due-badge:not(.is-set),
+.ProseMirror-focused .has-cursor > li.b-task-due > .b-task-due-body > .b-task-due-badge:not(.is-set),
+.b-task-due-badge:not(.is-set):is(:focus-visible,.is-open){opacity:1;pointer-events:auto}
 .b-task-due[data-checked="true"] .b-task-due-badge.is-set{opacity:.6;text-decoration:line-through}
 
 .b-pop.b-task-due-pop{display:flex;flex-direction:column;gap:6px;padding:10px;min-width:200px}
