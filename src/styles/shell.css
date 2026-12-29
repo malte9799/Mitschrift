@@ -1,6 +1,8 @@
 /* Grundgerüst: Seitenleisten liegen direkt auf dem Grund, der Inhalt ist ein eigenes Blatt. */
 :root{--top-h:44px;--gap:8px}
 body{background:var(--paper-2)}
+/* Desktop: Das Fenster selbst federt nicht (WKWebView und Browser); die Scrollbereiche darin schon. */
+@media (hover:hover) and (pointer:fine){html,body{overscroll-behavior:none}}
 .app{height:100vh;height:100dvh;min-height:0;overflow:hidden}
 .app-main{display:flex;flex-direction:column;height:calc(100vh - var(--menubar-h));height:calc(100dvh - var(--menubar-h));min-height:0}
 .app-page{flex:1;min-height:0;overflow:auto;position:relative;background:var(--paper)}
