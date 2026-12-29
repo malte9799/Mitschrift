@@ -2,6 +2,11 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Behoben
+- **Fenster ließ sich überscrollen:** In der Mac-App und im Desktop-Browser federte die ganze Ansicht samt Seitenleisten in alle vier Richtungen. Das Fenster steht jetzt fest, die Bereiche darin scrollen wie bisher. In Chrome und Edge entfällt damit das Zurückblättern per Zwei-Finger-Wischen.
+
 ## 1.5.0
 
 Tabellen lassen sich frei anpassen, Aufgaben in einem Zug abhaken, und beim Ziehen spürst du, wo etwas einrastet.
