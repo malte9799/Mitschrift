@@ -97,7 +97,7 @@
 .st-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .st-swatch.is-palette{width:auto;padding:0 10px;border-radius:13px;display:inline-flex;align-items:center;font-size:12.5px;color:var(--ink-soft);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .st-swatch.is-palette[aria-checked=true]{color:var(--ink)}
-.st-swatch.is-custom{background:conic-gradient(#E5484D,#E5A00D,#30A46C,#12A594,#3E7BFA,#8E4EC6,#E93D82,#E5484D)}
+.st-swatch.is-custom{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .st-swatch.is-custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:default}
 
 /* Bausteine in den Zeilen (Konto, Sync, Bereiche) */

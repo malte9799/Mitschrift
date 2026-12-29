@@ -2,6 +2,14 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Ordner
+- **Aufgeräumter Ordner-Dialog:** Beim Anlegen und Bearbeiten eines Ordners steht das Symbol jetzt direkt vor dem Titel in derselben Zeile. Die Farben liegen als kleine Kreise im Dialog, ohne eigenes Menü. Die Symbolauswahl und die Beschreibung öffnen sich darüber, der Dialog verschiebt sich dabei nicht mehr.
+
+### Darstellung
+- **Neues Zeichen für „Eigene Farbe“:** Statt des bunten Rings steht überall eine Pipette, im Ordner-Dialog, in den Einstellungen, bei Text- und Markerfarben, in der Handschrift und bei SVG-Grafiken.
+
 ## 1.5.0
 
 Tabellen lassen sich frei anpassen, Aufgaben in einem Zug abhaken, und beim Ziehen spürst du, wo etwas einrastet.
