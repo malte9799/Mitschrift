@@ -22,7 +22,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement>, active: boolean, initi
     if (!active || !root) return;
     const prev = document.activeElement as HTMLElement | null;
     stack.push(root);
-    const items = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    const items = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => (el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden') || el === document.activeElement);
     (initialFocus?.() ?? items()[0] ?? root).focus();
 
     function onKey(e: KeyboardEvent) {

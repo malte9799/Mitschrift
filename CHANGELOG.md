@@ -4,6 +4,12 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
 ## Unveröffentlicht
 
+### Ordner
+- **Aufgeräumter Ordner-Dialog:** Beim Anlegen und Bearbeiten eines Ordners steht das Symbol jetzt direkt vor dem Titel in derselben Zeile. Die Farben liegen als kleine Kreise im Dialog, ohne eigenes Menü. Die Symbolauswahl und die Beschreibung öffnen sich darüber, der Dialog verschiebt sich dabei nicht mehr.
+
+### Darstellung
+- **Neues Zeichen für „Eigene Farbe“:** Statt des bunten Rings steht überall eine Pipette, im Ordner-Dialog, in den Einstellungen, bei Text- und Markerfarben, in der Handschrift und bei SVG-Grafiken.
+
 ### Behoben
 - **Fenster ließ sich überscrollen:** In der Mac-App und im Desktop-Browser federte die ganze Ansicht samt Seitenleisten in alle vier Richtungen. Das Fenster steht jetzt fest, die Bereiche darin scrollen wie bisher. In Chrome und Edge entfällt damit das Zurückblättern per Zwei-Finger-Wischen.
 

@@ -19,7 +19,7 @@ const page: HandbuchPage = {
       h3('Ordner anlegen'),
       ol(
         ['Klicke in der Seitenleiste neben „Ordner“ auf das ', b('Plus'), ' (oder wähle ', b('Ablage → Neuer Ordner …'), ').'],
-        'Gib einen Titel ein. Beschreibung, Symbol und Farbe sind freiwillig; neben der Farbpalette kannst du auch eine eigene Farbe wählen.',
+        'Gib einen Titel ein. Das Symbol wählst du direkt davor, die Farbe in der Reihe mit den Farbkreisen; die Pipette am Ende öffnet eine eigene Farbe. Beschreibung, Symbol und Farbe sind freiwillig.',
         ['Über das Menü eines Ordners (Rechtsklick oder die drei Punkte) legst du mit ', b('Neuer Unterordner …'), ' Ordner in Ordnern an.'],
       ),
       h3('Notizen einsortieren'),

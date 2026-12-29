@@ -72,7 +72,6 @@ export function ColorBar({ editor, back }: { editor: Editor; back: () => void })
         <div className="c-toolbar-panel is-swatches">
           {swatches(more === 'marker' ? MORE_HIGHLIGHTS : TEXT_COLORS, more)}
           <label className={`c-swatch is-custom${more === 'text' ? ' is-round' : ''}`} title="Eigene Farbe">
-            <Icon name="plus" />
             <input
               type="color"
               aria-label="Eigene Farbe"
