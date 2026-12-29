@@ -46,7 +46,7 @@ const page: HandbuchPage = {
       p('Der bequemste Weg zu einem Termin führt über eine Aufgabenliste in einer Notiz:'),
       ol(
         ['Lege eine Aufgabenliste an (', b('/aufgaben'), ' oder ', kbd('⇧⌘9'), ').'],
-        ['Klicke hinter einer Aufgabe auf ', b('Fällig …'), ' und wähle ein Datum, auf Wunsch mit Uhrzeit.'],
+        ['Fahre über eine Aufgabe oder setz den Cursor hinein, klicke dahinter auf ', b('Fällig …'), ' und wähle ein Datum, auf Wunsch mit Uhrzeit.'],
         'Fertig: Die Aufgabe steht jetzt auch im Kalender – mit einem Verweis auf die Notiz, aus der sie stammt.',
       ),
       p('Probier es an dieser Liste aus – setz ein Datum, ändere es oder hake ab. Im Handbuch entsteht dabei kein echter Termin:'),

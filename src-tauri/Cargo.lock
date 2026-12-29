@@ -2401,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "mitschrift"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "dirs",
  "getrandom 0.3.4",

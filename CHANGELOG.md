@@ -4,7 +4,22 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
 ## Unveröffentlicht
 
+### Ordner
+- **Aufgeräumter Ordner-Dialog:** Beim Anlegen und Bearbeiten eines Ordners steht das Symbol jetzt direkt vor dem Titel in derselben Zeile. Die Farben liegen als kleine Kreise im Dialog, ohne eigenes Menü. Die Symbolauswahl und die Beschreibung öffnen sich darüber, der Dialog verschiebt sich dabei nicht mehr.
+
+### Darstellung
+- **Neues Zeichen für „Eigene Farbe“:** Statt des bunten Rings steht überall eine Pipette, im Ordner-Dialog, in den Einstellungen, bei Text- und Markerfarben, in der Handschrift und bei SVG-Grafiken.
+
+### Behoben
+- **Ungleiche Abstände am Handy:** Zwischen Aufzählungen, nummerierten Listen, Aufgaben, Textzeilen und im Aufklapp-Block waren die Zeilen mal dichter, mal weiter auseinander. Jetzt ist der Abstand überall gleich, und Aufgaben-Kästchen stehen bündig mit den anderen Blöcken. Am Computer ändert sich nichts.
+- **Fenster ließ sich überscrollen:** In der Mac-App und im Desktop-Browser federte die ganze Ansicht samt Seitenleisten in alle vier Richtungen. Das Fenster steht jetzt fest, die Bereiche darin scrollen wie bisher. In Chrome und Edge entfällt damit das Zurückblättern per Zwei-Finger-Wischen.
+
+## 1.5.0
+
+Tabellen lassen sich frei anpassen, Aufgaben in einem Zug abhaken, und beim Ziehen spürst du, wo etwas einrastet.
+
 ### Aufgaben
+- **Ruhigere Aufgabenlisten:** „Fällig …“ steht nicht mehr hinter jeder Aufgabe. Es erscheint unter der Maus oder in der Zeile, in der du gerade schreibst (am Handy: antippen). Gesetzte Daten bleiben immer sichtbar. Auch bei Unteraufgaben steht das Feld jetzt am rechten Rand statt eingerückt.
 - **Mehrere Aufgaben in einem Zug abhaken:** Auf ein Kästchen drücken und über die Zeilen darunter oder darüber ziehen, mit der Maus oder dem Finger. Alle bekommen denselben Stand wie das erste, Zurückziehen nimmt Zeilen wieder heraus, und ⌘Z macht den ganzen Zug auf einmal rückgängig.
 - **Kästchen leichter treffen:** Die Klickfläche ist jetzt deutlich größer als das Kästchen, am Handy und Tablet ist auch das Kästchen selbst größer. Ein Klick darauf setzt weder den Cursor um noch öffnet er die Bildschirmtastatur.
 
@@ -19,7 +34,6 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 - **Spürbares Einrasten beim Ziehen:** Ein kurzer Tick, wenn beim Ziehen etwas Neues greift: bei Aufgaben-Kästchen, sobald sich ein Haken ändert, in Tabellen beim Verschieben, bei der Zellauswahl und beim Einrasten auf Textbreite, beim Verschieben von Blöcken und Folien an jeder neuen Einfügestelle, an Hilfslinien und Drehwinkeln im Präsentationseditor, bei den Rastgrößen von Bildern, bei 45°-Linien in SVG-Grafiken und bei der Formerkennung in der Handschrift. Spürbar in der Mac-App (Force-Touch-Trackpad) und, wo die Stelle mit dem Finger bedienbar ist, auf Android; Browser auf dem Mac sowie iPhone und iPad lassen das nicht zu.
 
 ### Behoben
-- **Ungleiche Abstände am Handy:** Zwischen Aufzählungen, nummerierten Listen, Aufgaben, Textzeilen und im Aufklapp-Block waren die Zeilen mal dichter, mal weiter auseinander. Jetzt ist der Abstand überall gleich, und Aufgaben-Kästchen stehen bündig mit den anderen Blöcken. Am Computer ändert sich nichts.
 - **Haken sprang zurück:** Ein Klick auf ein Kästchen markierte erst die Zeile, und das Häkchen verschwand sofort wieder. Jetzt wird beim ersten Klick abgehakt.
 - **Seite „Aufgaben“:** Das Kästchen sprang kurz zurück, bis gespeichert war, und bei zwei schnellen Klicks im selben Dokument konnte ein Haken verloren gehen.
 - **Lösch-Nachfrage beim Sync:** Wurde eine Tabelle, ein Whiteboard oder ein anderer geschützter Block auf einem Gerät gelöscht, fragte auch jedes andere Gerät mit derselben Notiz nach – und „Abbrechen“ holte den Block dort zurück. Jetzt fragt nur das Gerät, auf dem du löschst; überall sonst verschwindet der Block still.

@@ -10,8 +10,8 @@ import { folderDialogRequest, openFolderDialog, subscribeFolderDialog, type Fold
 import { DEFAULT_FOLDER_ICON, FOLDER_ICONS } from './folderIcons';
 import { cleanFolderName, folderLabel, folderName, joinFolder, parentFolder } from './folders';
 
-type Side = 'description' | 'icon' | 'color';
-const SIDE_TITLE: Record<Side, string> = { description: 'Beschreibung', icon: 'Symbol', color: 'Farbe' };
+/** Was über dem Formular offen ist; beides liegt absolut darüber, damit der Dialog stehen bleibt. */
+type Side = 'description' | 'icon';
 
 /** Einmal im Layout einbinden: Dialog zum Anlegen und Bearbeiten eines Ordners. */
 export function FolderDialogHost() {
@@ -31,6 +31,7 @@ function FolderDialog({ req, onClose }: { req: FolderDialogRequest; onClose: () 
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const iconRef = useRef<HTMLButtonElement>(null);
   const path = cleanFolderName(name);
 
   useEffect(() => {
@@ -49,13 +50,19 @@ function FolderDialog({ req, onClose }: { req: FolderDialogRequest; onClose: () 
       if (e.key !== 'Escape' || !isTopDialog(ref.current)) return;
       e.preventDefault();
       e.stopPropagation();
-      // Esc schließt erst das Feld daneben, dann den Dialog.
-      if (side) setSide(null);
+      // Esc schließt erst das offene Feld, dann den Dialog.
+      if (side === 'icon') closeIcons();
+      else if (side) setSide(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [side, onClose]);
+
+  function closeIcons() {
+    setSide(null);
+    iconRef.current?.focus();
+  }
 
   async function save() {
     if (!path || busy) return;
@@ -82,9 +89,14 @@ function FolderDialog({ req, onClose }: { req: FolderDialogRequest; onClose: () 
 
   return (
     <motion.div className="dialog-backdrop" onMouseDown={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <div ref={ref} className={`folder-dialog${side ? ' has-side' : ''}`} role="dialog" aria-modal="true" aria-label={editing ? 'Ordner bearbeiten' : 'Neuen Ordner erstellen'} onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="folder-dialog" role="dialog" aria-modal="true" aria-label={editing ? 'Ordner bearbeiten' : 'Neuen Ordner erstellen'} onMouseDown={(e) => e.stopPropagation()}>
         <form
           className="dialog folder-form"
+          style={side === 'description' ? { visibility: 'hidden' } : undefined}
+          onMouseDown={(e) => {
+            // Klick neben die Symbolauswahl schließt sie.
+            if (side === 'icon' && !(e.target as HTMLElement).closest('.folder-symbol')) setSide(null);
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -92,22 +104,39 @@ function FolderDialog({ req, onClose }: { req: FolderDialogRequest; onClose: () 
         >
           <Head title={editing ? 'Ordner bearbeiten' : 'Neuen Ordner erstellen'} onClose={onClose} />
           {parent && <p className="folder-parent">in {folderLabel(parent)}</p>}
-          <label className="folder-label" htmlFor="folder-name">
-            Titel
-          </label>
-          <input
-            ref={nameRef}
-            id="folder-name"
-            className="b-pop-input folder-name"
-            value={name}
-            placeholder="Titel"
-            autoComplete="off"
-            aria-invalid={!!error}
-            onChange={(e) => {
-              setName(e.target.value);
-              setError('');
-            }}
-          />
+          <div className="folder-title">
+            <div className="folder-symbol">
+              <button ref={iconRef} type="button" className={`folder-pick${side === 'icon' ? ' is-open' : ''}`} aria-label="Symbol wählen" title="Symbol wählen" aria-expanded={side === 'icon'} onClick={() => toggle('icon')}>
+                <FolderIcon def={{ icon, color }} />
+                <Icon name="chevron" />
+              </button>
+              {side === 'icon' && (
+                <div className="folder-pop" role="group" aria-label="Symbol">
+                  <IconPicker
+                    value={icon}
+                    color={color}
+                    onPick={(key) => {
+                      setIcon(key);
+                      closeIcons();
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            <input
+              ref={nameRef}
+              className="b-pop-input folder-name"
+              value={name}
+              placeholder="Titel"
+              aria-label="Titel"
+              autoComplete="off"
+              aria-invalid={!!error}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError('');
+              }}
+            />
+          </div>
           {error && (
             <p className="folder-error" role="alert">
               {error}
@@ -116,42 +145,24 @@ function FolderDialog({ req, onClose }: { req: FolderDialogRequest; onClose: () 
           <hr />
           <div className="folder-row">
             <span>Beschreibung</span>
-            <button type="button" className={`folder-desc${side === 'description' ? ' is-open' : ''}`} aria-expanded={side === 'description'} onClick={() => toggle('description')}>
+            <button type="button" className="folder-desc" aria-expanded={side === 'description'} onClick={() => toggle('description')}>
               <span>{description.trim() || 'Beschreibung hinzufügen'}</span>
               <Icon name="chevron" />
             </button>
           </div>
-          <div className="folder-row">
-            <span>Symbol</span>
-            <button type="button" className={`folder-pick${side === 'icon' ? ' is-open' : ''}`} aria-label="Symbol wählen" aria-expanded={side === 'icon'} onClick={() => toggle('icon')}>
-              <FolderIcon def={{ icon, color }} />
-              <Icon name="chevron" />
-            </button>
-          </div>
-          <div className="folder-row">
-            <span>Farbe</span>
-            <button type="button" className={`folder-pick${side === 'color' ? ' is-open' : ''}`} aria-label="Farbe wählen" aria-expanded={side === 'color'} onClick={() => toggle('color')}>
-              {color ? <span className="folder-swatch" {...folderColor(color)} /> : <Icon name="plus" />}
-            </button>
-          </div>
+          <ColorRow value={color} onPick={setColor} />
           <button type="submit" className="b-btn b-btn-primary folder-submit" disabled={!path || busy}>
             {editing ? 'Speichern' : 'Erstellen'}
           </button>
         </form>
 
-        {side && (
-          <div className="dialog folder-side" role="group" aria-label={SIDE_TITLE[side]}>
-            <Head title={SIDE_TITLE[side]} onClose={() => setSide(null)} />
-            {side === 'description' && (
-              <>
-                <textarea className="b-pop-input folder-text" rows={6} autoFocus value={description} aria-label="Beschreibung" placeholder="Beschreibung hinzufügen" onChange={(e) => setDescription(e.target.value)} />
-                <button type="button" className="b-btn b-btn-primary folder-submit" onClick={() => setSide(null)}>
-                  Fertig
-                </button>
-              </>
-            )}
-            {side === 'icon' && <IconPicker value={icon} color={color} onPick={setIcon} />}
-            {side === 'color' && <ColorPicker value={color} onPick={setColor} />}
+        {side === 'description' && (
+          <div className="dialog folder-side" role="group" aria-label="Beschreibung">
+            <Head title="Beschreibung" onClose={() => setSide(null)} />
+            <textarea className="b-pop-input folder-text" autoFocus value={description} aria-label="Beschreibung" placeholder="Beschreibung hinzufügen" onChange={(e) => setDescription(e.target.value)} />
+            <button type="button" className="b-btn b-btn-primary folder-submit" onClick={() => setSide(null)}>
+              Fertig
+            </button>
           </div>
         )}
       </div>
@@ -189,10 +200,10 @@ function IconPicker({ value, color, onPick }: { value: string; color?: string; o
   );
 }
 
-function ColorPicker({ value, onPick }: { value?: string; onPick: (color: string | undefined) => void }) {
+function ColorRow({ value, onPick }: { value?: string; onPick: (color: string | undefined) => void }) {
   const custom = value?.startsWith('#') ? value : undefined;
   return (
-    <div className="folder-colors">
+    <div className="folder-colors" role="group" aria-label="Farbe">
       <button type="button" className={`folder-color is-none${!value ? ' is-on' : ''}`} aria-pressed={!value} aria-label="Keine Farbe" title="Keine Farbe" onClick={() => onPick(undefined)} />
       {tagColors.map((c) => (
         <button key={c.value} type="button" className={`folder-color${value === c.value ? ' is-on' : ''}`} data-color={c.value} aria-pressed={value === c.value} aria-label={c.label} title={c.label} onClick={() => onPick(c.value)} />
