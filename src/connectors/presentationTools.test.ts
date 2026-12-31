@@ -30,6 +30,13 @@ vi.mock('./notes', () => ({
   markdownNodes: async () => [],
   appendNodes: async (n: Note) => void db.appended.push(n.id),
 }));
+vi.mock('@/app/folderActions', () => ({
+  keepFolder: async () => {},
+  moveNoteToFolder: async (id: string, folder: string | null) => void Object.assign(db.notes.find((n) => n.id === id)!, { folder }),
+}));
+vi.mock('@/hooks/useNote', () => ({ applyOutsidePatch: () => {} }));
+vi.mock('@/hooks/useNotes', () => ({ notifyNotesChanged: () => {} }));
+vi.mock('@/app/draftNotes', () => ({ touchDraft: () => {} }));
 vi.mock('./vaultKey', () => ({ currentVaultKey: () => 'app:test' }));
 
 const { handleMcp } = await import('./mcp');

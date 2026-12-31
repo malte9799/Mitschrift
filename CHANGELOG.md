@@ -5,6 +5,7 @@ Was sich in Mitschrift geändert hat, neueste Version zuerst.
 ## Unveröffentlicht
 
 ### Verbinden
+- **Agenten können Notizen einordnen:** Verbundene KI-Agenten ändern Titel und Tags, verschieben Notizen in Ordner und legen neue gleich im richtigen Ordner an. Sie sehen dafür, in welchem Ordner eine Notiz liegt. Schreiben geht nur mit „Schreiben erlauben“.
 - **Agenten können Stellen ersetzen:** Verbundene KI-Agenten können jetzt einzelne Stellen in einer Notiz ändern oder löschen, statt nur unten anzuhängen. Das geht bei offener App und nur mit „Schreiben erlauben“. Würde dabei Gestaltung verloren gehen, die Markdown nicht kennt, wird nichts geändert.
 
 ## 1.5.1

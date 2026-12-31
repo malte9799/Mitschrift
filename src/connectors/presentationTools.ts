@@ -47,7 +47,7 @@ export interface PresentationHelpers {
   parentOf: (args: Args) => Promise<string | null>;
   /** Neue Notiz anlegen und – bei ausgewählten Dokumenten – für den Agenten freigeben. */
   create: (init: { title: string; content: string; tags: string[]; parentId: string | null }) => Promise<Note>;
-  summary: (note: Note, tags: Tag[]) => unknown;
+  summary: (note: Note, tags: Tag[]) => Promise<unknown>;
 }
 
 const str = { type: 'string' };
@@ -418,7 +418,7 @@ export function presentationTools(h: PresentationHelpers): Record<string, Tool> 
         const parentId = await h.parentOf(args);
         const { ids, all } = await h.tagIds(args);
         const note = await h.create({ title, content: JSON.stringify({ type: 'doc', content: [deckToJSON(deck)] }), tags: ids, parentId });
-        return { ...(h.summary(note, all) as object), slides: deck.slides.length, kind: 'presentation' };
+        return { ...((await h.summary(note, all)) as object), slides: deck.slides.length, kind: 'presentation' };
       },
     },
     read_presentation: {
