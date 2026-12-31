@@ -2,7 +2,9 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
-## Unveröffentlicht
+## 1.5.2
+
+Verbundene KI-Agenten können deine Notizen jetzt nicht nur ergänzen, sondern auch ändern und einordnen.
 
 ### Verbinden
 - **Agenten können Notizen einordnen:** Verbundene KI-Agenten ändern Titel und Tags, verschieben Notizen in Ordner und legen neue gleich im richtigen Ordner an. Sie sehen dafür, in welchem Ordner eine Notiz liegt. Schreiben geht nur mit „Schreiben erlauben“.
