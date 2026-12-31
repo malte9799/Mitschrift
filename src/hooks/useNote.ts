@@ -7,6 +7,14 @@ import { emitStorageError } from '@/storage/changes';
 /** Wartezeiten bis zum nächsten Versuch, wenn Speichern fehlschlägt (danach bleibt es beim Hinweis). */
 const RETRY_DELAYS = [1000, 3000, 8000, 20000, 60000];
 
+type OutsidePatch = Pick<NotePatch, 'title' | 'tags'>;
+const openNotes = new Set<(id: string, patch: OutsidePatch) => void>();
+
+/** Titel/Tags wurden an der offenen Notiz vorbei gespeichert (KI-Agent) – Ansicht nachziehen, ohne den Editor neu aufzubauen. */
+export function applyOutsidePatch(id: string, patch: OutsidePatch) {
+  openNotes.forEach((apply) => apply(id, patch));
+}
+
 /** Lädt eine Notiz und speichert Änderungen debounced – Port von useArticleAutosave. */
 export function useNote(id: string, delay = 400) {
   const [note, setNote] = useState<Note | null>(null);
@@ -28,6 +36,24 @@ export function useNote(id: string, delay = 400) {
     return () => {
       cancelled = true;
     };
+  }, [id]);
+
+  useEffect(() => {
+    const apply = (target: string, patch: OutsidePatch) => {
+      if (target !== id) return;
+      // Eine noch ungespeicherte Eingabe im selben Feld darf den neuen Stand nicht wieder überschreiben.
+      for (const key of Object.keys(patch) as (keyof OutsidePatch)[]) delete pending.current[key];
+      setNote((prev) => (prev ? { ...prev, ...patch } : prev));
+      // Bleibt nichts Eigenes mehr zu speichern, ist auch die Anzeige „Speichert …“ erledigt.
+      if (Object.keys(pending.current).length === 0) {
+        clearTimeout(timer.current);
+        attempt.current = 0;
+        setSaved(true);
+        setFailed(false);
+      }
+    };
+    openNotes.add(apply);
+    return () => void openNotes.delete(apply);
   }, [id]);
 
   const flush = useCallback(async (): Promise<void> => {

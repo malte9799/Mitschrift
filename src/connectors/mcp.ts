@@ -6,6 +6,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { storage, type Note, type Tag } from '@/storage';
 import { createNote, createTag, tagColors } from '@/app/actions';
+import { keepFolder, moveNoteToFolder } from '@/app/folderActions';
+import { allFolders, cleanFolderName, findFolder, folderOf, joinFolder } from '@/app/folders';
+import { applyOutsidePatch } from '@/hooks/useNote';
+import { notifyNotesChanged } from '@/hooks/useNotes';
+import { touchDraft } from '@/app/draftNotes';
 import { version } from '../../package.json';
 import { getConfig, setConfig } from './config';
 import { sharedIds, visibleNotes, withShared } from './scope';
@@ -42,7 +47,7 @@ const str = { type: 'string' };
 async function scoped() {
   const [all, tags] = await Promise.all([storage.listNotes(), storage.listTags()]);
   const { mcpScope } = getConfig();
-  return { notes: visibleNotes(all, tags, mcpScope, currentVaultKey()), tags, restricted: mcpScope.mode !== 'all' };
+  return { notes: visibleNotes(all, tags, mcpScope, currentVaultKey()), all, tags, restricted: mcpScope.mode !== 'all' };
 }
 
 async function findNote(id: string): Promise<Note> {
@@ -52,10 +57,11 @@ async function findNote(id: string): Promise<Note> {
   return note;
 }
 
-function summary(note: Note, tags: Tag[]) {
+function summary(note: Note, tags: Tag[], all: Note[]) {
   return {
     id: note.id,
     title: note.title || 'Ohne Titel',
+    folder: folderOf(note, [...all]),
     tags: note.tags.map((id) => tags.find((t) => t.id === id)?.name).filter(Boolean),
     updated: new Date(note.updatedAt).toISOString(),
   };
@@ -75,12 +81,24 @@ async function tagIds(args: Args) {
   return { ids, all };
 }
 
+/** Ordnerpfad („Schule/Mathe“) wie in der App schreiben; vorhandene Ordner gewinnen. `null` = Unsortiert. */
+async function folderPath(raw: string): Promise<string | null> {
+  const parts = raw.split('/').map(cleanFolderName).filter(Boolean);
+  const existing = allFolders(await storage.listNotes(), (await storage.listFolders()).map((f) => f.path));
+  let path: string | null = null;
+  for (const part of parts) {
+    const next: string = joinFolder(path, part);
+    path = findFolder(existing, next) ?? next;
+  }
+  return path;
+}
+
 async function parentOf(args: Args): Promise<string | null> {
   return typeof args.parent_id === 'string' && args.parent_id.trim() ? (await findNote(args.parent_id.trim())).id : null;
 }
 
-async function createAndShare(init: { title: string; content: string; tags: string[]; parentId: string | null }): Promise<Note> {
-  const note = await createNote({ title: init.title, content: init.content, tags: init.tags, ...(init.parentId ? { parentId: init.parentId } : {}) });
+async function createAndShare(init: { title: string; content: string; tags: string[]; parentId: string | null; folder?: string | null }): Promise<Note> {
+  const note = await createNote({ title: init.title, content: init.content, tags: init.tags, ...(init.parentId ? { parentId: init.parentId } : {}), ...(init.folder ? { folder: init.folder } : {}) });
   // Bei ausgewählten Dokumenten: Was der Agent selbst anlegt, darf er auch wieder lesen.
   const { mcpScope } = getConfig();
   if (mcpScope.mode === 'selected' && !init.parentId) {
@@ -97,14 +115,14 @@ const TOOLS: Record<string, Tool> = {
     required: ['query'],
     async run(args) {
       const words = text(args, 'query').toLowerCase().split(/\s+/).filter(Boolean);
-      const { notes, tags } = await scoped();
+      const { notes, all, tags } = await scoped();
       const hits = [];
       for (const n of notes) {
         const body = noteMarkdown(n);
         const hay = `${n.title}\n${body}`.toLowerCase();
         if (!words.every((w) => hay.includes(w))) continue;
         const at = Math.max(0, body.toLowerCase().indexOf(words[0]) - 60);
-        hits.push({ ...summary(n, tags), excerpt: body.slice(at, at + 200) });
+        hits.push({ ...summary(n, tags, all), excerpt: body.slice(at, at + 200) });
         if (hits.length === 20) break;
       }
       return hits;
@@ -114,11 +132,11 @@ const TOOLS: Record<string, Tool> = {
     description: 'Listet die freigegebenen Notizen, zuletzt geänderte zuerst, optional nur mit einem Tag.',
     properties: { tag: str, limit: { type: 'number' } },
     async run(args) {
-      const { notes, tags } = await scoped();
+      const { notes, all, tags } = await scoped();
       const wanted = typeof args.tag === 'string' ? args.tag.toLowerCase() : null;
       const limit = Math.min(200, Math.max(1, Number(args.limit) || 50));
       return notes
-        .map((n) => summary(n, tags))
+        .map((n) => summary(n, tags, all))
         .filter((n) => !wanted || n.tags.some((t) => t!.toLowerCase() === wanted))
         .slice(0, limit);
     },
@@ -129,7 +147,8 @@ const TOOLS: Record<string, Tool> = {
     required: ['id'],
     async run(args) {
       const note = await findNote(text(args, 'id'));
-      return { ...summary(note, await storage.listTags()), markdown: noteMarkdown(note) };
+      const { all, tags } = await scoped();
+      return { ...summary(note, tags, all), markdown: noteMarkdown(note) };
     },
   },
   list_tags: {
@@ -141,17 +160,65 @@ const TOOLS: Record<string, Tool> = {
       return tags.filter((t) => !restricted || used.has(t.id)).map((t) => t.name);
     },
   },
+  list_folders: {
+    description: 'Listet die Ordner als Pfade („Schule/Mathe“).',
+    properties: {},
+    async run() {
+      const { notes, restricted } = await scoped();
+      const registered = restricted ? [] : (await storage.listFolders()).map((f) => f.path);
+      return allFolders(notes, registered);
+    },
+  },
   create_note: {
-    description: 'Legt eine neue Notiz aus Markdown an, optional als Unterseite einer freigegebenen Notiz (parent_id).',
-    properties: { title: str, markdown: str, tags: { type: 'array', items: str }, parent_id: str },
+    description: 'Legt eine neue Notiz aus Markdown an, optional in einem Ordner (folder) oder als Unterseite einer freigegebenen Notiz (parent_id).',
+    properties: { title: str, markdown: str, tags: { type: 'array', items: str }, folder: str, parent_id: str },
     required: ['title', 'markdown'],
     write: true,
     async run(args) {
       const { ids, all } = await tagIds(args);
       const parentId = await parentOf(args);
       const content = JSON.stringify({ type: 'doc', content: await markdownNodes(text(args, 'markdown')) });
-      const note = await createAndShare({ title: text(args, 'title'), content, tags: ids, parentId });
-      return summary(note, all);
+      if (parentId && args.folder) throw new Error('Unterseiten liegen im Ordner ihrer obersten Notiz – folder und parent_id nicht zusammen angeben.');
+      const folder = typeof args.folder === 'string' ? await folderPath(args.folder) : null;
+      await keepFolder(folder);
+      const note = await createAndShare({ title: text(args, 'title'), content, tags: ids, parentId, folder });
+      return summary(note, all, await storage.listNotes());
+    },
+  },
+  update_note: {
+    description:
+      'Ändert Titel, Tags und/oder Ordner einer Notiz. Nur Angegebenes ändert sich. tags ersetzt alle Tags (leere Liste = keine), folder ist ein Pfad wie „Schule/Mathe“ (leer = Unsortiert, neue Ordner entstehen). Unterseiten haben keinen eigenen Ordner.',
+    properties: { id: str, title: str, tags: { type: 'array', items: str }, folder: str },
+    required: ['id'],
+    write: true,
+    async run(args) {
+      const note = await findNote(text(args, 'id'));
+      const { title, tags, folder } = args;
+      if (title === undefined && tags === undefined && folder === undefined) throw new Error('Nichts zu ändern: title, tags oder folder angeben.');
+      // Erst alles prüfen, dann schreiben – sonst bliebe die Änderung halb.
+      // Leere oder falsche Einträge würden sonst übersprungen – und am Ende alle Tags gelöscht.
+      if (tags !== undefined && !(Array.isArray(tags) && tags.every((t) => typeof t === 'string' && t.trim()))) throw new Error('„tags“ muss eine Liste von Namen sein.');
+      if (folder !== undefined && typeof folder !== 'string') throw new Error('„folder“ muss ein Pfad sein (leer = Unsortiert).');
+      if (folder !== undefined && note.parentId) throw new Error('Das ist eine Unterseite – sie liegt im Ordner ihrer obersten Notiz. Verschiebe diese.');
+
+      const patch: { title?: string; tags?: string[] } = {};
+      if (title !== undefined) patch.title = text(args, 'title').replace(/\s*\n\s*/g, ' ').trim();
+      if (tags !== undefined) patch.tags = [...new Set((await tagIds(args)).ids)];
+      if (Object.keys(patch).length) {
+        touchDraft(note.id);
+        // Ohne `await` dazwischen: Sonst könnte eine ältere Eingabe noch nach uns gespeichert werden.
+        applyOutsidePatch(note.id, patch);
+        await storage.updateNote(note.id, patch);
+        notifyNotesChanged();
+      }
+      if (folder !== undefined) {
+        const path = await folderPath(folder);
+        await keepFolder(path);
+        await moveNoteToFolder(note.id, path);
+      }
+      const { all, tags: allTags } = await scoped();
+      const after = await storage.getNote(note.id);
+      return after ? summary(after, allTags, all) : { ok: true };
     },
   },
   append_to_note: {
@@ -187,7 +254,7 @@ const TOOLS: Record<string, Tool> = {
   },
 };
 
-Object.assign(TOOLS, presentationTools({ text, findNote, tagIds, parentOf, create: createAndShare, summary }));
+Object.assign(TOOLS, presentationTools({ text, findNote, tagIds, parentOf, create: createAndShare, summary: async (n: Note, t: Tag[]) => summary(n, t, await storage.listNotes()) }));
 
 interface Rpc {
   id?: number | string | null;

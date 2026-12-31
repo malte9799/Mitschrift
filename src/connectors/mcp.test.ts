@@ -11,6 +11,8 @@ vi.mock('@/storage', () => ({
     listNotes: async () => db.notes,
     listTags: async () => db.tags,
     getNote: async (id: string) => db.notes.find((n) => n.id === id),
+    listFolders: async () => [{ path: 'Uni' }, { path: 'Geheim' }],
+    updateNote: async (id: string, patch: Partial<Note>) => void Object.assign(db.notes.find((n) => n.id === id)!, patch),
   },
 }));
 vi.mock('@/app/actions', () => ({
@@ -31,6 +33,13 @@ vi.mock('./notes', () => ({
   replaceBlocks: async (n: Note) => void db.appended.push(n.id),
 }));
 vi.mock('./replace', () => ({ planReplacement: async () => ({ from: 0, to: 1, nodes: [] }) }));
+vi.mock('@/app/folderActions', () => ({
+  keepFolder: async () => {},
+  moveNoteToFolder: async (id: string, folder: string | null) => void Object.assign(db.notes.find((n) => n.id === id)!, { folder }),
+}));
+vi.mock('@/hooks/useNote', () => ({ applyOutsidePatch: () => {} }));
+vi.mock('@/hooks/useNotes', () => ({ notifyNotesChanged: () => {} }));
+vi.mock('@/app/draftNotes', () => ({ touchDraft: () => {} }));
 vi.mock('./vaultKey', () => ({ currentVaultKey: () => 'app:test' }));
 
 const { handleMcp } = await import('./mcp');
@@ -73,6 +82,40 @@ describe('MCP-Werkzeuge halten die Freigabe ein', () => {
     setConfig({ mcpWrite: false });
     expect((await call('replace_in_note', { id: 'mathe', ...args })).isError).toBe(true);
     expect(db.appended).toEqual(['mathe']);
+  });
+
+  it('update_note ändert nur Angegebenes und nutzt vorhandene Ordner', async () => {
+    const res = await call('update_note', { id: 'schule', title: 'Neuer Titel', folder: 'uni/ Mathe ' });
+    expect(res.data).toMatchObject({ title: 'Neuer Titel', folder: 'Uni/Mathe', tags: ['Schule'] });
+    expect((await call('update_note', { id: 'schule', tags: [] })).data).toMatchObject({ title: 'Neuer Titel', folder: 'Uni/Mathe' });
+    expect(db.notes[0].tags).toEqual([]);
+  });
+
+  it('update_note ändert bei einem Fehler gar nichts', async () => {
+    expect((await call('update_note', { id: 'mathe', title: 'x', folder: 'Uni' })).isError).toBe(true);
+    expect((await call('update_note', { id: 'privat', title: 'x' })).isError).toBe(true);
+    expect((await call('update_note', { id: 'schule' })).isError).toBe(true);
+    expect(db.notes.map((n) => n.title)).toEqual(['schule', 'mathe', 'privat']);
+  });
+
+  it('leere Tag-Einträge löschen nichts, Ordner und parent_id zusammen gehen nicht', async () => {
+    expect((await call('update_note', { id: 'schule', tags: [''] })).isError).toBe(true);
+    expect(db.notes[0].tags).toEqual(['t-s']);
+    expect((await call('create_note', { title: 'N', markdown: 'x', folder: 'Uni', parent_id: 'schule' })).isError).toBe(true);
+    expect((await call('create_note', { title: 'N', markdown: 'x', folder: 'uni' })).data.folder).toBe('Uni');
+  });
+
+  it('Unterseiten nennen den Ordner ihrer obersten Notiz, auch wenn diese verborgen ist', async () => {
+    db.notes[2].folder = 'Geheim';
+    db.notes[1].parentId = 'privat';
+    setConfig({ mcpScope: { mode: 'selected', notes: { 'app:test': ['mathe'] }, daily: false } });
+    expect((await call('read_note', { id: 'mathe' })).data.folder).toBe('Geheim');
+  });
+
+  it('list_folders verrät bei eingeschränkter Freigabe keine fremden Ordner', async () => {
+    expect((await call('list_folders')).data).toEqual([]);
+    setConfig({ mcpScope: { mode: 'all', notes: {}, daily: false } });
+    expect((await call('list_folders')).data).toEqual(['Geheim', 'Uni']);
   });
 
   it('list_tags nennt nur Tags freigegebener Notizen', async () => {
