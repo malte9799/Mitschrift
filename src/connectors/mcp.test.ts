@@ -27,7 +27,10 @@ vi.mock('./notes', () => ({
   noteMarkdown: (n: Note) => `Text von ${n.id}`,
   markdownNodes: async () => [],
   appendNodes: async (n: Note) => void db.appended.push(n.id),
+  noteBlocks: () => [],
+  replaceBlocks: async (n: Note) => void db.appended.push(n.id),
 }));
+vi.mock('./replace', () => ({ planReplacement: async () => ({ from: 0, to: 1, nodes: [] }) }));
 vi.mock('./vaultKey', () => ({ currentVaultKey: () => 'app:test' }));
 
 const { handleMcp } = await import('./mcp');
@@ -61,6 +64,15 @@ describe('MCP-Werkzeuge halten die Freigabe ein', () => {
     expect((await call('read_note', { id: 'mathe' })).isError).toBe(false);
     expect((await call('append_to_note', { id: 'privat', markdown: 'x' })).isError).toBe(true);
     expect(db.appended).toEqual([]);
+  });
+
+  it('replace_in_note braucht Freigabe und Schreibrecht', async () => {
+    const args = { old_text: 'a', new_text: 'b' };
+    expect((await call('replace_in_note', { id: 'privat', ...args })).isError).toBe(true);
+    expect((await call('replace_in_note', { id: 'mathe', ...args })).isError).toBe(false);
+    setConfig({ mcpWrite: false });
+    expect((await call('replace_in_note', { id: 'mathe', ...args })).isError).toBe(true);
+    expect(db.appended).toEqual(['mathe']);
   });
 
   it('list_tags nennt nur Tags freigegebener Notizen', async () => {

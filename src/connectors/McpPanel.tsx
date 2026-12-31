@@ -147,7 +147,7 @@ export function McpPanel() {
             <Icon name="pencil" className="cx-row-icon" />
             <span className="cn-grow">
               <strong>Schreiben erlauben</strong>
-              <span className="cn-state">Agenten dürfen Notizen anlegen und an freigegebene Notizen anhängen. Ohne das nur lesen.</span>
+              <span className="cn-state">Agenten dürfen Notizen anlegen sowie freigegebene Notizen ergänzen und ändern. Ohne das nur lesen.</span>
             </span>
             <span className="cx-switch">
               <input type="checkbox" role="switch" checked={mcpWrite} onChange={(e) => setConfig({ mcpWrite: e.target.checked })} aria-label="Schreiben erlauben" />
