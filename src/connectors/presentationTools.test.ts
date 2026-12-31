@@ -24,6 +24,7 @@ vi.mock('@/app/actions', () => ({
     return note;
   },
 }));
+vi.mock('./replace', () => ({ planReplacement: vi.fn() }));
 vi.mock('./notes', () => ({
   noteMarkdown: (n: Note) => `Text von ${n.id}`,
   markdownNodes: async () => [],

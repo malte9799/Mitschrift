@@ -11,7 +11,8 @@ import { getConfig, setConfig } from './config';
 import { sharedIds, visibleNotes, withShared } from './scope';
 import { currentVaultKey } from './vaultKey';
 import { isInkContent } from '@/blocks/ink/model';
-import { appendNodes, markdownNodes, noteMarkdown } from './notes';
+import { appendNodes, markdownNodes, noteBlocks, noteMarkdown, replaceBlocks } from './notes';
+import { planReplacement } from './replace';
 import { presentationTools } from './presentationTools';
 import { isPresentationContent } from '@/blocks/presentation/model';
 
@@ -163,6 +164,24 @@ const TOOLS: Record<string, Tool> = {
       if (isPresentationContent(note.content)) throw new Error('Das ist eine Präsentation: Mit update_presentation Folien ändern (read_presentation zeigt den Aufbau).');
       if (isInkContent(note.content)) throw new Error('Handschrift-Notizen lassen sich nicht per Markdown erweitern.');
       await appendNodes(note, await markdownNodes(text(args, 'markdown')));
+      return { ok: true };
+    },
+  },
+  replace_in_note: {
+    description:
+      'Ersetzt eine Stelle in einer Textnotiz. old_text ist der Wortlaut aus read_note (Markdown) und muss genau einmal vorkommen; leerer new_text löscht ihn. Für neue Tabellenzeilen oder Listenpunkte eine benachbarte Zeile als old_text nehmen und in new_text mit der neuen wiederholen.',
+    properties: { id: str, old_text: str, new_text: str },
+    required: ['id', 'old_text', 'new_text'],
+    write: true,
+    async run(args) {
+      const note = await findNote(text(args, 'id'));
+      if (isPresentationContent(note.content)) throw new Error('Das ist eine Präsentation: Mit update_presentation Folien ändern (read_presentation zeigt den Aufbau).');
+      if (isInkContent(note.content)) throw new Error('Handschrift-Notizen lassen sich nicht per Markdown ändern.');
+      const oldText = text(args, 'old_text');
+      if (typeof args.new_text !== 'string') throw new Error('Angabe „new_text“ fehlt.');
+      const before = noteBlocks(note);
+      const { from, to, nodes } = await planReplacement(before, oldText, args.new_text);
+      await replaceBlocks(note, before, from, to, nodes);
       return { ok: true };
     },
   },

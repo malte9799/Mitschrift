@@ -2,6 +2,11 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
+## Unveröffentlicht
+
+### Verbinden
+- **Agenten können Stellen ersetzen:** Verbundene KI-Agenten können jetzt einzelne Stellen in einer Notiz ändern oder löschen, statt nur unten anzuhängen. Das geht bei offener App und nur mit „Schreiben erlauben“. Würde dabei Gestaltung verloren gehen, die Markdown nicht kennt, wird nichts geändert.
+
 ## 1.5.1
 
 Feinschliff: ein aufgeräumter Ordner-Dialog, eine Pipette für die eigene Farbe, und das Fenster bleibt am Desktop stehen.
