@@ -2,7 +2,9 @@
 
 Was sich in Mitschrift geändert hat, neueste Version zuerst.
 
-## Unveröffentlicht
+## 1.5.1
+
+Feinschliff: ein aufgeräumter Ordner-Dialog, eine Pipette für die eigene Farbe, und das Fenster bleibt am Desktop stehen.
 
 ### Ordner
 - **Aufgeräumter Ordner-Dialog:** Beim Anlegen und Bearbeiten eines Ordners steht das Symbol jetzt direkt vor dem Titel in derselben Zeile. Die Farben liegen als kleine Kreise im Dialog, ohne eigenes Menü. Die Symbolauswahl und die Beschreibung öffnen sich darüber, der Dialog verschiebt sich dabei nicht mehr.
