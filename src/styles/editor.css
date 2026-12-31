@@ -38,6 +38,19 @@
 }
 .c-editor-body .tiptap ul[data-type="taskList"] li[data-checked="true"] > div{color:var(--ink-faint);text-decoration:line-through}
 
+/* Handy: Zeilen (Text, Listen, Aufgaben, Toggle) haben überall denselben Abstand. Ohne diese Regeln
+   überstimmt `p/ul/ol{margin:0}` oben den Blockabstand `> * + *`, und in den Hüll-Divs der Node-Views
+   (Aufgabenzeilen, Toggle-Inhalt) greifen `li + li` und `> div > * + *` nicht. */
+@media (max-width:760px){
+  .c-editor-body .tiptap > * + :is(p,ul,ol,.node-toggleBlock){margin-top:.2em}
+  .c-editor-body .tiptap li :is(ul,ol){margin-top:.2em}
+  .c-editor-body .tiptap ul[data-type="taskList"]{padding-left:0}
+  .c-editor-body .tiptap ul[data-type="taskList"] > * + *{margin-top:.2em}
+  .c-editor-body .tiptap .b-toggle{margin-top:0}
+  .c-editor-body .tiptap .b-toggle.is-open .b-toggle-content{margin-top:.2em}
+  .c-editor-body .tiptap .b-toggle-content [data-node-view-content-react] > * + *{margin-top:.2em}
+}
+
 /* Aufgabenzeile mit Fälligkeitsdatum: Badge rechts neben der ersten Zeile (auch bei Unteraufgaben am Rand), Durchstreichen nur auf dem Text. */
 .c-editor-body .tiptap .b-task-due-body{display:flow-root}
 .c-editor-body .tiptap li.b-task-due[data-checked="true"] .b-task-due-body > [data-node-view-content]{color:var(--ink-faint);text-decoration:line-through}

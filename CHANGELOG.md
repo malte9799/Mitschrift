@@ -21,6 +21,7 @@ Feinschliff: ein aufgeräumter Ordner-Dialog, eine Pipette für die eigene Farbe
 - **Neues Zeichen für „Eigene Farbe“:** Statt des bunten Rings steht überall eine Pipette, im Ordner-Dialog, in den Einstellungen, bei Text- und Markerfarben, in der Handschrift und bei SVG-Grafiken.
 
 ### Behoben
+- **Ungleiche Abstände am Handy:** Zwischen Aufzählungen, nummerierten Listen, Aufgaben, Textzeilen und im Aufklapp-Block waren die Zeilen mal dichter, mal weiter auseinander. Jetzt ist der Abstand überall gleich, und Aufgaben-Kästchen stehen bündig mit den anderen Blöcken. Am Computer ändert sich nichts.
 - **Fenster ließ sich überscrollen:** In der Mac-App und im Desktop-Browser federte die ganze Ansicht samt Seitenleisten in alle vier Richtungen. Das Fenster steht jetzt fest, die Bereiche darin scrollen wie bisher. In Chrome und Edge entfällt damit das Zurückblättern per Zwei-Finger-Wischen.
 
 ## 1.5.0
