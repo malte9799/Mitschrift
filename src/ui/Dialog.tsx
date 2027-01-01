@@ -11,6 +11,8 @@ interface DialogRequest {
   confirmLabel: string;
   cancelLabel: string | null;
   danger: boolean;
+  /** Trotz `danger` den Bestätigen-Knopf vorauswählen – nur für Aktionen, die sich zurückholen lassen oder keinen Inhalt kosten. */
+  preselect?: boolean;
   /** Mehrere Antworten statt Ja/Nein (siehe `choiceDialog`); `resolve` bekommt dann den Wert der gewählten Antwort. */
   choices?: { value: string; label: string; danger?: boolean }[];
   /** Texteingabe (siehe `promptDialog`); `resolve` bekommt dann den eingegebenen Text. */
@@ -36,8 +38,8 @@ function close(ok: boolean | string) {
   req?.resolve(ok);
 }
 
-export function confirmDialog(message: string, opts: { confirmLabel?: string; cancelLabel?: string; danger?: boolean } = {}) {
-  return show({ message, confirmLabel: opts.confirmLabel ?? 'OK', cancelLabel: opts.cancelLabel ?? 'Abbrechen', danger: opts.danger ?? false });
+export function confirmDialog(message: string, opts: { confirmLabel?: string; cancelLabel?: string; danger?: boolean; preselect?: boolean } = {}) {
+  return show({ message, preselect: opts.preselect, confirmLabel: opts.confirmLabel ?? 'OK', cancelLabel: opts.cancelLabel ?? 'Abbrechen', danger: opts.danger ?? false });
 }
 
 /** Frage mit mehreren Antworten (jede ein Knopf, untereinander). Liefert den Wert der gewählten Antwort, `null` bei Abbrechen. */
@@ -94,8 +96,9 @@ export function DialogHost() {
   useEffect(() => setText(req?.input?.initial ?? ''), [req]);
   const submit = () => (req?.input ? close(text.trim()) : close(true));
 
-  // Fokus-Falle; bei Löschen & Co. startet der Fokus auf „Abbrechen“, damit Enter nichts Zerstörerisches auslöst.
-  useFocusTrap(dialogRef, !!req, () => (req?.input ? inputRef.current : null) ?? (req?.danger ? cancelRef.current : null) ?? confirmRef.current ?? cancelRef.current, req);
+  // Fokus-Falle; bei Löschen & Co. startet der Fokus auf „Abbrechen“, damit Enter nichts Zerstörerisches auslöst
+  // (außer mit `preselect`).
+  useFocusTrap(dialogRef, !!req, () => (req?.input ? inputRef.current : null) ?? (req?.danger && !req.preselect ? cancelRef.current : null) ?? confirmRef.current ?? cancelRef.current, req);
 
   useEffect(() => {
     if (!req) return;

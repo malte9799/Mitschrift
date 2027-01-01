@@ -9,7 +9,7 @@ import { useShellView } from './shellView';
 import { useNote } from '@/hooks/useNote';
 import { useNoteCollab } from '@/sync/useNoteCollab';
 import { Icon } from '@/ui/Icon';
-import { deleteNote, trashMessage } from './actions';
+import { deleteNote, trashMessage, TRASH_CONFIRM } from './actions';
 import { storage } from '@/storage';
 import { NoteTags } from './NoteTags';
 import { NoteProperties } from './NoteProperties';
@@ -266,7 +266,7 @@ function NoteScreen({ id, split = false, secondary = false }: { id: string; spli
 
   async function onDelete() {
     const hasChildren = (await storage.listNotes()).some((n) => n.parentId === id);
-    if (!(await confirmDialog(trashMessage(note?.title ?? '', hasChildren), { confirmLabel: 'In den Papierkorb' }))) return;
+    if (!(await confirmDialog(trashMessage(note?.title ?? '', hasChildren), TRASH_CONFIRM))) return;
     await deleteNote(id);
     if (secondary) setSplit(null);
     else navigate('/');

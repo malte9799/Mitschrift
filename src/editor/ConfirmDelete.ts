@@ -130,7 +130,7 @@ export const ConfirmDelete = Extension.create({
           if (asking) return false;
           asking = true;
           const what = removed.length === 1 ? `${removed[0]} wirklich löschen?` : `${removed.join(', ')} wirklich löschen?`;
-          void confirmDialog(what, { confirmLabel: 'Löschen', danger: true }).then((ok) => {
+          void confirmDialog(what, { confirmLabel: 'Löschen', danger: true, preselect: true }).then((ok) => {
             asking = false;
             // Nur anwenden, wenn sich das Dokument in der Zwischenzeit nicht geändert hat.
             if (ok && view && view.state.doc === state.doc) view.dispatch(tr.setMeta(CONFIRMED, true));

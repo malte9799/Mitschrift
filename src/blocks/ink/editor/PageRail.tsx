@@ -83,7 +83,7 @@ export function PageRail({ doc, ink, index, editable, mobile, onGoto, onJump, on
         const strokes = idx.reduce((n, i) => n + doc.pages[i].strokes.length + (doc.pages[i].bg ? 1 : 0), 0);
         const text = idx.length === 1 ? `Seite ${idx[0] + 1} löschen?` : `${idx.length} Seiten löschen?`;
         void (async () => {
-          if (strokes && !(await confirmDialog(`${text} Mit „Rückgängig“ lässt sich das zurückholen.`, { confirmLabel: 'Löschen', danger: true }))) return;
+          if (strokes && !(await confirmDialog(`${text} Mit „Rückgängig“ lässt sich das zurückholen.`, { confirmLabel: 'Löschen', danger: true, preselect: true }))) return;
           deletePages(ink, (readInk(ink)?.pages ?? []).flatMap((p, i) => (ids.has(p.id) ? [i] : [])));
         })();
       }}

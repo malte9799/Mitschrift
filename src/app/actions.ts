@@ -33,6 +33,9 @@ export function trashManyMessage(count: number, hasChildren: boolean) {
   );
 }
 
+/** Knopf dazu: rot, aber vorausgewählt (Enter/Leertaste bestätigt) – der Papierkorb lässt sich zurückholen. */
+export const TRASH_CONFIRM = { confirmLabel: 'In den Papierkorb', danger: true, preselect: true };
+
 /** Verschiebt die Notiz in den Papierkorb. */
 export async function deleteNote(id: string) {
   // Der Ordner bleibt stehen, auch wenn das seine letzte Notiz war.

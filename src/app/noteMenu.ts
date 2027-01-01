@@ -1,7 +1,7 @@
 import type { Note } from '@/storage';
 import { confirmDialog } from '@/ui/Dialog';
 import { CTX_SEP, type CtxEntry } from '@/ui/contextMenu';
-import { createNote, deleteNote, toggleStar, trashManyMessage, trashMessage } from './actions';
+import { createNote, deleteNote, toggleStar, trashManyMessage, trashMessage, TRASH_CONFIRM } from './actions';
 import { folderMenu } from './folderActions';
 import { ancestorsOf, noteHref } from './noteLinks';
 import { requestShare } from './shareStore';
@@ -46,7 +46,7 @@ export function noteMenu(n: Note, { navigate, notes, folders, addChild, remove }
         (() =>
           void (async () => {
             const hasChildren = !!notes?.some((c) => c.parentId === n.id);
-            if (!(await confirmDialog(trashMessage(n.title, hasChildren), { confirmLabel: 'In den Papierkorb' }))) return;
+            if (!(await confirmDialog(trashMessage(n.title, hasChildren), TRASH_CONFIRM))) return;
             await deleteNote(n.id);
             if (window.location.pathname.endsWith(href)) navigate('/');
           })()),
@@ -92,7 +92,7 @@ export function notesMenu(picked: Note[], { navigate, notes, folders, onTrashed 
       action: () =>
         void (async () => {
           const hasChildren = notes.some((c) => c.parentId && ids.has(c.parentId) && !ids.has(c.id));
-          if (!(await confirmDialog(trashManyMessage(count, hasChildren), { confirmLabel: 'In den Papierkorb' }))) return;
+          if (!(await confirmDialog(trashManyMessage(count, hasChildren), TRASH_CONFIRM))) return;
           for (const n of picked) await deleteNote(n.id);
           onTrashed();
           if (picked.some((n) => window.location.pathname.endsWith(noteHref(n.id)))) navigate('/');
