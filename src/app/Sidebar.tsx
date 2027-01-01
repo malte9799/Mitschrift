@@ -8,7 +8,7 @@ import { Icon } from '@/ui/Icon';
 import { useNotes } from '@/hooks/useNotes';
 import { useTags } from '@/hooks/useTags';
 import type { Note, NotePatch } from '@/storage';
-import { createNote, deleteNote, moveNote, trashMessage } from './actions';
+import { createNote, deleteNote, moveNote, trashMessage, TRASH_CONFIRM } from './actions';
 import { NOTE_DRAG_TYPE } from '@/editor/NoteLink';
 import { ancestorsOf, canMoveUnder, childrenMap, noteHref } from './noteLinks';
 import { confirmDialog } from '@/ui/Dialog';
@@ -302,7 +302,7 @@ export function Sidebar({ open, onClose, onToggle }: SidebarProps) {
 
   async function onDelete(n: Note) {
     const hasChildren = (children.get(n.id)?.length ?? 0) > 0;
-    if (!(await confirmDialog(trashMessage(n.title, hasChildren), { confirmLabel: 'In den Papierkorb' }))) return;
+    if (!(await confirmDialog(trashMessage(n.title, hasChildren), TRASH_CONFIRM))) return;
     await deleteNote(n.id);
     if (location.pathname === `/n/${n.id}`) navigate('/');
   }
