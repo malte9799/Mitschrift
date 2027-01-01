@@ -137,7 +137,7 @@ export function TagEditor({ tag, tags, onDone }: { tag: Tag; tags: Tag[]; onDone
       if (
         await confirmDialog(
           `„${tag.name}“ und „${other.name}“ zusammenführen? Alle Notizen mit „${tag.name}“ bekommen danach „${other.name}“.`,
-          { confirmLabel: 'Zusammenführen' },
+          { confirmLabel: 'Zusammenführen', danger: true },
         )
       ) {
         await mergeTag(tag.id, other.id);

@@ -78,7 +78,7 @@ export async function deleteFolder(path: string) {
   const filled = notes.some((n) => isInFolder(n.folder, path)) || list.some((f) => f.path !== path && isInFolder(f.path, path));
   if (filled) {
     const where = parent ? `nach „${folderName(parent)}“` : 'nach „Unsortiert“ (Unterordner auf die oberste Ebene)';
-    if (!(await confirmDialog(`Ordner „${folderName(path)}“ löschen? Sein Inhalt bleibt erhalten und rückt ${where}.`, { confirmLabel: 'Ordner löschen', danger: true }))) return;
+    if (!(await confirmDialog(`Ordner „${folderName(path)}“ löschen? Sein Inhalt bleibt erhalten und rückt ${where}.`, { confirmLabel: 'Ordner löschen', danger: true, preselect: true }))) return;
   }
   await rewritePaths(
     list.filter((f) => f.path !== path),

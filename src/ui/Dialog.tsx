@@ -11,7 +11,7 @@ interface DialogRequest {
   confirmLabel: string;
   cancelLabel: string | null;
   danger: boolean;
-  /** Trotz `danger` den Bestätigen-Knopf vorauswählen – nur für Aktionen, die sich zurückholen lassen. */
+  /** Trotz `danger` den Bestätigen-Knopf vorauswählen – nur für Aktionen, die sich zurückholen lassen oder keinen Inhalt kosten. */
   preselect?: boolean;
   /** Mehrere Antworten statt Ja/Nein (siehe `choiceDialog`); `resolve` bekommt dann den Wert der gewählten Antwort. */
   choices?: { value: string; label: string; danger?: boolean }[];
